@@ -182,6 +182,17 @@
       <p class="note">控えとして、自分の記録をファイルに保存します。上の「記録を取り込む」で戻せます。</p>
       <div class="acts"><button type="button" class="btn sub2" id="expGo">書き出す</button></div>
     </section>
+    <section class="acct-sec" id="acctInv" hidden>
+      <h3>招待コード（管理者）</h3>
+      <p class="note">このコードを知っている人は、ログインしたあと自分で利用者として登録できます（暗記カードも使えるようになります）。もう使わないコードは「止める」を押してください。止めても、登録済みの人はそのまま使えます。</p>
+      <ul class="invlist" id="invList"></ul>
+      <div class="invnew">
+        <input type="text" id="invCode" aria-label="新しい招待コード" spellcheck="false" autocapitalize="off" autocomplete="off">
+        <input type="text" id="invNote" aria-label="メモ" placeholder="メモ（例：高校の友人）" maxlength="60" autocomplete="off">
+        <button type="button" class="btn" id="invMake">作る</button>
+      </div>
+      <p class="note" id="invMsg" role="status"></p>
+    </section>
     <section class="acct-sec" id="acctAdmin" hidden>
       <h3>問題データの鍵（管理者）</h3>
       <p class="note">問題冊子の画像と問題データを暗号化している鍵です。新しい回を足すときに使います。人に見せないでください。</p>

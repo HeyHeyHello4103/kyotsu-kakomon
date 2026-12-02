@@ -1,7 +1,9 @@
-// 右上の「アカウント」の窓：記録の取り込み・書き出し、鍵の確認（管理者）、ログアウト
+// 右上の「アカウント」の窓：表示、記録の取り込み・書き出し、招待コードと鍵（管理者）、ログアウト
 import { signOut } from 'firebase/auth';
 import { getDoc, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
+import { esc } from './gate.js';
+import { createInvite, listInvites, normalizeCode, randomCode, stopInvite } from './invite.js';
 import { exportAll, importAll, readExport } from './store.js';
 import { getTheme, setTheme } from './theme.js';
 
@@ -26,9 +28,11 @@ function download(name, text) {
 export function setupAccount({ user, member, keyDoc }) {
   const $ = (id) => document.getElementById(id);
   const dlg = $('acct');
+  let onOpen = () => {};
   const open = () => {
     dlg.hidden = false;
     $('acctClose').focus();
+    onOpen();
   };
   const close = () => {
     dlg.hidden = true;
@@ -101,6 +105,78 @@ export function setupAccount({ user, member, keyDoc }) {
       $('expGo').disabled = false;
     }
   });
+
+  // 招待コード（管理者）。窓を開いたときに読み直す
+  if (member.role === 'admin') {
+    $('acctInv').hidden = false;
+    const invMsg = (t, kind = '') => {
+      $('invMsg').textContent = t;
+      $('invMsg').className = 'note ' + kind;
+    };
+    const siteUrl = () => location.href.split('#')[0];
+    const sendText = (code) =>
+      `共通テスト過去問演習：${siteUrl()}\nログインして「利用登録が必要です」と出たら、招待コード「${code}」を入れてください。`;
+    const render = (list) => {
+      $('invList').innerHTML = list.length
+        ? list
+            .map(
+              (x) =>
+                `<li><div class="invc"><code>${esc(x.code)}</code><span class="invmeta">${esc(x.note || 'メモなし')}・<span class="nw">登録 ${x.used}人</span></span></div>` +
+                `<span class="invacts"><button type="button" class="tb" data-copy="${esc(x.code)}">送る文をコピー</button>` +
+                `<button type="button" class="tb warn" data-stop="${esc(x.code)}">止める</button></span></li>`,
+            )
+            .join('')
+        : '<li class="note">使える招待コードはありません</li>';
+    };
+    const refresh = async () => {
+      try {
+        render(await listInvites(db));
+      } catch (e) {
+        invMsg(`招待コードを読めませんでした（${e.code || e.message}）`, 'ngm');
+      }
+    };
+    onOpen = () => {
+      if (!$('invCode').value) $('invCode').value = randomCode();
+      refresh();
+    };
+    $('invMake').addEventListener('click', async () => {
+      const code = normalizeCode($('invCode').value);
+      $('invMake').disabled = true;
+      try {
+        await createInvite(db, code, $('invNote').value, user.email);
+        invMsg(`招待コード「${code}」を作りました。「送る文をコピー」で友人に送れます`, 'okm');
+        $('invCode').value = randomCode();
+        $('invNote').value = '';
+        await refresh();
+      } catch (e) {
+        invMsg(e.code ? `作れませんでした（${e.code}）` : e.message, 'ngm');
+      } finally {
+        $('invMake').disabled = false;
+      }
+    });
+    $('invList').addEventListener('click', async (e) => {
+      const cp = e.target.closest('[data-copy]');
+      const st = e.target.closest('[data-stop]');
+      if (cp) {
+        const text = sendText(cp.dataset.copy);
+        try {
+          await navigator.clipboard.writeText(text);
+          invMsg('送る文をコピーしました', 'okm');
+        } catch {
+          prompt('この文をコピーして送ってください', text);
+        }
+      } else if (st) {
+        if (!confirm(`招待コード「${st.dataset.stop}」を止めますか？\n止めても、このコードで登録済みの人はそのまま使えます。`)) return;
+        try {
+          await stopInvite(db, st.dataset.stop);
+          invMsg(`「${st.dataset.stop}」を止めました`, 'okm');
+          await refresh();
+        } catch (err) {
+          invMsg(`止められませんでした（${err.code || err.message}）`, 'ngm');
+        }
+      }
+    });
+  }
 
   // 鍵（管理者）
   if (member.role === 'admin') {

@@ -7,6 +7,7 @@ import { startApp } from './app.js';
 import { decrypt, encUrl, fetchPlain, importKey, setKey } from './crypto.js';
 import { auth, db } from './firebase.js';
 import { showError, showLoading, showLogin, showNeedKey, showNotMember, showVerify } from './gate.js';
+import { CODE_RE, defaultName, joinWithCode, normalizeCode } from './invite.js';
 import { createDb } from './store.js';
 
 const KEY_DOC = () => doc(db, 'catalog', 'kakomon'); // 読むのは利用者、書くのは管理者（暗記カードのルールのまま）
@@ -100,7 +101,21 @@ async function evaluate(user, my) {
     return showError(`利用登録を確かめられませんでした（${e.code || e.message}）。通信を確かめてください`, () => evaluate(user, my));
   }
   if (stale()) return;
-  if (!member) return showNotMember(user, () => evaluate(user, my));
+  if (!member) {
+    // 招待コードで自分を登録する。コードが正しいかは Firestore のルールが確かめる
+    const join = async (raw, name) => {
+      const code = normalizeCode(raw);
+      if (!CODE_RE.test(code)) throw new Error('招待コードの形が違います（英小文字・数字・ハイフンで6文字以上）');
+      try {
+        await joinWithCode(db, user, code, name);
+      } catch (e) {
+        if (e.code === 'permission-denied') throw new Error('この招待コードでは登録できませんでした。コードが正しいか、管理者に確かめてください');
+        throw new Error(`登録できませんでした（${e.code || e.message}）`);
+      }
+      if (!stale()) evaluate(user, my);
+    };
+    return showNotMember(user, () => evaluate(user, my), join, defaultName(user));
+  }
 
   const isAdmin = member.role === 'admin';
   showLoading('問題データを読み込んでいます…');

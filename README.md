@@ -7,7 +7,7 @@
 - 冊子にペンで書き込める。書き込みも記録も、どの端末からでも続きから
 - 答え合わせのあと、判断の根拠ごとに ○× を付ける。間違えた問は解き直しの予定に入り、似た問を「類題で復習」で出す
 - 表示はライト（はじめ）・ダーク・端末に合わせる から選べる（アカウントの窓）
-- ログインと利用者の名簿は [暗記カード](https://github.com/HeyHeyHello4103/anki-cards) と共通（同じ Firebase プロジェクト）
+- ログインと利用者の名簿は [暗記カード](https://github.com/HeyHeyHello4103/anki-cards) と共通（同じ Firebase プロジェクト）。友人は招待コードで自分で登録できる
 
 公開までの準備は [docs/SETUP.md](docs/SETUP.md) を見てください。
 
@@ -27,13 +27,14 @@
 | 画面 | HTML・CSS・JavaScript（アーティファクトの作りのまま）を Vite でまとめる |
 | 公開 | GitHub Pages（`main` に push すると GitHub Actions で自動公開） |
 | ログイン | Firebase Authentication（Google・メール/パスワード）。暗記カードと同じプロジェクト |
-| 記録 | Cloud Firestore。アクセス制御は暗記カードの `firestore.rules` のまま（変更不要） |
+| 記録 | Cloud Firestore。アクセス制御は暗記カードの `firestore.rules` |
 
 | ファイル | 中身 |
 |---|---|
 | `src/app.js` | 本体（アーティファクトから移したもの）。冒頭にデータの形の説明 |
 | `src/main.js` | 起動：ログイン → 利用登録の確認 → 鍵 → 本体 |
-| `src/gate.js` | ログイン・メールの確認・鍵の登録の画面 |
+| `src/gate.js` | ログイン・メールの確認・招待コードでの登録・鍵の登録の画面 |
+| `src/invite.js` | 招待コード（作る・止める・使って登録する） |
 | `src/store.js` | 記録の保存先（Firestore）。記録の書き出し・取り込み |
 | `src/account.js` | 右上の「アカウント」の窓 |
 | `src/crypto.js` | 暗号化した問題データを読み込んで復号する |
@@ -44,6 +45,7 @@ Firestore のデータの置き方（`users/{uid}` の下は本人だけが読�
 | パス | 中身 |
 |---|---|
 | `catalog/kakomon` | 問題データの鍵（利用者は読むだけ、書くのは管理者） |
+| `invites/{コード}` | 招待コード（管理者だけ）。持っている人は `members/{自分}` を利用者として作れる |
 | `users/{uid}/kakomon_q/{回}` | 設問ごとの記録を回ごとに1つにまとめたもの |
 | `users/{uid}/kakomon_t/{回}` | 通し演習の結果 |
 | `users/{uid}/kakomon_dr/{回}` | 通し演習の途中 |

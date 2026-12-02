@@ -165,14 +165,32 @@ export function showVerify(user, recheck) {
   $('gOut').addEventListener('click', () => signOut(auth));
 }
 
-export function showNotMember(user, recheck) {
+/** 名簿にまだいない人。招待コードがあればここで自分を登録できる（join）。なければ管理者に頼む */
+export function showNotMember(user, recheck, join, name0) {
   body().innerHTML = `
     <h2>利用登録が必要です</h2>
-    <p><b>${esc(user.email)}</b> はまだ利用者として登録されていません。管理者にこのメールアドレスを伝えて、登録してもらってください。</p>
-    <p class="note">利用者の登録は、暗記カードの「管理 → 利用者」と共通です。</p>
-    <div class="acts"><button type="button" class="btn" id="gRe">登録されたので再確認</button><span class="sp"></span><button type="button" class="tb" id="gOut">別のアカウントでログイン</button></div>`;
+    <p><b>${esc(user.email)}</b> はまだ利用者として登録されていません。</p>
+    <form id="gInvF" class="gform">
+      <label>招待コード<input type="text" id="gInv" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：k7m4-x9pa-3rtw" required></label>
+      <label>名前（管理者の一覧に出ます）<input type="text" id="gName" maxlength="40" autocomplete="name" value="${esc(name0)}"></label>
+      <button type="submit" class="btn gfull" id="gInvB">招待コードで登録する</button>
+    </form>
+    <p class="gmsg" id="gMsg" role="alert" hidden></p>
+    <p class="note">招待コードがない場合は、管理者にこのメールアドレスを伝えて登録してもらい、「登録されたので再確認」を押してください。</p>
+    <div class="acts"><button type="button" class="tb" id="gRe">登録されたので再確認</button><span class="sp"></span><button type="button" class="tb" id="gOut">別のアカウントでログイン</button></div>`;
   document.getElementById('gRe').addEventListener('click', () => recheck());
   document.getElementById('gOut').addEventListener('click', () => signOut(auth));
+  document.getElementById('gInvF').addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy([document.getElementById('gInvB')], async () => {
+      msg('');
+      try {
+        await join(document.getElementById('gInv').value, document.getElementById('gName').value);
+      } catch (err) {
+        msg(err.message || String(err));
+      }
+    });
+  });
 }
 
 export function showError(text, retry) {
