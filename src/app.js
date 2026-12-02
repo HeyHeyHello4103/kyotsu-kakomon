@@ -1,0 +1,1663 @@
+/*
+  共通テスト過去問演習の本体（もとは Claude のアーティファクト）。
+  startApp(env) で動き出す。env は src/main.js が用意する：
+    env.fetchPlain(パス, 設定) … 暗号化した問題データを復号して返す（fetch と同じ使い方）
+    env.db                     … 記録の保存先（collection/doc/get/set/delete/onSnapshot）
+    env.lsPrefix               … この端末に保存するときのキーの頭
+
+  共通テスト過去問演習（物理・化学）
+  ・通し演習：2022〜2026年の共通テスト（本試・追試）は、60分で1回分を通して解くだけ（大問ごと・1問ずつでは解けない）。
+             得点表には大問ごとの得点を出す。
+  ・設問別：2021年以前（共通テスト第1・第2日程、センター試験 2002〜2020年）を1問ずつ解く。分野で絞り込める。
+  問題：data/q.json（サイトでは public/enc/data/q.json.bin に暗号化して置き、env.fetchPlain で復号して読む）（exams：回・大問・ページ・正解と配点、qs：設問ごとの位置・解答番号・分野）。
+        問題冊子のページ画像は img/<回>.webp に1回分をつなげて入れ、pages の [位置, 長さ, 縦横比] で切り出す。
+        pages の4つ目に文字があるページは img/<回>_<文字>.webp から切り出す（国語の現代文は "g"。開いた冊子に要るファイルだけ読む）。
+        回に ext（{文字: 拡張子}、文字なしは ""）があればその形式のファイル（国語の現代文・英語は avif）。
+  保存：env.db のコレクション q（設問ごとのマーク・結果・解き直し予定・メモ）、t（通し演習の結果）、dr（通し演習の途中）、ink（書き込み）。
+        env.db は src/store.js（Firestore。q・t・dr は回ごとに1ドキュメントにまとめる）。
+        db が使えないときはこの端末（localStorage、ログインした人ごとに env.lsPrefix で分ける）に保存し、使えるようになったらアカウントへ移す。
+  採点：大学入試センター公表の正解・配点。部分点・順不同・全部正解の場合のみの注も反映。
+  類題で復習（物理・化学）：data/rev.json（化学）と data/rev_p.json（物理）。設問id → 同じテーマ・同じ考え方の類題の設問id、近い順に最大6つ。類題は2021年以前の設問別の回だけ。
+        2つは読み込んだあと1つにまとめる（id の頭の c・p で科目が分かれる）。印を付けるのは今選んでいる科目の間違いだけ。
+        間違えた設問（通しの回は大問ごとに最新の通しの結果、設問別は最新の結果）ごとに、類題がある大問へ近い順に 3・2・2・1・1・1 点を足す。
+        2問以上の間違いにつながり 4 点以上になった大問で、間違いと似ている設問に「復習」の印を付ける。点数は画面に出さない。
+        印の付いた設問を、つながる間違いのうちいちばん新しい日以降に解くと、その設問の印は消える。
+  判断の根拠（物理・化学の設問別）：data/kk/<回のid>.json（設問id → { g:[根拠…], p:要点 }）。答え合わせのあと根拠ごとに ○（同じ根拠で判断できた）・×（できなかった・怪しかった）をつける。
+        記録は q の各問の ox（根拠の番号 → "o"/"x"。以前の "t"＝△ は読み込み時に "x" とみなす）。×がある問（△）は解き直しには入れないが、類題で復習の点数では間違いとして数える。
+        設問全体の印：○＝正解で根拠も全部○、△＝正解だが根拠が怪しい（×あり）、×＝答えが違う。
+        開いた問の上に、その回の問を大問ごとに色で並べる：緑（○）＝正解で根拠も全部○、黄（△）＝正解だが根拠が怪しい、藍（×）＝答えが違う、点線＝途中。
+  英語（科目 eigo、回の id は e<年><m|s>。センター試験は筆記、共通テストはリーディング）：国語と同じく 2021年以前は大問別（mode "b"）、2022〜2026年は大問ごとに時間を測る（mode "t"・per:1）。
+        冊子は横書きなので物理・化学と同じく縦に並べる。一覧の列は 第1問〜第8問（dcol）。設問の見出しは q.lab（A 問1 など）・q.sl（短い形）があればそれを使う。類題は data/rev_e.json。
+  国語（現代文・古文・漢文。科目 koku、回の id は k<年><m|s>）：
+        大問の名前 dai[].nm は 評論・小説・実用文（2025年から第3問）・古文・漢文。一覧の列は nm ごと（その回に無い列は空き）。
+        冊子の画像は古文・漢文のページの後ろに現代文のページを足した並び（ページ番号＝書き込みのキーを変えないため）。表示の順は dai[].pages の順。
+        2021年以前（mode "b"）は大問別。大問を開いて全設問をマーク→「答え合わせ」で大問ごとまとめて採点→設問ごとに判断の根拠の○×。
+        記録は物理・化学の設問別と同じ形で、設問ごとに q に入れる（問1(ア)(イ)(ウ)などは別々の設問。q.s が (ア) などの小見出し）。書き込みのキーは b-<回>-<大問>。
+        2022〜2026年（mode "t"、per:1）は時間配分の練習用。大問を1つずつ時間を測って解く（大問ごとの目安 dai[].min 分）。根拠はなし。
+        結果は t、途中は dr に大問1つ分の範囲（dais）で入れる。書き込みのキーは t-<回>-<大問>。
+        類題は data/rev_k.json（設問id → 類題の設問id）。冊子は縦書きなので、設問の印はページの上端、その列の位置（q.x）に出す。
+*/
+export function startApp(env){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var PEN = { k:"#1D2024", r:"#C8352B", b:"#2A56A6", y:"rgba(255,212,0,0.45)" };
+  var WIDTH = { k:5, r:5, b:5, y:40 };
+  var PW = 2000;                 /* 書き込みの座標は、ページの幅を 2000 とした値 */
+  var DIG = ["1","2","3","4","5","6","7","8","9","0"];
+  var RS_DAYS = 3;
+
+  var S = {
+    data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"phys", view:"t",
+    sess:null, rec:{}, att:{}, dr:{}, db:null, mode:"local", pending:{},
+    pmode:"read", tool:"k", zoom:"fit", custom:1, scale:1,
+    ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkSaving:false, inkAgain:false,
+    drOpen:false, filt:[], fOpen:false, list:[]
+  };
+
+  /* ---------- 小道具 ---------- */
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  var LSP = env.lsPrefix || "";
+  function lsGet(k, d){ try { var v = JSON.parse(localStorage.getItem(LSP + k) || "null"); return v == null ? d : v; } catch (_) { return d; } }
+  function lsSet(k, v){ try { localStorage.setItem(LSP + k, JSON.stringify(v)); return true; } catch (_) { return false; } }
+  function lsDel(k){ try { localStorage.removeItem(LSP + k); } catch (_) {} }
+  function pad2(n){ return (n < 10 ? "0" : "") + n; }
+  function dstr(d){ return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function today(){ return dstr(new Date()); }
+  function addDays(s, n){ var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return dstr(d); }
+  function md(s){ if (!s) return ""; var p = s.split("-"); return (+p[1]) + "/" + (+p[2]); }
+  function fmtT(ms){ var s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m + ":" + pad2(s % 60); }
+  function fmtMin(ms){ return Math.round(ms / 60000) + "分"; }
+  var toastT = null;
+  function toast(t){ var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function(){ el.classList.remove("on"); }, 2200); }
+  function confirmBox(text, btns){
+    var m = $("modal"); $("mdText").textContent = text;
+    $("mdActs").innerHTML = btns.map(function(b, i){ return '<button type="button" class="btn' + (b.sub ? " sub2" : "") + (b.ng ? " ng" : "") + '" data-i="' + i + '">' + esc(b.t) + "</button>"; }).join("");
+    m.hidden = false;
+    var first = $("mdActs").querySelector("button"); if (first) first.focus();
+    $("mdActs").onclick = function(e){ var b = e.target.closest("button"); if (!b) return; m.hidden = true; var f = btns[+b.dataset.i].f; if (f) f(); };
+  }
+  function exLabel(e){ return e.y + " " + e.ses; }
+  function exFull(e){ return e.y + "年 " + e.ses + "　" + e.course + (e.kind === "センター試験" ? "（センター）" : ""); }
+  function keyLabel(e, k){ return k.split("-")[1]; }   /* センター試験の古い回は大問ごとに 1 から振り直し。どの画面でも大問が見えているので番号だけ出す */
+  function daiSubj(s){ return s === "koku" || s === "eigo"; }   /* 大問別・大問ごとの時間計測の科目 */
+  function qLab(q){ return q.lab || ("問" + q.q + (q.s ? "(" + q.s + ")" : "")); }   /* 国語の問1(ア) など。物理・化学は s が空 */
+  function qShort(q){ return q.sl || (q.q + (q.s || "")); }
+  function daiName(e, n){ var d = e.dai.filter(function(x){ return x.n === n; })[0]; return "第" + n + "問" + (d && d.nm ? " " + d.nm : ""); }
+  function qRef(q){ var e = S.EX[q.e]; return exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + "　第" + q.d + "問 " + qLab(q); }
+  function fname(id){ var f = S.F[id]; return f ? f.name : id; }
+
+  /* ---------- 採点 ---------- */
+  var ITEMS = {};
+  function itemsOf(e){
+    if (ITEMS[e.id]) return ITEMS[e.id];
+    var R = {}; e.rows.forEach(function(r){ R[r.k] = r; });
+    var used = {}, out = [];
+    (e.groups || []).forEach(function(g){
+      g.k.forEach(function(k){ used[k] = 1; });
+      if (g.set) out.push({ t:"set", keys:g.k, d:R[g.k[0]].d, max:g.k.reduce(function(s, k){ return s + R[k].p; }, 0), g:g });
+      else out.push({ t:"g", keys:g.k, d:R[g.k[0]].d, max:g.p, g:g });
+    });
+    e.rows.forEach(function(r){ if (!used[r.k]) out.push({ t:"r", keys:[r.k], d:r.d, max:r.p, r:r }); });
+    ITEMS[e.id] = { list:out, R:R };
+    return ITEMS[e.id];
+  }
+  function okv(a, v){ return v != null && String(a).split("|").indexOf(String(v)) >= 0; }
+  function scoreItem(it, R, P){
+    if (it.t === "r") {
+      var r = it.r, v = P[r.k];
+      if (r.req && P[r.req[0]] !== r.req[1]) return 0;
+      if (okv(r.a, v)) return r.p;
+      if (r.alt && v != null && r.alt[v] != null) return r.alt[v];
+      return 0;
+    }
+    var g = it.g;
+    if (it.t === "set") {
+      var pool = g.k.map(function(k){ return { a:R[k].a, p:R[k].p, used:false }; }), got = 0, seen = {};
+      g.k.forEach(function(k){ var v = P[k]; if (v == null || seen[v]) return; seen[v] = 1; var m = pool.filter(function(x){ return !x.used && okv(x.a, v); })[0]; if (m) { m.used = true; got += m.p; } });
+      return got;
+    }
+    if (g.req) { var rq = g.req[0]; if (!okv(R[rq].a, P[rq])) return 0; }
+    var vals = g.k.map(function(k){ return P[k]; });
+    var nOk;
+    if (g.order) {
+      var ans = g.k.map(function(k){ return R[k].a; }), used = {}; nOk = 0;
+      vals.forEach(function(v){ if (v == null) return; for (var i = 0; i < ans.length; i++) if (!used[i] && okv(ans[i], v)) { used[i] = 1; nOk++; break; } });
+    } else nOk = g.k.filter(function(k){ return okv(R[k].a, P[k]); }).length;
+    if (nOk === g.k.length) return g.p;
+    var best = 0;
+    (g.alts || []).forEach(function(a){
+      if (a.if && P[a.if[0]] !== a.if[1]) return;
+      if (a.v.every(function(x, i){ return vals[i] === x; })) best = Math.max(best, a.p);
+    });
+    if (!best && g.one && nOk === 1) best = g.one;
+    return best;
+  }
+  /* 解答番号ごとの見た目の正誤（緑・黄・赤） */
+  function keyState(e, k, P){
+    var I = itemsOf(e), it = I.list.filter(function(x){ return x.keys.indexOf(k) >= 0; })[0];
+    if (!it) return "";
+    var v = P[k]; if (v == null) return "x";
+    var R = I.R, s = scoreItem(it, R, P);
+    if (it.t === "set") { var ans = it.keys.map(function(kk){ return R[kk].a; }); return ans.some(function(a){ return okv(a, v); }) ? "o" : "x"; }
+    if (it.t === "g" && it.g.order) { var a2 = it.keys.map(function(kk){ return R[kk].a; }); return a2.some(function(a){ return okv(a, v); }) ? (s === it.max ? "o" : "p") : "x"; }
+    if (okv(R[k].a, v)) return s === it.max ? "o" : "p";
+    return s > 0 ? "p" : "x";
+  }
+  function grade(e, P, dais){
+    var I = itemsOf(e), sc = {}, mx = {};
+    dais.forEach(function(d){ sc[d] = 0; mx[d] = 0; });
+    I.list.forEach(function(it){ if (sc[it.d] == null) return; sc[it.d] += scoreItem(it, I.R, P); mx[it.d] += it.max; });
+    var tot = 0, max = 0, sel = e.sel || [];
+    var selIn = dais.filter(function(d){ return sel.indexOf(d) >= 0; });
+    dais.forEach(function(d){ if (selIn.indexOf(d) < 0) { tot += sc[d]; max += mx[d]; } });
+    if (selIn.length) {
+      var best = selIn.slice().sort(function(a, b){ return answered(e, P, b) - answered(e, P, a) || sc[b] - sc[a]; })[0];
+      tot += sc[best]; max += mx[best];
+    }
+    return { sc:sc, mx:mx, tot:tot, max:max };
+  }
+  function answered(e, P, d){ return e.rows.filter(function(r){ return r.d === d && P[r.k] != null; }).length; }
+  function qScore(q, P){
+    var e = S.EX[q.e], I = itemsOf(e), got = 0, max = 0;
+    I.list.forEach(function(it){ if (it.keys.every(function(k){ return q.k.indexOf(k) >= 0; })) { got += scoreItem(it, I.R, P); max += it.max; } });
+    return { got:got, max:max };
+  }
+
+  /* ---------- 記録 ---------- */
+  /* 大問別の記録（キーは「回-大問」）。lp は最後に採点したときのマーク（分野ごとの正答率に使う） */
+  function newRec(){ return { a:1, pick:{}, lp:null, done:false, sc:null, hist:[], rs:null, rsm:false, memo:"", ox:{}, upd:0 }; }
+  function cleanRec(d){
+    if (!d || typeof d !== "object") return null;
+    var r = newRec();
+    r.a = +d.a > 0 ? Math.floor(+d.a) : 1;
+    if (d.pick && typeof d.pick === "object") Object.keys(d.pick).forEach(function(k){ var v = String(d.pick[k]); if (DIG.indexOf(v) >= 0) r.pick[k] = v; });
+    if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIG.indexOf(v) >= 0) r.lp[k] = v; }); }
+    r.done = !!d.done;
+    r.sc = (d.sc && typeof d.sc === "object") ? { got:+d.sc.got || 0, max:+d.sc.max || 0 } : null;
+    if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ return { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; });
+    r.rs = (d.rs && typeof d.rs.due === "string") ? { due:d.rs.due } : null;
+    r.rsm = !!d.rsm; r.memo = typeof d.memo === "string" ? d.memo : ""; r.upd = +d.upd || 0;
+    if (d.ox && typeof d.ox === "object") Object.keys(d.ox).forEach(function(k){ var v = d.ox[k]; if (v === "t") v = "x";   /* 以前の根拠ごとの△は×（怪しい根拠）として扱う */
+      if ((v === "o" || v === "x") && /^\d+$/.test(k)) r.ox[k] = v; });
+    return r;
+  }
+  function cleanAtt(d){
+    if (!d || typeof d !== "object" || typeof d.e !== "string" || !S.EX[d.e]) return null;
+    var P = {}; if (d.picks && typeof d.picks === "object") Object.keys(d.picks).forEach(function(k){ var v = String(d.picks[k]); if (DIG.indexOf(v) >= 0) P[k] = v; });
+    return { id:String(d.id || ""), e:d.e, dais:Array.isArray(d.dais) ? d.dais.map(Number).filter(function(x){ return x > 0; }) : [], picks:P, el:+d.el || 0, at:String(d.at || ""), ts:+d.ts || 0 };
+  }
+  /* 通しの途中の記録。保存先から届くデータは書き換えできない（凍結された）オブジェクトなので、必ず作り直してから使う */
+  function cleanDr(x){
+    if (!x || typeof x !== "object" || typeof x.key !== "string" || typeof x.e !== "string" || !S.EX[x.e]) return null;
+    var P = {}; if (x.picks && typeof x.picks === "object") Object.keys(x.picks).forEach(function(k){ var v = String(x.picks[k]); if (DIG.indexOf(v) >= 0) P[k] = v; });
+    return { key:x.key, e:x.e, dais:Array.isArray(x.dais) ? x.dais.map(Number).filter(function(n){ return n > 0; }) : [], picks:P, el:+x.el || 0, tgt:+x.tgt || S.EX[x.e].min * 60000, upd:+x.upd || 0 };
+  }
+  function getRec(qid){ return S.rec[qid] || null; }
+  function recIds(eid){ return S.QORD.filter(function(id){ return S.Q[id].e === eid && !!S.rec[id]; }); }
+  function delRecs(ids){
+    ids.forEach(function(id){ clearTimeout(saveT[id]); saveT[id] = null; delete S.pending[id]; delete S.rec[id]; dbDel("q", id); });
+    S.RQ = null; refreshAll(); renderBadge();
+    if (S.sess && S.sess.type === "d") { renderQHead(); renderDrawer(true); }
+    else if (S.sess && S.sess.type === "b") { renderBHead(); renderDrawer(true); }
+    toast(ids.length + "問の記録を消しました");
+  }
+  function recSig(r){ return r ? JSON.stringify([r.a, r.pick, r.done, r.sc, r.ox, r.memo, r.rs]) : ""; }
+  function ensureRec(qid){ if (!S.rec[qid]) S.rec[qid] = newRec(); return S.rec[qid]; }
+  function stateOf(qid){
+    var r = getRec(qid); if (!r) return "new";
+    if (!r.done) return Object.keys(r.pick).length ? "prog" : (r.hist.length ? lastState(r) : "new");
+    return r.sc && r.sc.got >= r.sc.max ? "ok" : r.sc && r.sc.got > 0 ? "pt" : "ng";
+  }
+  function lastState(r){ var h = r.hist[r.hist.length - 1]; return h.got >= h.max ? "ok" : h.got > 0 ? "pt" : "ng"; }
+  var saveT = {};
+  function setStatus(t){ var el = $("status"); if (el) el.textContent = t; }
+  /* 通しの結果（t）と途中の記録（dr）は、書き込み中のものと消したものを覚えておき、
+     保存先から古い状態が届いても、書き込み中の記録を消したり、消した記録を戻したりしない */
+  var WR = { t:{}, dr:{} }, GONE = { t:{}, dr:{} }, DG = { t:{}, dr:{} };
+  /* 保存先に書き込みを断られた（持ち主ではない）とき：以後はこのブラウザに保存し、いま手元にある記録もここに書いておく */
+  function refused(e){ return !!e && (e.code === "invalid_argument" || e.code === "permission-denied"); }
+  /* 控えの写し：このブラウザだけに保存している記録（持ち主以外の人・保存先が使えないとき）を、別の置き場所 ktxbk にも写しておく。
+     古い版のページは ktxbk を知らないので消さない。開いたとき ktx:q などから消えていた記録は、ここから戻す */
+  var bkT = null;
+  function bkSave(now){
+    if (S.mode !== "local" || !S.conn) return;
+    clearTimeout(bkT); bkT = null;
+    var f = function(){ bkT = null; lsSet("ktxbk", { v:1, at:Date.now(), q:S.rec, t:S.att, dr:S.dr }); };
+    if (now) f(); else bkT = setTimeout(f, 800);
+  }
+  function bkRestore(){
+    var b = lsGet("ktxbk", null); if (!b || typeof b !== "object") return;
+    [["q", "upd"], ["t", "ts"], ["dr", "upd"]].forEach(function(x){
+      var col = x[0], f = x[1], src = b[col] && typeof b[col] === "object" ? b[col] : {}, cur = lsGet("ktx:" + col, {}), n = 0;
+      Object.keys(src).forEach(function(k){ if (src[k] && typeof src[k] === "object" && (!cur[k] || (+src[k][f] || 0) > (+cur[k][f] || 0))) { cur[k] = src[k]; n++; } });
+      if (n) lsSet("ktx:" + col, cur);
+    });
+  }
+  /* 書き込み（手書き）の控え。容量が足りなくなったら控えのほうを捨てて本体を守る */
+  function inkKeys(pre){ var ks = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(LSP + pre) === 0) ks.push(k.slice(LSP.length)); } } catch (_) {} return ks; }
+  function inkLocal(key, body){
+    var ok = lsSet("ktx:ink:" + key, body);
+    if (!ok) { inkKeys("ktxbk:ink:").forEach(lsDel); ok = lsSet("ktx:ink:" + key, body); }
+    if (ok && S.mode === "local" && S.conn && !lsSet("ktxbk:ink:" + key, body)) lsDel("ktxbk:ink:" + key);
+    return ok;
+  }
+  function bkInkAll(){ inkKeys("ktx:ink:").forEach(function(k){ var key = k.slice(8), a = lsGet(k, null), b = lsGet("ktxbk:ink:" + key, null); if (a && (!b || (+a.upd || 0) > (+b.upd || 0)) && !lsSet("ktxbk:ink:" + key, a)) lsDel("ktxbk:ink:" + key); }); }
+  window.addEventListener("pagehide", function(){ if (bkT) bkSave(true); });
+  function goLocal(){
+    if (S.mode === "local") return;
+    S.mode = "local"; S.db = null; setSaveInfo();
+    lsSet("ktx:q", S.rec); lsSet("ktx:t", S.att); lsSet("ktx:dr", S.dr);
+    S.pending = {};
+    bkSave(true); bkInkAll();
+  }   /* WR：消したあとに書き込み中の数、DG：消した回数 */
+  function dbSet(col, id, body){
+    if (S.mode !== "db" || !S.db) { var all = lsGet("ktx:" + col, {}); all[id] = body; var okL = lsSet("ktx:" + col, all); bkSave(); return Promise.resolve(okL ? "local" : "fail"); }
+    var tr = WR[col], g0 = tr ? (DG[col][id] || 0) : 0; if (tr) tr[id] = (tr[id] || 0) + 1;
+    var done = function(){ if (tr && (DG[col][id] || 0) === g0 && !(tr[id] = (tr[id] || 1) - 1)) delete tr[id]; };   /* 消す前に出した書き込みは数えない */
+    return S.db.collection(col).doc(id).set(JSON.parse(JSON.stringify(body))).then(function(){ done(); return "db"; }).catch(function(e){ done(); var all = lsGet("ktx:" + col, {}); all[id] = body; lsSet("ktx:" + col, all); if (refused(e)) goLocal(); return "local"; });
+  }
+  function dbDel(col, id){
+    var all = lsGet("ktx:" + col, {}); if (all[id]) { delete all[id]; lsSet("ktx:" + col, all); }
+    setTimeout(function(){ bkSave(true); }, 0);   /* 消したものは控えからもすぐ消す（控えから戻ってこないように） */
+    if (S.mode === "db" && S.db) { if (GONE[col]) { GONE[col][id] = Date.now(); DG[col][id] = (DG[col][id] || 0) + 1; delete WR[col][id]; } return S.db.collection(col).doc(id).delete().catch(function(){}); }
+    return Promise.resolve();
+  }
+  /* 保存先から届いた一覧 m に、手元で書き込み中の記録を残し、消した記録（消したときより古いもの）を除く */
+  function keepLocal(col, m, L){
+    Object.keys(WR[col]).forEach(function(k){ if (L[k]) m[k] = L[k]; });
+    /* 消した記録の印は残しておく（保存先の届き方によっては、消す前の状態があとから届くため）。途中の記録は消したあとに新しく書いたものだけ通す */
+    Object.keys(GONE[col]).forEach(function(k){ if (m[k] && m[k] !== L[k] && (col !== "dr" || (+m[k].upd || 0) <= GONE[col][k])) delete m[k]; });
+  }
+  /* 保存：1つの問の書き込みは同時に1つだけ。書いている間に新しい変更があれば、終わってからもう一度書く。
+     「保存待ち」の印（S.pending）は、最後の変更まで書き終えたときだけ外す（古い書き込みの完了で外さない） */
+  var saveGen = {}, saveFly = {};
+  function queueSave(qid){
+    var r = ensureRec(qid); r.upd = Date.now(); saveGen[qid] = (saveGen[qid] || 0) + 1; S.pending[qid] = 1; setStatus("保存待ち");
+    clearTimeout(saveT[qid]); saveT[qid] = setTimeout(function(){ saveT[qid] = null; saveRec(qid); }, 600);
+  }
+  function saveRec(qid){
+    var r = S.rec[qid]; if (!r) return Promise.resolve();
+    if (saveFly[qid]) { saveFly[qid].again = true; return saveFly[qid].p; }
+    var job = { again:false, g:saveGen[qid] || 0 };
+    job.p = dbSet("q", qid, r).then(function(w){
+      saveFly[qid] = null;
+      if (job.again || (saveGen[qid] || 0) !== job.g) { if (!saveT[qid]) return saveRec(qid); return; }
+      delete S.pending[qid]; setStatus(w === "db" ? "保存しました" : w === "local" ? "この端末に保存しました" : "保存できませんでした");
+    });
+    saveFly[qid] = job;
+    return job.p;
+  }
+  function flushAll(){ Object.keys(saveT).forEach(function(k){ if (S.pending[k] && saveT[k]) { clearTimeout(saveT[k]); saveT[k] = null; saveRec(k); } }); }
+
+  /* ---------- 問題冊子の画像（1回分をつなげた1ファイルから切り出す） ---------- */
+  var PACK = {}, URLS = {};
+  function pgSf(p){ return (p && p[3]) || ""; }
+  function pgExt(eid, sf){ var x = S.EX[eid].ext; return (x && x[sf || ""]) || "webp"; }
+  function pack(eid, sf){
+    sf = sf || ""; var key = eid + (sf ? "_" + sf : "");
+    if (!PACK[key]) {
+      var n = 0; S.EX[eid].pages.forEach(function(p){ if (pgSf(p) === sf) n = Math.max(n, p[0] + p[1]); });
+      PACK[key] = env.fetchPlain("img/" + key + "." + pgExt(eid, sf) + "?b=" + n, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(function(err){ delete PACK[key]; throw err; });
+    }
+    return PACK[key];
+  }
+  function pageURL(eid, pi, buf){
+    URLS[eid] = URLS[eid] || {};
+    if (!URLS[eid][pi]) { var p = S.EX[eid].pages[pi]; URLS[eid][pi] = URL.createObjectURL(new Blob([new Uint8Array(buf, p[0], p[1])], { type:"image/" + pgExt(eid, pgSf(p)) })); }
+    return URLS[eid][pi];
+  }
+
+  /* ---------- 書き込み（ペン） ---------- */
+  var stack = $("stack"), sc = $("scroll");
+  function pages(){ return Array.prototype.slice.call(stack.querySelectorAll(".pg")); }
+  function pageEl(k){ return stack.querySelector('.pg[data-k="' + k + '"]'); }
+  function strokesOf(k){ return S.ink[k] || []; }
+  function drawStroke(ctx, st){
+    var p = st.p; if (p.length < 2) return;
+    ctx.save(); ctx.lineCap = st.c === "y" ? "butt" : "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = PEN[st.c] || PEN.k; ctx.lineWidth = st.w || WIDTH[st.c] || 5;
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+    if (p.length === 2) ctx.lineTo(p[0] + 0.01, p[1]);
+    for (var i = 2; i < p.length - 2; i += 2) { var mx = (p[i] + p[i+2]) / 2, my = (p[i+1] + p[i+3]) / 2; ctx.quadraticCurveTo(p[i], p[i+1], mx, my); }
+    if (p.length > 2) ctx.lineTo(p[p.length-2], p[p.length-1]);
+    ctx.stroke(); ctx.restore();
+  }
+  function sizeCanvas(c, pg){
+    var w = pg.clientWidth, h = pg.clientHeight; if (!w || !h) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w * h * dpr * dpr > 5e6) dpr = Math.sqrt(5e6 / (w * h));
+    c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+  }
+  function ensureCanvas(k){
+    var pg = pageEl(k); if (!pg) return null;
+    var c = pg.querySelector("canvas");
+    if (!c) { c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); pg.appendChild(c); sizeCanvas(c, pg); }
+    return c;
+  }
+  function drawPage(k){
+    var pg = pageEl(k); if (!pg) return;
+    var list = strokesOf(k), c = pg.querySelector("canvas");
+    if (!list.length && !(cur && cur.k === k)) { if (c && !(active && active.k === k)) c.remove(); return; }
+    c = ensureCanvas(k); var ctx = c.getContext("2d"), s = c.width / PW;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.setTransform(s, 0, 0, s, 0, 0);
+    list.forEach(function(st){ if (st.c === "y") drawStroke(ctx, st); });
+    list.forEach(function(st){ if (st.c !== "y") drawStroke(ctx, st); });
+  }
+  function drawAll(resize){ pages().forEach(function(pg){ var k = +pg.dataset.k, c = pg.querySelector("canvas"); if (c && resize) sizeCanvas(c, pg); drawPage(k); }); }
+  var cur = null, curId = null, penDown = false, erasing = false, eraseSnap = null, active = null, base = null;
+  function snapInk(){ var o = {}; Object.keys(S.ink).forEach(function(k){ o[k] = S.ink[k].slice(); }); return o; }
+  function inkCount(o){ var n = 0; Object.keys(o).forEach(function(k){ n += o[k].length; }); return n; }
+  function updHist(){ $("undo").disabled = !S.undo.length; $("redo").disabled = !S.redo.length; }
+  function pushUndo(snap){ S.undo.push(snap || snapInk()); if (S.undo.length > 80) S.undo.shift(); S.redo = []; updHist(); }
+  function undo(){ if (!S.undo.length) return; S.redo.push(snapInk()); S.ink = S.undo.pop(); updHist(); drawAll(false); inkDirty(); }
+  function redo(){ if (!S.redo.length) return; S.undo.push(snapInk()); S.ink = S.redo.pop(); updHist(); drawAll(false); inkDirty(); }
+  function toPage(e, pg){ var r = pg.getBoundingClientRect(), s = r.width / PW; return [Math.round((e.clientX - r.left) / s), Math.round((e.clientY - r.top) / s)]; }
+  function eraseAt(k, pt){
+    var R2 = 26 * 26, list = strokesOf(k), before = list.length;
+    var kept = list.filter(function(st){ for (var i = 0; i < st.p.length; i += 2) { var dx = st.p[i] - pt[0], dy = st.p[i+1] - pt[1]; if (dx * dx + dy * dy < R2) return false; } return true; });
+    if (kept.length !== before) { if (kept.length) S.ink[k] = kept; else delete S.ink[k]; drawPage(k); inkDirty(); }
+  }
+  function drawLive(){
+    if (!active || !active.c) return;
+    var c = active.c, ctx = c.getContext("2d"), s = c.width / PW;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
+    if (base) ctx.drawImage(base, 0, 0);
+    if (cur) { ctx.setTransform(s, 0, 0, s, 0, 0); drawStroke(ctx, cur); }
+  }
+  function cancelStroke(){
+    if (erasing && eraseSnap && inkCount(eraseSnap) !== inkCount(S.ink)) pushUndo(eraseSnap);
+    var k = active && active.k;
+    cur = null; curId = null; erasing = false; eraseSnap = null; active = null; base = null;
+    if (k != null) drawPage(k);
+  }
+  stack.addEventListener("pointerdown", function(e){
+    var pg = e.target.closest(".pg"); if (!pg || pinch || zg || !S.sess || S.sess.locked) return;
+    if (e.pointerType === "touch" && curId !== null) { cancelStroke(); return; }
+    var isPen = e.pointerType === "pen";
+    if (S.pmode === "read" && !isPen) return;
+    if (e.pointerType === "touch" && penDown) return;
+    e.preventDefault();
+    try { pg.setPointerCapture(e.pointerId); } catch (_) {}
+    curId = e.pointerId; if (isPen) penDown = true;
+    var k = +pg.dataset.k, pt = toPage(e, pg);
+    if (S.tool === "e") { erasing = true; eraseSnap = snapInk(); active = { k:k, pg:pg, c:null }; eraseAt(k, pt); return; }
+    var c = ensureCanvas(k);
+    base = document.createElement("canvas"); base.width = c.width; base.height = c.height; base.getContext("2d").drawImage(c, 0, 0);
+    active = { k:k, pg:pg, c:c };
+    cur = { k:k, c:S.tool, w:WIDTH[S.tool], p:[pt[0], pt[1]] };
+    drawLive();
+  });
+  stack.addEventListener("pointermove", function(e){
+    if (e.pointerId !== curId || !active) return;
+    var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
+    evs.forEach(function(ev){
+      var pt = toPage(ev, active.pg);
+      if (erasing) { eraseAt(active.k, pt); return; }
+      if (!cur) return;
+      var n = cur.p.length, dx = pt[0] - cur.p[n-2], dy = pt[1] - cur.p[n-1];
+      if (dx * dx + dy * dy < 16) return;
+      cur.p.push(pt[0], pt[1]);
+    });
+    if (cur) drawLive();
+  });
+  function endStroke(e){
+    if (e.pointerId !== curId) return;
+    if (e.pointerType === "pen") penDown = false;
+    curId = null;
+    if (erasing) { erasing = false; if (eraseSnap && inkCount(eraseSnap) !== inkCount(S.ink)) pushUndo(eraseSnap); eraseSnap = null; active = null; return; }
+    if (cur && active) { pushUndo(); var k = cur.k; (S.ink[k] = S.ink[k] || []).push({ c:cur.c, w:cur.w, p:cur.p }); cur = null; base = null; active = null; drawPage(k); inkDirty(); }
+  }
+  stack.addEventListener("pointerup", endStroke);
+  stack.addEventListener("pointercancel", function(e){ if (e.pointerId === curId) { penDown = false; cancelStroke(); } });
+  function stylusGuard(e){ if (S.pmode === "write") return; for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
+  stack.addEventListener("touchstart", stylusGuard, { passive:false });
+  stack.addEventListener("touchmove", stylusGuard, { passive:false });
+
+  var inkT = null;
+  function inkDirty(){ S.inkDirty = true; setStatus("書き込みの保存待ち"); clearTimeout(inkT); var key = S.inkKey; inkT = setTimeout(function(){ saveInk(key); }, 900); }
+  function saveInk(key){
+    if (!key || key !== S.inkKey || !S.inkDirty) return Promise.resolve();
+    var body = { pages:S.ink, upd:Date.now() }; S.inkDirty = false;
+    if (JSON.stringify(body).length > 240000) { setStatus("書き込みが多すぎて保存できません。一部を消してください"); return Promise.resolve(); }
+    if (S.mode !== "db" || !S.db) { var ok = inkLocal(key, body); setStatus(ok ? "書き込みをこの端末に保存しました" : "書き込みを保存できませんでした"); return Promise.resolve("local"); }
+    if (S.inkSaving) { S.inkAgain = true; S.inkDirty = true; return Promise.resolve(); }
+    S.inkSaving = true;
+    return S.db.collection("ink").doc(key).set(body).then(function(){ setStatus("書き込みを保存しました"); return "db"; }).catch(function(e){ if (refused(e)) { goLocal(); inkLocal(key, body); setStatus("書き込みをこの端末に保存しました"); } else { lsSet("ktx:ink:" + key, body); setStatus("通信できなかったので、書き込みをこの端末に保存しました"); } return "local"; })
+      .then(function(w){ S.inkSaving = false; if (S.inkAgain) { S.inkAgain = false; saveInk(key); } return w; });
+  }
+  function flushInk(){ clearTimeout(inkT); return saveInk(S.inkKey); }
+  function cleanInk(d){
+    var o = {};
+    if (d && d.pages && typeof d.pages === "object") Object.keys(d.pages).forEach(function(k){
+      var a = d.pages[k]; if (!Array.isArray(a)) return;
+      var list = a.filter(function(s){ return s && Array.isArray(s.p) && /^[krby]$/.test(s.c); }).map(function(s){ return { c:s.c, w:+s.w || WIDTH[s.c] || 5, p:s.p.slice() }; });
+      if (list.length) o[k] = list;
+    });
+    return o;
+  }
+  function loadInk(key, fresh){
+    S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false;
+    if (fresh) { clearInkDoc(key); drawAll(false); return; }   /* 通しをもう一度解くとき：前回の書き込みは消して白紙から */
+    var local = lsGet("ktx:ink:" + key, null), bk = lsGet("ktxbk:ink:" + key, null);
+    if (bk && (!local || (+bk.upd || 0) > (+local.upd || 0))) { local = bk; lsSet("ktx:ink:" + key, bk); }   /* 消えていたら控えから戻す */
+    if (local) { S.ink = cleanInk(local); drawAll(false); }
+    if (S.mode === "db" && S.db) {
+      S.db.collection("ink").doc(key).get().then(function(snap){
+        if (key !== S.inkKey || S.inkDirty) return;
+        var remote = snap.exists ? snap.data() : null;
+        if (remote && (!local || (+remote.upd || 0) >= (+local.upd || 0))) { S.ink = cleanInk(remote); drawAll(false); if (local) lsDel("ktx:ink:" + key); }
+        else if (local) { S.inkDirty = true; saveInk(key).then(function(w){ if (w === "db") { lsDel("ktx:ink:" + key); lsDel("ktxbk:ink:" + key); } }); }   /* 保存先に書けたときだけ端末の分を消す */
+      }).catch(function(){});
+    }
+  }
+  function clearInkDoc(key){ lsDel("ktx:ink:" + key); lsDel("ktxbk:ink:" + key); if (S.mode === "db" && S.db) S.db.collection("ink").doc(key).delete().catch(function(){}); }
+
+  /* ---------- 道具・表示の大きさ（地理 設問別演習と同じ動き） ---------- */
+  function setMode(m){
+    S.pmode = m; $("m-read").setAttribute("aria-pressed", String(m === "read")); $("m-write").setAttribute("aria-pressed", String(m === "write"));
+    document.body.classList.toggle("mode-write", m === "write"); lsSet("ktx:mode", m);
+  }
+  function setTool(t){ S.tool = t; document.querySelectorAll("[data-tool]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.tool === t)); }); if (S.pmode !== "write") setMode("write"); }
+  var ZMIN = 0.3, ZMAX = 2.5;
+  /* 国語（横並び）は表示の大きさを物理・化学と別に覚える。はじめは「ページ全体」 */
+  function zk(){ return S.hz ? "ktx:zoomk" : "ktx:zoom"; }
+  function zvk(){ return S.hz ? "ktx:zoomvk" : "ktx:zoomv"; }
+  function setHz(on){
+    on = !!on; if (S.hz === on) return; S.hz = on; document.body.classList.toggle("hz", on);
+    var z = lsGet(zk(), on ? "page" : "fit"); S.zoom = /^(fit|page|1|custom)$/.test(z) ? z : (on ? "page" : "fit");
+    S.custom = clampZ(+lsGet(zvk(), 1) || 1); pressZ(S.zoom);
+  }
+  function fitScale(){ return Math.max(ZMIN, Math.min(1.15, (sc.clientWidth || 1000) / 1000)); }
+  function minScale(){ return Math.max(0.1, Math.min(fitScale(), 1) * 0.33); }
+  function clampZ(v){ return Math.max(minScale(), Math.min(ZMAX, v)); }
+  function pageScale(){
+    var ar = 0; pages().forEach(function(pg){ ar = Math.max(ar, +pg.dataset.ar || 0); }); if (!ar) ar = 1.414;
+    var tb = $("tools"), top = tb ? tb.getBoundingClientRect().height : 0;
+    return Math.max(minScale(), Math.min(fitScale(), Math.max(200, window.innerHeight - top - 28) / (1000 * ar)));
+  }
+  function pressZ(z){ $("z-fit").setAttribute("aria-pressed", String(z === "fit")); $("z-page").setAttribute("aria-pressed", String(z === "page")); $("z-1").setAttribute("aria-pressed", String(z === "1")); }
+  function applyScale(s, keepCanvas){
+    S.scale = s; var W = Math.round(1000 * s);
+    if (S.hz) {
+      var ps = pages(), g = W * 0.03;
+      stack.style.width = Math.round(ps.length * W + Math.max(0, ps.length - 1) * g) + "px"; stack.style.gap = g.toFixed(2) + "px";
+      ps.forEach(function(pg){ pg.style.width = W + "px"; pg.style.height = (W * (+pg.dataset.ar)).toFixed(2) + "px"; });
+    } else {
+    stack.style.width = W + "px"; stack.style.gap = (W * 0.012).toFixed(2) + "px";
+    pages().forEach(function(pg){ pg.style.width = ""; pg.style.height = (W * (+pg.dataset.ar)).toFixed(2) + "px"; });
+    }
+    $("zpct").textContent = Math.round(s * 100) + "%";
+    if (!keepCanvas) drawAll(true);
+  }
+  function layout(){ if (!S.sess) return; applyScale(S.zoom === "fit" ? fitScale() : S.zoom === "page" ? pageScale() : S.zoom === "1" ? 1 : clampZ(S.custom || 1)); }
+  function setZoom(z){
+    S.zoom = z; pressZ(z); lsSet(zk(), z);
+    if (!S.sess) return;
+    var sr = sc.getBoundingClientRect();
+    var a = zAnchor(sr.left + sr.width / 2, Math.max(sr.top, Math.min(sr.bottom, window.innerHeight / 2)));
+    zTo(a, z === "fit" ? fitScale() : z === "page" ? pageScale() : z === "1" ? 1 : clampZ(S.custom || 1)); drawAll(true);
+    if (z === "page" && S.hz) { var t0 = $("tools").getBoundingClientRect().bottom; window.scrollTo(window.scrollX, Math.max(0, window.scrollY + stack.getBoundingClientRect().top - t0 - 8)); }
+    else if (z === "page") {
+      var top = $("tools").getBoundingClientRect().bottom, mid = (top + window.innerHeight) / 2, best = null, bd = 1e9;
+      pages().forEach(function(pg){ var r = pg.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - mid); if (d < bd) { bd = d; best = r; } });
+      if (best) window.scrollTo(window.scrollX, Math.max(0, window.scrollY + best.top - top - 8));
+    }
+  }
+  /* 二本指で拡大・縮小。スクロール位置は拡大を始めたときの値と今の倍率・指の位置だけから毎回決める（震えないように） */
+  var pinch = null, wheelT = null, zg = null, zgs = null;
+  function zAnchor(cx, cy){
+    var r = stack.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+    return { fx:(cx - r.left) / r.width, fy:(cy - r.top) / r.height, mx:cx, my:cy, s0:S.scale, s:S.scale, raf:0, docTop:r.top + window.scrollY, scL:sr.left + sc.clientLeft };
+  }
+  function zTo(a, s){
+    applyScale(clampZ(s), true);
+    var W = stack.offsetWidth, H = stack.offsetHeight, cw = sc.clientWidth;
+    sc.scrollLeft = Math.max(0, Math.max(0, (cw - W) / 2) + a.fx * W - (a.mx - a.scL));
+    window.scrollTo(window.scrollX, Math.max(0, a.docTop + a.fy * H - a.my));
+  }
+  function zDone(){ S.custom = S.scale; S.zoom = "custom"; pressZ("custom"); lsSet(zk(), "custom"); lsSet(zvk(), S.custom); drawAll(true); }
+  function onPaper(t){ return S.sess && t && t.closest && t.closest("#scroll"); }
+  function tdist(t){ return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
+  function tmid(t){ return [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2]; }
+  document.addEventListener("touchstart", function(ev){
+    if (ev.touches.length !== 2 || !onPaper(ev.target)) return;
+    cancelStroke(); var m = tmid(ev.touches);
+    zg = zAnchor(m[0], m[1]); zg.d0 = tdist(ev.touches); pinch = zg; ev.preventDefault();
+  }, { passive:false });
+  document.addEventListener("touchmove", function(ev){
+    if (!zg) return; ev.preventDefault(); if (ev.touches.length !== 2) return;
+    var m = tmid(ev.touches); zg.s = zg.s0 * tdist(ev.touches) / zg.d0; zg.mx = m[0]; zg.my = m[1];
+    if (!zg.raf) zg.raf = requestAnimationFrame(function(){ if (zg) { zg.raf = 0; zTo(zg, zg.s); } });
+  }, { passive:false });
+  function zEnd(ev){ if (!zg || (ev.touches && ev.touches.length >= 2)) return; if (zg.raf) cancelAnimationFrame(zg.raf); zTo(zg, zg.s); zg = null; pinch = null; zDone(); }
+  document.addEventListener("touchend", zEnd);
+  document.addEventListener("touchcancel", zEnd);
+  document.addEventListener("gesturestart", function(ev){ ev.preventDefault(); if (zg || !onPaper(ev.target)) return; zgs = zAnchor(ev.clientX || innerWidth / 2, ev.clientY || innerHeight / 2); }, { passive:false });
+  document.addEventListener("gesturechange", function(ev){ ev.preventDefault(); if (zg || !zgs) return; zTo(zgs, zgs.s0 * ev.scale); }, { passive:false });
+  document.addEventListener("gestureend", function(ev){ ev.preventDefault(); if (zgs) { zgs = null; zDone(); } }, { passive:false });
+  /* 国語：冊子の上ではホイールでいつも左右に動く（上下には動かさない）。少しずつ追いかけてなめらかに動かす */
+  var hzT = null, hzRaf = 0;
+  function hzStep(){
+    hzRaf = 0; if (hzT == null) return;
+    var cur = sc.scrollLeft, d = hzT - cur;
+    if (Math.abs(d) <= 1.5) { sc.scrollLeft = hzT; hzT = null; return; }
+    sc.scrollLeft = cur + d * 0.2;
+    if (Math.abs(sc.scrollLeft - cur) < 0.5) { sc.scrollLeft = hzT; hzT = null; return; }   /* 動かなくなったら（端など）終わり */
+    hzRaf = requestAnimationFrame(hzStep);
+  }
+  function hzStop(){ hzT = null; }
+  sc.addEventListener("pointerdown", hzStop);
+  sc.addEventListener("touchstart", hzStop, { passive:true });
+  sc.addEventListener("wheel", function(ev){
+    if (!ev.ctrlKey && S.hz && S.sess) {
+      ev.preventDefault();
+      var u = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? sc.clientWidth : 1, dy = ev.deltaY * u, dx = ev.deltaX * u;
+      if (ev.shiftKey) { window.scrollBy(0, dy || dx); return; }   /* Shift＋ホイールだけ上下 */
+      var dd = Math.abs(dx) > Math.abs(dy) ? -dx : dy; if (!dd) return;   /* 手前に回すと次のページ（左）へ */
+      var mx = Math.max(0, sc.scrollWidth - sc.clientWidth);
+      if (ev.deltaMode === 0 && Math.abs(dd) < 40) { hzT = null; sc.scrollLeft = Math.max(0, Math.min(mx, sc.scrollLeft - dd)); return; }   /* タッチパッドは指の動きのまま */
+      hzT = Math.max(0, Math.min(mx, (hzT == null ? sc.scrollLeft : hzT) - dd * 1.2));
+      if (!hzRaf) hzRaf = requestAnimationFrame(hzStep);
+      return;
+    }
+    if (!ev.ctrlKey || !S.sess) return; ev.preventDefault();
+    zTo(zAnchor(ev.clientX, ev.clientY), S.scale * Math.exp(-ev.deltaY * 0.005));
+    clearTimeout(wheelT); wheelT = setTimeout(zDone, 250);
+  }, { passive:false });
+  $("m-read").addEventListener("click", function(){ setMode("read"); });
+  $("m-write").addEventListener("click", function(){ setMode("write"); });
+  document.querySelectorAll("[data-tool]").forEach(function(b){ b.addEventListener("click", function(){ setTool(b.dataset.tool); }); });
+  $("z-fit").addEventListener("click", function(){ setZoom("fit"); });
+  $("z-page").addEventListener("click", function(){ setZoom("page"); });
+  $("z-1").addEventListener("click", function(){ setZoom("1"); });
+  $("undo").addEventListener("click", undo);
+  $("redo").addEventListener("click", redo);
+  function setMini(on, init){
+    var tb = $("tools"), sc = $("scroll"), t0 = sc.getBoundingClientRect().top, b = $("tCol");
+    tb.classList.toggle("mini", on);
+    b.textContent = on ? "▼" : "▲"; b.setAttribute("aria-expanded", String(!on)); b.title = on ? "道具の帯をひらく" : "道具の帯をたたむ"; b.setAttribute("aria-label", b.title);
+    if (init) return;
+    var t1 = sc.getBoundingClientRect().top; if (t1 !== t0) window.scrollBy(0, t1 - t0);   /* 読んでいた所が動かないように */
+    lsSet("ktx:tmini", on);
+  }
+  $("tCol").addEventListener("click", function(){ setMini(!$("tools").classList.contains("mini")); });
+  setMini(!!lsGet("ktx:tmini", false), true);
+  $("toQ").addEventListener("click", function(){ var f = stack.querySelector(".pg"); if (f) scrollToPos(+f.dataset.k, 0, true); });
+  document.addEventListener("keydown", function(e){
+    var t = e.target; if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT")) return;
+    if (!(e.ctrlKey || e.metaKey) || !S.sess) return;
+    var k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
+  });
+  var clearArm = null;
+  $("clear").addEventListener("click", function(){
+    var b = $("clear");
+    if (!clearArm) { b.textContent = "本当に消す"; b.classList.add("warn"); clearArm = setTimeout(function(){ clearArm = null; b.textContent = "全部消す"; b.classList.remove("warn"); }, 3000); return; }
+    clearTimeout(clearArm); clearArm = null; b.textContent = "全部消す"; b.classList.remove("warn");
+    if (!inkCount(S.ink)) return; pushUndo(); S.ink = {}; drawAll(false); inkDirty();
+  });
+
+  /* ---------- 原子量（化学の回だけ） ---------- */
+  S.awOn = !!lsGet("ktx:aw", false);
+  function awUpdate(){
+    var e = S.sess && S.EX[S.sess.eid], has = !!(e && e.aw), on = has && S.awOn, img = $("awImg");
+    $("awBtn").hidden = !has; $("awBtn").setAttribute("aria-pressed", String(on)); $("awBox").hidden = !on;
+    if (on && img.dataset.e !== e.id) { img.dataset.e = e.id; img.style.aspectRatio = String(1 / e.aw); var eid0 = e.id; env.fetchPlain("img/aw/" + eid0 + ".webp", { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function(b){ if (img.dataset.e !== eid0) return; if (img.src.indexOf("blob:") === 0) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(new Blob([b], { type:"image/webp" })); }).catch(function(){ img.dataset.e = ""; }); }
+  }
+  $("awBtn").addEventListener("click", function(){ S.awOn = !S.awOn; lsSet("ktx:aw", S.awOn); awUpdate(); });
+
+  /* ---------- 冊子を並べる ---------- */
+  function buildPaper(eid, pis, marks){
+    var e = S.EX[eid]; setHz(e.s === "koku");
+    stack.innerHTML = pis.map(function(pi, i){
+      var ar = e.pages[pi][2];
+      var mk = (marks || []).filter(function(m){ return m.pi === pi; }).map(function(m){ return '<span class="qmark' + (m.est ? " est" : "") + (m.x != null ? " vx" : "") + '" style="' + (m.x != null ? "left:" + (m.x * 100).toFixed(2) + "%;" : "") + "top:" + (m.y * 100).toFixed(2) + '%">' + esc(m.t) + "</span>"; }).join("");
+      return '<div class="pg" data-k="' + pi + '" data-ar="' + ar + '"><img alt="' + esc(exFull(e) + " 問題冊子 " + (i + 1) + "ページ目") + '" decoding="async" draggable="false">' + mk + '<span class="pnum">' + (i + 1) + "/" + pis.length + "</span></div>";
+    }).join("");
+    $("empty").hidden = true; sc.hidden = false;
+    awUpdate();
+    layout();
+    if (S.hz) {   /* 1ページ目（右端）から。冊子がまるごと見えるように、はじめに一度だけ下へ合わせる */
+      hzT = null; sc.scrollLeft = sc.scrollWidth;
+      requestAnimationFrame(function(){ var r = stack.getBoundingClientRect(), lim = ($("tools").offsetHeight || 50) + 22; if (r.bottom > window.innerHeight || r.top < lim) window.scrollTo(window.scrollX, window.scrollY + r.top - lim); });
+    }
+    var token = (S.paperTok = (S.paperTok || 0) + 1);
+    var sfs = {}; pis.forEach(function(pi){ sfs[pgSf(e.pages[pi])] = 1; });
+    Object.keys(sfs).forEach(function(sf){
+      pack(eid, sf).then(function(buf){
+        if (token !== S.paperTok) return;
+        pages().forEach(function(pg){ var k = +pg.dataset.k; if (pgSf(e.pages[k]) === sf) pg.querySelector("img").src = pageURL(eid, k, buf); });
+      }).catch(function(){ if (token === S.paperTok) { $("empty").textContent = "問題冊子の画像を読み込めませんでした。ページを開き直してください。"; $("empty").hidden = false; } });
+    });
+  }
+  function scrollToPos(pi, y, smooth, x){
+    var pg = pageEl(pi); if (!pg) return;
+    var r = pg.getBoundingClientRect(), th = $("tools").offsetHeight || 50;
+    if (S.hz) {   /* 横並び：ページの右端（問の列）が見える所まで左右に動かす */
+      hzT = null;
+      var sr = sc.getBoundingClientRect(), cw = sc.clientWidth, L = sc.scrollLeft + r.left - sr.left - sc.clientLeft, tx;
+      if (r.width <= cw - 16 || x == null) tx = L + r.width - cw + 8;
+      else tx = Math.max(L - 8, Math.min(L + r.width - cw + 8, L + x * r.width - cw * 0.85));
+      sc.scrollTo({ left:Math.max(0, tx), behavior:smooth ? "smooth" : "auto" });
+    } else
+    sc.scrollLeft = 0;
+    window.scrollTo({ top:Math.max(0, window.scrollY + r.top + y * r.height - th - 22), behavior:smooth ? "smooth" : "auto" });
+  }
+  function scrollToQ(qid, smooth){ var q = S.Q[qid]; if (q) scrollToPos(q.pi, q.y, smooth, q.x); }
+
+  /* ---------- 設問別（2021年以前） ---------- */
+  function daiOf(eid, n){ var e = S.EX[eid]; return e ? e.dai.filter(function(x){ return x.n === n; })[0] : null; }
+  function isDrill(e){ return !!e && (e.mode === "d" || e.mode === "b"); }   /* d：物理・化学の設問別、b：国語の大問別 */
+  function drillExams(){ return S.data.exams.filter(function(e){ return e.s === S.subj && isDrill(e); }); }
+  function hitQ(id){ return (!S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; })) && (!revOn() || !!RQ()[id] || !!(S.sess && S.sess.qid === id)); }
+
+  /* ---------- 類題で復習（物理・化学）：点数は中だけで使い、画面には「復習」の印だけを出す ---------- */
+  var REVP = [3, 2, 2, 1, 1, 1], REV_PTS = 4, REV_N = 2;
+  function revOn(){ return !!S.revOnly; }
+  function wrongQs(){
+    var W = {};
+    function put(id, day){ if (!W[id] || W[id] < day) W[id] = day; }
+    S.data.exams.forEach(function(e){
+      if (e.s !== S.subj || e.mode !== "t") return;
+      var as = attemptsOf(e.id);
+      e.dai.forEach(function(d){
+        var a = as.filter(function(x){ return x.dais.indexOf(d.n) >= 0; })[0]; if (!a) return;
+        d.qs.forEach(function(id){ var r = qScore(S.Q[id], a.picks); if (r.max && r.got < r.max) put(id, a.at || today()); });
+      });
+    });
+    Object.keys(S.rec).forEach(function(id){
+      var q = S.Q[id], e = q && S.EX[q.e]; if (!e || e.s !== S.subj || !isDrill(e)) return;
+      var r = S.rec[id], h = r.hist.length ? r.hist[r.hist.length - 1] : null;
+      if (h && h.max && (h.got < h.max || hasX(r))) put(id, h.d || today());   /* 正解でも×の根拠があれば間違いとして数える */
+    });
+    return W;
+  }
+  function ordQ(a, b){ return S.QORD.indexOf(a) - S.QORD.indexOf(b); }
+  function revQ(){
+    var out = {}; if (!S.REV || !S.data) return out;
+    var W = wrongQs(), B = {};
+    Object.keys(W).forEach(function(qid){
+      (S.REV[qid] || []).forEach(function(t, i){
+        var q = S.Q[t]; if (!q) return;
+        var k = q.e + "-" + q.d, o = B[k] || (B[k] = { p:0, from:{}, qs:{} });
+        o.p += REVP[i] || 0; o.from[qid] = 1; (o.qs[t] || (o.qs[t] = [])).push(qid);
+      });
+    });
+    Object.keys(B).forEach(function(k){
+      var o = B[k]; if (Object.keys(o.from).length < REV_N || o.p < REV_PTS) return;
+      Object.keys(o.qs).forEach(function(t){
+        var fr = o.qs[t], last = fr.reduce(function(m, x){ return W[x] > m ? W[x] : m; }, "");
+        var r = S.rec[t], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
+        if (h && r.done && h.d >= last) return;   /* 間違えた日より後に解いた問は印を外す */
+        out[t] = { from:fr.slice().sort(ordQ), n:Object.keys(o.from).length };
+      });
+    });
+    return out;
+  }
+  function RQ(){ if (!S.RQ) S.RQ = revQ(); return S.RQ; }
+  function rqOf(id){ return RQ()[id] || null; }
+  function fromText(from){ return from.slice(0, 3).map(function(id){ return qRef(S.Q[id]); }).join("、") + (from.length > 3 ? " ほか" : ""); }
+  /* 前後の問は同じ回の中だけ（絞り込み中はその分野の問だけ） */
+  function examNav(){ var e = S.EX[S.sess.eid], L = []; e.dai.forEach(function(d){ d.qs.forEach(function(id){ if (hitQ(id)) L.push(id); }); }); return L; }
+  function neighbor(dir){ var L = examNav(), i = L.indexOf(S.sess.qid), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
+  function stepQ(dir){ var k = neighbor(dir); if (k) openQ(k); }
+  function openQ(qid){
+    var q = S.Q[qid]; if (!q) return;
+    if (S.EX[q.e].mode === "b") { if (S.sess && S.sess.type === "b" && S.sess.eid === q.e && S.sess.d === q.d) bFocus(qid, true); else openB(q.e, q.d, qid); return; }   /* 国語は大問ごと開く */
+    if (S.EX[q.e].mode !== "d") return;   /* 通しの回（2022〜2026年）の問は1問ずつでは開かない */
+    var e = S.EX[q.e], d = daiOf(q.e, q.d);
+    leaveSession();
+    if (e.s !== S.subj) setSubj(e.s, true);
+    S.sess = { type:"d", eid:e.id, d:d.n, qid:qid };
+    kkLoad(e.id);
+    setView("y", true);
+    renderQHead();
+    var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, est:x.est, t:"問" + x.q + (x.est ? "（目安）" : "") }; });
+    buildPaper(e.id, d.pages, marks); loadInk("q-" + qid);
+    renderDrawer(true); $("drBody").scrollTop = 0;
+    setHash("q-" + qid);
+    requestAnimationFrame(function(){ scrollToQ(qid, false); });
+  }
+  /* ---------- 判断の根拠（根拠ごとに○×、設問全体で○△×） ---------- */
+  S.KK = {};
+  function kkLoad(eid){
+    if (S.KK[eid] !== undefined || !isDrill(S.EX[eid])) return;
+    S.KK[eid] = null;   /* 読み込み中 */
+    env.fetchPlain("data/kk/" + eid + ".json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
+      S.KK[eid] = j && typeof j === "object" ? j : {};
+      if (S.sess && S.sess.type === "d" && S.Q[S.sess.qid].e === eid) { renderQHead(); renderDrawerD(true); }
+      else if (S.sess && S.sess.type === "b" && S.sess.eid === eid) { var sy = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = sy; }
+    });
+  }
+  /* 根拠：配列＝ある、false＝まだない、undefined＝読み込み中 */
+  function kkOf(id){ var q = S.Q[id], m = S.KK[q.e]; if (!isDrill(S.EX[q.e])) return false; if (!m) return undefined; var x = m[id]; return x && Array.isArray(x.g) && x.g.length ? x : false; }
+  function oxCount(r){ var c = { o:0, t:0, x:0 }; Object.keys(r.ox || {}).forEach(function(k){ c[r.ox[k]]++; }); return c; }
+  function hasX(r){ return !!r && r.done && oxCount(r).x > 0; }
+  var QST = { "new":"未着手", "prog":"途中", "ok":"○ 正解で根拠も全部○", "pt":"△ 正解だが根拠が怪しい", "mis":"× 答えが違う" };
+  function qState(id){
+    var r = S.rec[id]; if (!r || (!r.done && !Object.keys(r.pick).length && !r.hist.length)) return "new";
+    if (!r.done) return "prog";
+    if (r.sc && r.sc.got < r.sc.max) return "mis";
+    var G = kkOf(id), c = oxCount(r);
+    if (c.x) return "pt";
+    if (G && c.o < G.g.length) return "prog";   /* 根拠にまだ印をつけていない */
+    return "ok";
+  }
+  function chipsHtml(q){
+    var e = S.EX[q.e];
+    return '<div class="chips qchips" id="qchips">' + e.dai.map(function(d){
+      return '<div class="drow' + (d.n === q.d ? " cur" : "") + '"><span class="dl">第' + d.n + "問</span>" + d.qs.map(function(id){
+        var x = S.Q[id], st = qState(id), rv = rqOf(id);
+        return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (id === q.id ? ' aria-current="true"' : "") + ' title="第' + d.n + "問 問" + x.q + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="第' + d.n + "問 問" + x.q + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + x.q + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
+      }).join("") + "</div>";
+    }).join("") + '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span>' + '<span><i class="rv"></i>類題で復習</span>' + "</div></div>";
+  }
+  function renderQHead(){
+    var q = S.Q[S.sess.qid], e = S.EX[q.e], d = daiOf(q.e, q.d), sm = qScore(q, {});
+    var h = '<div class="eyebrow">' + esc(exFull(e)) + "</div>";
+    h += "<h2>第" + d.n + "問 問" + q.q + (d.sel ? "（選択）" : "") + '<span class="mline">　' + sm.max + "点</span></h2>";
+    h += '<div class="tags">' + q.t.map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + "</div>";
+    S.RQ = null; var rv = rqOf(q.id); if (rv) h += '<div class="rvline">復習：' + esc(fromText(rv.from)) + " の類題</div>";
+    h += chipsHtml(q);
+    $("qhead").innerHTML = h;
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問</button>';
+  }
+  /* 一覧・前の問・次の問・得点表へは、画面を下に動かしてもついてくる道具の帯に置く */
+  $("navg").addEventListener("click", function(ev){
+    var b = ev.target.closest("button"); if (!b || !S.sess) return;
+    if (b.id === "dBack" || b.id === "xBack") { leaveSession(); setView("t"); }
+    else if (b.id === "dPrev") stepQ(-1);
+    else if (b.id === "dNext") stepQ(1);
+    else if (b.id === "bPrev" || b.id === "bNext") { var k = bNeighbor(b.id === "bPrev" ? -1 : 1); if (k) openBKey(k); }
+  });
+  /* 一覧のマスは大問ごとの得点（その大問の各問の最新の結果を足したもの）。押すとまだ解いていない問から開く */
+  function daiScore(d){
+    var got = 0, mx = 0, n = 0, last = "";
+    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; var h = r.hist[r.hist.length - 1]; got += h.got; mx += h.max; n++; if (h.d > last) last = h.d; });
+    return { got:got, max:mx, n:n, all:n === d.qs.length, last:last };
+  }
+  function renderDGrid(){
+    if (daiSubj(S.subj)) return renderDGridK();
+    S.RQ = null;
+    var ex = drillExams(), nd = Math.max.apply(null, ex.map(function(e){ return e.dai.length; }).concat([1]));
+    var h = '<thead><tr><th scope="col">回</th>';
+    for (var i = 1; i <= nd; i++) h += '<th scope="col">第' + i + "問</th>";
+    h += "</tr></thead><tbody>";
+    var rows = 0;
+    ex.forEach(function(e){
+      var cells = "", any = false;
+      for (var n = 1; n <= nd; n++) {
+        var d = daiOf(e.id, n);
+        if (!d) { cells += "<td></td>"; continue; }
+        var ids = d.qs.filter(hitQ);
+        if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; continue; }
+        any = true;
+        var rvn = d.qs.filter(function(id){ return rqOf(id); }).length;
+        var sc = daiScore(d), sub = S.filt.length || revOn() ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small></span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+      }
+      if (!any) return;
+      rows++;
+      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + "</tr>";
+    });
+    $("dGrid").innerHTML = h + "</tbody>";
+    $("dEmpty").hidden = rows > 0;
+  }
+  function openDaiQ(key){
+    var p = key.lastIndexOf("-"), d = daiOf(key.slice(0, p), +key.slice(p + 1)); if (!d) return;
+    var ids = d.qs.filter(hitQ); if (!ids.length) return;
+    var first = ids.filter(function(id){ var r = S.rec[id]; return !r || !r.done; })[0] || ids[0];
+    openQ(first);
+  }
+  document.addEventListener("click", function(ev){ var b = ev.target.closest("[data-dq]"); if (b) openDaiQ(b.dataset.dq); });
+  document.addEventListener("click", function(ev){ var b = ev.target.closest("[data-bd]"); if (b) openBKey(b.dataset.bd); });
+
+  /* ---------- 国語：2021年以前は大問別 ---------- */
+  var KCOLS_ALL = ["評論", "小説", "実用文", "古文", "漢文"], KCOLS = KCOLS_ALL;
+  function dcol(d){ return S.subj === "koku" ? d.nm : "第" + d.n + "問"; }
+  function kcolsOf(ex){
+    if (S.subj !== "koku") { var ns = {}; ex.forEach(function(e){ e.dai.forEach(function(d){ ns[d.n] = 1; }); }); return Object.keys(ns).map(Number).sort(function(a, b){ return a - b; }).map(function(n){ return "第" + n + "問"; }); }
+    return KCOLS_ALL.filter(function(c){ return ex.some(function(e){ return e.dai.some(function(d){ return d.nm === c; }); }); }); }
+  function hitD(d){ return d.qs.some(hitQ); }
+  function renderDGridK(){
+    S.RQ = null;
+    var ex = drillExams(); KCOLS = kcolsOf(ex); var h = '<thead><tr><th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + "</tr></thead><tbody>", rows = 0;
+    ex.forEach(function(e){
+      var cells = "", any = false;
+      KCOLS.forEach(function(c){
+        var d = e.dai.filter(function(x){ return dcol(x) === c; })[0];
+        if (!d) { cells += "<td></td>"; return; }
+        var ids = d.qs.filter(hitQ);
+        if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; return; }
+        any = true;
+        var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d);
+        var sub = S.filt.length || revOn() ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small></span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+      });
+      if (!any) return;
+      rows++;
+      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + "</tr>";
+    });
+    $("dGrid").innerHTML = h + "</tbody>";
+    $("dEmpty").hidden = rows > 0;
+  }
+  /* 前・次の大問は一覧の並び（絞り込み中は当てはまる大問だけ） */
+  function bNav(){ var L = []; drillExams().forEach(function(e){ e.dai.forEach(function(d){ if (hitD(d) || (S.sess && S.sess.eid === e.id && S.sess.d === d.n)) L.push(e.id + "-" + d.n); }); }); return L; }
+  function bNeighbor(dir){ var L = bNav(), i = L.indexOf(S.sess.eid + "-" + S.sess.d), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
+  function openBKey(key, qid){ var p = key.lastIndexOf("-"); openB(key.slice(0, p), +key.slice(p + 1), qid); }
+  function openB(eid, n, qid){
+    var e = S.EX[eid], d = daiOf(eid, n); if (!e || !d || e.mode !== "b") return;
+    leaveSession();
+    if (e.s !== S.subj) setSubj(e.s, true);
+    S.sess = { type:"b", eid:eid, d:n, qid:qid || null };
+    kkLoad(eid);
+    setView("y", true);
+    renderBHead();
+    var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, x:x.x, est:x.est, t:qLab(x) }; });
+    buildPaper(eid, d.pages, marks); loadInk("b-" + eid + "-" + n);
+    renderDrawer(true); $("drBody").scrollTop = 0;
+    setHash("b-" + eid + "-" + n);
+    requestAnimationFrame(function(){ if (qid) bFocus(qid, false); else if (!S.hz) window.scrollTo(0, 0); });
+  }
+  /* 設問に合わせる：冊子をその設問の位置へ、マークの欄をその設問の区切りへ */
+  function bFocus(qid, smooth){
+    var s = S.sess; if (!s || s.type !== "b") return;
+    s.qid = qid; scrollToQ(qid, smooth);
+    document.querySelectorAll("#qchips .qc[data-q]").forEach(function(c){ if (c.dataset.q === qid) c.setAttribute("aria-current", "true"); else c.removeAttribute("aria-current"); });
+    document.querySelectorAll("#drBody .bq").forEach(function(x){ x.classList.toggle("focus", x.id === "bq-" + qid); });
+    var sec = $("bq-" + qid), body = $("drBody");
+    if (sec && body) body.scrollTo({ top:Math.max(0, sec.offsetTop - body.offsetTop - 8), behavior:smooth ? "smooth" : "auto" });
+  }
+  function bDone(d){ return d.qs.every(function(id){ var r = S.rec[id]; return !!r && r.done; }); }
+  function bTotal(d){ var g = 0, m = 0; d.qs.forEach(function(id){ var r = S.rec[id]; if (r && r.sc) { g += r.sc.got; m += r.sc.max; } }); return { got:g, max:m }; }
+  function bTry(d){ return d.qs.reduce(function(m, id){ var r = S.rec[id]; return Math.max(m, r ? r.a : 1); }, 1); }
+  function chipsHtmlB(e, cur){
+    return '<div class="chips qchips" id="qchips">' + e.dai.map(function(d){
+      return '<div class="drow' + (d.n === cur.n ? " cur" : "") + '"><span class="dl">' + esc(daiName(e, d.n)) + "</span>" + d.qs.map(function(id){
+        var x = S.Q[id], st = qState(id), rv = rqOf(id);
+        return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (S.sess && S.sess.qid === id ? ' aria-current="true"' : "") + ' title="' + esc(qLab(x)) + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="' + esc(daiName(e, d.n) + " " + qLab(x)) + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + esc(qShort(x)) + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
+      }).join("") + "</div>";
+    }).join("") + '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span><span><i class="rv"></i>類題で復習</span></div></div>';
+  }
+  function renderBHead(){
+    var s = S.sess, e = S.EX[s.eid], d = daiOf(s.eid, s.d);
+    var h = '<div class="eyebrow">' + esc(exFull(e)) + "</div>";
+    h += "<h2>" + esc(daiName(e, d.n)) + '<span class="mline">　' + d.pts + "点" + (d.src ? "　" + esc(d.src) : "") + "</span></h2>";
+    var tg = {}; d.qs.forEach(function(id){ S.Q[id].t.forEach(function(t){ tg[t] = 1; }); });
+    h += '<div class="tags">' + Object.keys(tg).map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + "</div>";
+    S.RQ = null;
+    var rvs = d.qs.filter(function(id){ return rqOf(id); });
+    if (rvs.length) h += '<div class="rvline">復習：' + esc(rvs.map(function(id){ return qLab(S.Q[id]); }).join("・")) + " が " + esc(fromText(rqOf(rvs[0]).from)) + " などの類題</div>";
+    h += chipsHtmlB(e, d);
+    $("qhead").innerHTML = h;
+    var pv = bNeighbor(-1), nx = bNeighbor(1);
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>前の大問</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">次の大問</button>";
+  }
+  function bHistLine(d){
+    var by = {};
+    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r) return; r.hist.forEach(function(x){ var o = by[x.a] || (by[x.a] = { d:x.d, got:0, max:0 }); o.got += x.got; o.max += x.max; if (x.d > o.d) o.d = x.d; }); });
+    var ks = Object.keys(by).map(Number).sort(function(a, b){ return a - b; }).slice(-6);
+    return ks.map(function(k){ return md(by[k].d) + " " + by[k].got + "/" + by[k].max; }).join("　");
+  }
+  function renderDrawerB(){
+    var s = S.sess, e = S.EX[s.eid], d = daiOf(s.eid, s.d), done = bDone(d), a = bTry(d);
+    $("dr-title").textContent = daiName(e, d.n);
+    $("drSub").textContent = exLabel(e) + (a > 1 ? "　" + a + "回目" : "");
+    fab.textContent = "◀"; fab.title = (done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
+    var h = "";
+    if (done) {
+      var t = bTotal(d), rs = d.qs.map(function(id){ return S.rec[id].rs; }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
+      h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + (rs ? '<span class="rsflag">解き直し ' + md(rs.due) + "〜</span>" : "") + "</div>";
+      h += '<p class="ghelp">設問ごとの判断の根拠に、自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×をつけてください。</p>';
+    }
+    d.qs.forEach(function(id, i){
+      var q = S.Q[id], r = getRec(id) || newRec(), sm = qScore(q, {});
+      h += '<section class="bq' + (i ? "" : " first") + (s.qid === id ? " focus" : "") + '" id="bq-' + id + '"><h3><button type="button" class="lnk" data-goq="' + id + '">' + esc(qLab(q)) + '</button><span class="cnt">' + sm.max + "点</span>";
+      if (r.done && r.sc) h += r.sc.got >= r.sc.max ? '<span class="okm">○ 正解</span>' : r.sc.got > 0 ? '<span class="ptm">部分点 ' + r.sc.got + "／" + r.sc.max + "</span>" : '<span class="ngm">× 不正解</span>';
+      h += "</h3>";
+      q.k.forEach(function(k){ h += keyRow(e, k, r.pick, r.done); });
+      var nt = noteOf(e, q.k); if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
+      if (r.done) {
+        h += groundsHtml(q, r);
+        h += '<details class="bmemo"' + (r.memo.trim() ? " open" : "") + '><summary>メモ</summary><textarea class="lined" data-memo="' + id + '" spellcheck="false" aria-label="' + esc(qLab(q)) + 'のメモ"></textarea></details>';
+      }
+      h += "</section>";
+    });
+    if (!done) h += '<div class="acts"><button type="button" class="btn" id="bCheck">答え合わせ</button></div>';
+    else {
+      var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return S.rec[id] && S.rec[id].rs; });
+      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">次の大問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
+    }
+    var hl = bHistLine(d); if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";
+    if (d.qs.some(function(id){ return !!S.rec[id]; })) h += '<div class="acts"><button type="button" class="tb" id="bDel">記録を消す</button></div>';
+    h += '<p class="status" id="status" aria-live="polite"></p>';
+    $("drBody").innerHTML = h;
+    $("drBody").querySelectorAll("textarea[data-memo]").forEach(function(t){ var r = S.rec[t.dataset.memo]; t.value = r ? r.memo : ""; });
+  }
+  function bGrade(){
+    var s = S.sess, d = daiOf(s.eid, s.d), tot = 0, mx = 0;
+    d.qs.forEach(function(id){
+      var q = S.Q[id], rr = ensureRec(id), sc2 = qScore(q, rr.pick);
+      rr.done = true; rr.sc = sc2; tot += sc2.got; mx += sc2.max;
+      rr.hist.push({ a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
+      if (!rr.rsm) rr.rs = sc2.got < sc2.max ? { due:addDays(today(), RS_DAYS) } : (rr.rs && rr.rs.due <= today() ? null : rr.rs);
+      queueSave(id);
+    });
+    renderDrawer(true); renderBadge(); renderBHead(); $("drBody").scrollTop = 0;
+    toast("答え合わせ　" + tot + "／" + mx + "点");
+  }
+  document.addEventListener("click", function(ev){ var b = ev.target.closest("[data-q]"); if (b) openQ(b.dataset.q); });
+
+  /* 分野で絞り込む（大問の中にその分野の問があれば表に残す） */
+  function fieldCounts(){
+    var c = {};
+    S.QORD.forEach(function(id){ var q = S.Q[id], e = S.EX[q.e]; if (e.s !== S.subj || !isDrill(e)) return; q.t.forEach(function(t){ c[t] = (c[t] || 0) + 1; }); });
+    return c;
+  }
+  function renderFilter(){
+    S.RQ = null;
+    /* 選んだ分野はパネルの黒いチップで分かるので、ボタンの文字は変えない（絞り込み中は枠だけ太くする） */
+    $("fToggle").textContent = "分野で絞り込む";
+    $("fToggle").setAttribute("aria-pressed", String(!!(S.filt.length || revOn())));
+    $("fToggle").setAttribute("aria-expanded", String(S.fOpen));
+    $("fPanel").hidden = !S.fOpen;
+    if (!S.fOpen) return;
+    var c = fieldCounts(), fs = S.data.subjects[S.subj].fields;
+    var h = fs.map(function(g){
+      var ids = g.items.map(function(x){ return x.id; }), all = ids.every(function(id){ return S.filt.indexOf(id) >= 0; });
+      var n = ids.reduce(function(s0, id){ return s0 + (c[id] || 0); }, 0);
+      return '<div class="fgrp"><button type="button" class="fchip big" data-fb="' + esc(g.big) + '" aria-pressed="' + all + '">' + esc(g.big) + "<small>" + n + "</small></button>" +
+        g.items.map(function(x){ return '<button type="button" class="fchip" data-f="' + x.id + '" aria-pressed="' + (S.filt.indexOf(x.id) >= 0) + '">' + esc(x.name) + "<small>" + (c[x.id] || 0) + "</small></button>"; }).join("") + "</div>";
+    }).join("");
+    h = '<div class="fgrp"><button type="button" class="fchip big" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印が付いた問だけ<small>' + Object.keys(RQ()).length + "</small></button></div>" + h;
+    h += '<div class="acts"><span class="sp"></span><button type="button" class="tb" id="fClear">外す</button></div>';
+    $("fPanel").innerHTML = h;
+  }
+  $("fToggle").addEventListener("click", function(){ S.fOpen = !S.fOpen; renderFilter(); });
+  $("fPanel").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.rvonly) { S.revOnly = !S.revOnly; lsSet("ktx:revonly", S.revOnly); renderFilter(); renderDGrid(); return; }
+    if (b.dataset.f) { var i = S.filt.indexOf(b.dataset.f); if (i >= 0) S.filt.splice(i, 1); else S.filt.push(b.dataset.f); }
+    else if (b.dataset.fb) {
+      var g = S.data.subjects[S.subj].fields.filter(function(x){ return x.big === b.dataset.fb; })[0], ids = g.items.map(function(x){ return x.id; });
+      var all = ids.every(function(id){ return S.filt.indexOf(id) >= 0; });
+      S.filt = S.filt.filter(function(id){ return ids.indexOf(id) < 0; }); if (!all) S.filt = S.filt.concat(ids);
+    } else if (b.id === "fClear") { S.filt = []; S.revOnly = false; lsSet("ktx:revonly", false); }
+    else return;
+    lsSet("ktx:filt:" + S.subj, S.filt);
+    renderFilter(); renderDGrid();
+  });
+
+  /* ---------- 通し演習 ---------- */
+  function timedExams(){ return S.data.exams.filter(function(e){ return e.s === S.subj && e.mode === "t"; }); }
+  function scopeKey(eid, dais){ return eid + "-" + dais.join(""); }
+  /* 国語（per）は大問1つずつ。目安の時間は大問ごとの min を足したもの。書き込みも大問ごとに分ける */
+  function tgtMin(e, dais){ return e.per ? dais.reduce(function(s0, n){ var d = daiOf(e.id, n); return s0 + ((d && d.min) || 20); }, 0) : e.min; }
+  function inkKeyT(e, dais){ return "t-" + e.id + (e.per ? "-" + dais.join("") : ""); }
+  function startTimed(eid, again, dz){
+    var e = S.EX[eid]; if (!e || e.mode !== "t") return;
+    if (e.per && !(dz && dz.length)) return;
+    leaveSession();
+    var dais = e.per ? dz.slice() : e.dai.map(function(d){ return d.n; });
+    var key = scopeKey(eid, dais), dr = S.dr[key];
+    var target = tgtMin(e, dais) * 60000;
+    if (!dr) dr = S.dr[key] = { key:key, e:eid, dais:dais, picks:{}, el:0, tgt:target, upd:Date.now() };
+    S.sess = { type:"t", eid:eid, dais:dais, key:key, run:true, last:Date.now(), att:null };
+    if (e.s !== S.subj) setSubj(e.s, true);
+    setView("x", true);
+    var pis = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) >= 0) d.pages.forEach(function(p){ if (pis.indexOf(p) < 0) pis.push(p); }); });
+    var marks = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) < 0) return; d.qs.forEach(function(id){ var x = S.Q[id]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
+    renderXHead(); buildPaper(eid, pis, marks); loadInk(inkKeyT(e, dais), !!again && dr.el === 0 && !Object.keys(dr.picks).length);
+    S.drOpen = true; renderDrawer(true); setDrawer(true);
+    timerShow(); setHash("x-" + key);
+    window.scrollTo(0, 0);
+    if (dr.el === 0 && S.mode === "db") saveDraft(true);
+  }
+  function openAttempt(id){
+    var a = S.att[id]; if (!a) return; var e = S.EX[a.e]; leaveSession();
+    S.sess = { type:"t", eid:a.e, dais:a.dais, key:scopeKey(a.e, a.dais), run:false, att:id, locked:false };
+    if (e.s !== S.subj) setSubj(e.s, true);
+    setView("x", true);
+    var pis = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) >= 0) d.pages.forEach(function(p){ if (pis.indexOf(p) < 0) pis.push(p); }); });
+    var marks = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) < 0) return; d.qs.forEach(function(qid){ var x = S.Q[qid]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
+    renderXHead(); buildPaper(a.e, pis, marks); loadInk(inkKeyT(e, a.dais));
+    S.drOpen = true; renderDrawer(true); setDrawer(true);
+    timerShow(); setHash("a-" + id); window.scrollTo(0, 0);
+  }
+  function renderXHead(){
+    var s = S.sess, e = S.EX[s.eid];
+    var scope = s.dais.length === e.dai.length && !e.per ? "通し（全大問）" : s.dais.map(function(n){ return daiName(e, n); }).join("・");
+    var h = '<div class="eyebrow">' + esc(exFull(e) + "　" + scope) + "</div>";
+    h += "<h2>" + esc(s.att ? "結果" : "演習中") + "</h2>";
+    $("xhead").innerHTML = h;
+    $("navg").innerHTML = '<button type="button" class="tb" id="xBack">' + (e.per ? "← 一覧" : "← 得点表") + "</button>";
+  }
+  /* タイマー：開いているあいだだけ進む。画面を離れたら止める */
+  var tick = null;
+  function curDraft(){ var s = S.sess; return s && s.type === "t" && !s.att ? S.dr[s.key] : null; }
+  function timerShow(){
+    var dr = curDraft(), s = S.sess;
+    $("timer").hidden = !s || s.type !== "t"; $("tmPause").hidden = !dr;
+    if (!s || s.type !== "t") return;
+    var el = dr ? dr.el : (S.att[s.att] ? S.att[s.att].el : 0), tgt = dr ? dr.tgt : 0;
+    $("tmv").textContent = fmtT(el); $("tmt").textContent = dr ? "／" + fmtT(tgt) : "かかった時間";
+    $("timer").classList.toggle("over", !!dr && el > tgt);
+    $("timer").classList.toggle("paused", !!dr && !s.run);
+    $("tmPause").textContent = s.run ? "一時停止" : "再開";
+  }
+  function tickFn(){
+    var s = S.sess, dr = curDraft(); if (!dr) return;
+    var now = Date.now();
+    if (s.run && !document.hidden) { dr.el += Math.min(5000, now - s.last); }
+    s.last = now; timerShow();
+    if (now - (dr.saved || 0) > 15000) saveDraft();
+  }
+  tick = setInterval(tickFn, 1000);
+  $("tmPause").addEventListener("click", function(){ var s = S.sess; if (!s) return; tickFn(); s.run = !s.run; s.last = Date.now(); timerShow(); saveDraft(); });
+  function saveDraft(){ var dr = curDraft(); if (!dr) return; dr.upd = Date.now(); dr.saved = Date.now(); var body = { key:dr.key, e:dr.e, dais:dr.dais, picks:dr.picks, el:dr.el, tgt:dr.tgt, upd:dr.upd }; dbSet("dr", dr.key, body); }
+  function leaveSession(){
+    var s = S.sess; if (!s) return;
+    if (s.type === "t" && !s.att) { tickFn(); saveDraft(); }
+    if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
+    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate();
+    timerShow();
+  }
+  function submitTimed(){
+    var s = S.sess, dr = curDraft(), e = S.EX[s.eid]; if (!dr) return;
+    tickFn();
+    var miss = e.rows.filter(function(r){ return s.dais.indexOf(r.d) >= 0 && dr.picks[r.k] == null && !(e.sel && e.sel.indexOf(r.d) >= 0); }).length;
+    confirmBox((miss ? "マークしていない解答番号が " + miss + " 個あります。" : "") + "採点しますか？（かかった時間 " + fmtT(dr.el) + "）", [
+      { t:"採点する", f:function(){ finishTimed(); } }, { t:"続ける", sub:true }
+    ]);
+  }
+  function finishTimed(){
+    var s = S.sess, dr = curDraft(), e = S.EX[s.eid];
+    var ts = Date.now(), id = s.eid + "-" + ts;
+    var a = { id:id, e:s.eid, dais:s.dais.slice(), picks:Object.assign({}, dr.picks), el:dr.el, at:today(), ts:ts };
+    S.att[id] = a; dbSet("t", id, a);
+    delete S.dr[s.key]; dbDel("dr", s.key);
+    var g = grade(e, a.picks, a.dais);
+    S.sess.att = id; S.sess.run = false;
+    renderXHead(); renderDrawer(true); $("drBody").scrollTop = 0; timerShow(); setHash("a-" + id, true);
+    toast("採点しました　" + g.tot + "／" + g.max + "点");
+  }
+
+  /* ---------- マークの欄 ---------- */
+  var drawer = $("drawer"), fab = $("openAns");
+  function setDrawer(open){
+    S.drOpen = open; var show = !!S.sess && (S.view === "y" || S.view === "x");
+    drawer.hidden = !open || !show; fab.hidden = open || !show;
+    document.body.classList.toggle("ans-open", open && show);
+    document.body.classList.toggle("dr-bottom", open && show);
+    lsSet("ktx:drawer", open ? 1 : 0);
+    if (!open || !show) document.documentElement.style.setProperty("--dr-h", "0px");
+    setTimeout(layout, 0);
+  }
+  fab.addEventListener("click", function(){ setDrawer(true); });
+  $("closeAns").addEventListener("click", function(){ setDrawer(false); });
+  if (window.ResizeObserver) new ResizeObserver(function(){ document.documentElement.style.setProperty("--dr-h", (drawer.hidden ? 0 : drawer.offsetHeight) + "px"); }).observe(drawer);
+
+  function bubbles(e, k, P, showAns){
+    var R = itemsOf(e).R[k];
+    return '<div class="bub" role="group" aria-label="解答番号' + esc(keyLabel(e, k)) + 'のマーク">' + DIG.map(function(c){
+      return '<button type="button" class="opt' + (showAns && okv(R.a, c) ? " is-ans" : "") + '" data-k="' + k + '" data-c="' + c + '" aria-pressed="' + (P[k] === c) + '" aria-label="' + c + '">' + c + "</button>";
+    }).join("") + "</div>";
+  }
+  function keyRow(e, k, P, done){
+    var R = itemsOf(e).R[k], st = done ? keyState(e, k, P) : "";
+    var h = '<div class="mrow' + (st ? " r-" + st : "") + '"><button type="button" class="no" data-goto="' + k + '">' + esc(keyLabel(e, k)) + "</button>" + bubbles(e, k, P, done);
+    if (done) h += '<div class="rv"><span>あなた <b>' + (P[k] != null ? P[k] : "—") + "</b></span><span>正解 <b>" + esc(String(R.a).replace("|", "・")) + "</b></span>" + (R.p ? "<span>" + R.p + "点</span>" : "") + "</div>";
+    return h + "</div>";
+  }
+  function noteOf(e, keys){
+    var I = itemsOf(e), out = [];
+    I.list.forEach(function(it){
+      if (it.keys.length < 2 && !(it.r && (it.r.alt || it.r.req))) return;
+      if (!it.keys.some(function(k){ return keys.indexOf(k) >= 0; })) return;
+      var L = it.keys.map(function(k){ return keyLabel(e, k); }).join("・");
+      if (it.t === "set") out.push(L + "は順序を問わない（各" + I.R[it.keys[0]].p + "点）");
+      else if (it.t === "g") out.push(L + "は" + (it.g.order ? "順序を問わず、" : "") + "全部正解で" + it.g.p + "点" + (it.g.one ? "（1つだけ正解なら" + it.g.one + "点）" : "") + (it.g.alts ? "（ほかに部分点のある組合せあり）" : "") + (it.g.req ? "（" + keyLabel(e, it.g.req[0]) + "も正解のときのみ）" : ""));
+      else if (it.r.alt) out.push(L + "は" + Object.keys(it.r.alt).map(function(v){ return v + "なら" + it.r.alt[v] + "点"; }).join("、"));
+      else if (it.r.req) out.push(L + "は" + keyLabel(e, it.r.req[0]) + "で" + it.r.req[1] + "を答えたときのみ点");
+    });
+    return out;
+  }
+  function renderDrawer(full){
+    var s = S.sess; if (!s) return;
+    if (s.type === "d") return renderDrawerD(full);
+    if (s.type === "b") return renderDrawerB(full);
+    var e = S.EX[s.eid], a = s.att ? S.att[s.att] : null, dr = curDraft(), P = a ? a.picks : dr.picks, done = !!a;
+    $("dr-title").textContent = done ? "結果" : "マークシート";
+    $("drSub").textContent = exLabel(e) + " " + e.course;
+    fab.textContent = "◀"; fab.title = (done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
+    var h = "";
+    if (done) {
+      var g = grade(e, P, a.dais);
+      h += '<div class="res"><span>得点 <span class="big">' + g.tot + "／" + g.max + "</span></span><span>時間 " + fmtT(a.el) + "</span><span>" + esc(md(a.at)) + "</span></div>";
+      h += '<table class="rtab"><thead><tr><th>大問</th><th>得点</th><th>配点</th><th>得点率</th></tr></thead><tbody>' + a.dais.map(function(n){
+        return "<tr><td>第" + n + "問" + ((e.sel || []).indexOf(n) >= 0 ? "（選択）" : "") + "</td><td>" + g.sc[n] + "</td><td>" + g.mx[n] + "</td><td>" + Math.round(g.sc[n] / (g.mx[n] || 1) * 100) + "%</td></tr>";
+      }).join("") + "</tbody></table>";
+      var wrong = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) < 0) return; d.qs.forEach(function(qid){ var r = qScore(S.Q[qid], P); if (r.got < r.max && !(d.sel && !S.Q[qid].k.some(function(k){ return P[k] != null; }))) wrong.push(qid); }); });
+      h += '<p class="note">' + (wrong.length ? "点を落とした問" : "全問正解") + "</p>";
+      if (wrong.length) h += '<div class="acts">' + wrong.map(function(qid){ var q = S.Q[qid]; return '<button type="button" class="tb" data-goq="' + qid + '">' + (e.per ? "" : "第" + q.d + "問 ") + esc(qLab(q)) + "</button>"; }).join("") + "</div>";
+    }
+    e.dai.forEach(function(d){
+      if (s.dais.indexOf(d.n) < 0) return;
+      h += '<div class="dsec"><span>' + esc(daiName(e, d.n)) + (d.sel ? "（選択）" : "") + "</span><span class=\"mline\">配点" + d.pts + "</span></div>";
+      e.rows.filter(function(r){ return r.d === d.n; }).sort(function(x, y){ return x.n - y.n; }).forEach(function(r){ h += keyRow(e, r.k, P, done); });
+      var nt = noteOf(e, e.rows.filter(function(r){ return r.d === d.n; }).map(function(r){ return r.k; }));
+      if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
+    });
+    if (!done) h += '<div class="acts"><button type="button" class="btn" id="tSubmit">採点する</button></div>';   /* 中断は上の「← 得点表」で（途中の記録は残る） */
+    else h += '<div class="acts"><button type="button" class="btn" id="tAgain">' + (e.per ? "この大問をもう一度、時間を測って解く" : "この回をもう一度、通しで解く") + '</button><button type="button" class="btn sub2" id="tDel">この結果を消す</button></div>';
+    if ((e.note || []).length) h += '<p class="mline">' + esc(e.note.join("。")) + "</p>";
+    h += '<p class="status" id="status" aria-live="polite"></p>';
+    $("drBody").innerHTML = h;
+  }
+  function groundsHtml(q, r){
+    var sf = S.sess && S.sess.type === "b" ? "-" + q.id : "";   /* 大問別では1画面に設問がいくつも並ぶので id を分ける */
+    var G = kkOf(q.id), h = '<section class="blk" id="gblk' + sf + '"><h3>判断の根拠';
+    if (G === undefined) return h + '</h3><p class="ghelp">読み込んでいます…</p></section>';
+    if (!G) return h + '</h3><p class="ghelp">この問の根拠はまだ準備中です。</p></section>';
+    var c = oxCount(r);
+    var st = qState(q.id);
+    h += '<span class="gcnt" id="gcnt' + sf + '">印 ' + (c.o + c.x) + " / " + G.g.length + '</span><span class="gres s-' + st + '" id="gres' + sf + '">この問 ' + esc(QST[st]) + "</span></h3>";
+    h += '<p class="ghelp">自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×。正解でも×があると、この問は△（黄）になります。</p><ol class="gl">';
+    G.g.forEach(function(t, i){
+      var m = r.ox[i] || "";
+      h += '<li class="gi' + (m ? " m-" + m : "") + '"><div class="gt">' + esc(t) + '</div><div class="ox3" role="group" aria-label="根拠' + (i + 1) + '">' +
+        [["o", "○", "同じ根拠で判断できた"], ["x", "×", "できなかった・怪しかった"]].map(function(b){ return '<button type="button" data-oxq="' + q.id + '" data-oxi="' + i + '" data-oxm="' + b[0] + '" aria-pressed="' + (m === b[0]) + '" aria-label="' + b[1] + " " + b[2] + '" title="' + b[2] + '">' + b[1] + "</button>"; }).join("") + "</div></li>";
+    });
+    h += "</ol>";
+    if (G.p) h += '<p class="gp"><b>要点</b>' + esc(G.p) + "</p>";
+    return h + "</section>";
+  }
+  function renderDrawerD(){
+    var q = S.Q[S.sess.qid], e = S.EX[q.e], r = getRec(q.id) || newRec();
+    $("dr-title").textContent = "問" + q.q;
+    $("drSub").textContent = exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + "　第" + q.d + "問" + (r.a > 1 ? "　" + r.a + "回目" : "");
+    fab.textContent = "◀"; fab.title = (r.done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
+    var h = '<section class="blk">';
+    q.k.forEach(function(k){ h += keyRow(e, k, r.pick, r.done); });
+    var nt = noteOf(e, q.k); if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
+    h += "</section>";
+    if (!r.done) h += '<div class="acts"><button type="button" class="btn" id="dCheck">答え合わせ</button></div>';
+    else {
+      var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
+      h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + (r.rs ? '<span class="rsflag">解き直し ' + md(r.rs.due) + "〜</span>" : "") + "</div>";
+      h += groundsHtml(q, r);
+      h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
+      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">次の問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (r.rs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
+    }
+    if (r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + " " + x.got + "/" + x.max; }).join("　")) + "</p>";
+    if (recIds(q.e).length) h += '<div class="acts"><button type="button" class="tb" id="dDel">記録を消す</button></div>';
+    h += '<p class="status" id="status" aria-live="polite"></p>';
+    $("drBody").innerHTML = h;
+    if ($("memo")) $("memo").value = r.memo;
+  }
+  $("drBody").addEventListener("click", function(ev){
+    var b = ev.target.closest("button"); if (!b) return;
+    var s = S.sess; if (!s) return;
+    if (b.dataset.goq) { scrollToQ(b.dataset.goq, true); return; }
+    if (b.dataset.oxm && s.type === "b") {
+      var oq = b.dataset.oxq, rb = ensureRec(oq); if (!rb.done) return;
+      var ib = b.dataset.oxi, mb = b.dataset.oxm;
+      if (rb.ox[ib] === mb) delete rb.ox[ib]; else rb.ox[ib] = mb;
+      var lib = b.closest(".gi"), cb = rb.ox[ib] || "";
+      lib.className = "gi" + (cb ? " m-" + cb : "");
+      lib.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", String(x.dataset.oxm === cb)); });
+      var cc = oxCount(rb), Gb = kkOf(oq), stb = qState(oq);
+      if ($("gcnt-" + oq) && Gb) $("gcnt-" + oq).textContent = "印 " + (cc.o + cc.x) + " / " + Gb.g.length;
+      if ($("gres-" + oq)) { $("gres-" + oq).className = "gres s-" + stb; $("gres-" + oq).textContent = "この問 " + QST[stb]; }
+      queueSave(oq); renderBadge();
+      var qcb = document.querySelector('#qchips [data-q="' + oq + '"]'); if (qcb) qcb.className = "qc s-" + stb;
+      return;
+    }
+    if (b.dataset.oxm && s.type === "d") {
+      var r5 = ensureRec(s.qid); if (!r5.done) return;
+      var i5 = b.dataset.oxi, m5 = b.dataset.oxm;
+      if (r5.ox[i5] === m5) delete r5.ox[i5]; else r5.ox[i5] = m5;
+      var li = b.closest(".gi"), cur = r5.ox[i5] || "";
+      li.className = "gi" + (cur ? " m-" + cur : "");
+      li.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", String(x.dataset.oxm === cur)); });
+      var c5 = oxCount(r5), G5 = kkOf(s.qid), st5 = qState(s.qid); if ($("gcnt") && G5) $("gcnt").textContent = "印 " + (c5.o + c5.x) + " / " + G5.g.length;
+      if ($("gres")) { $("gres").className = "gres s-" + st5; $("gres").textContent = "この問 " + QST[st5]; }
+      queueSave(s.qid); renderBadge();
+      var qc = document.querySelector('#qchips [data-q="' + s.qid + '"]'); if (qc) qc.className = "qc s-" + st5;
+      return;
+    }
+    if (b.dataset.goto) { var e0 = S.EX[s.eid], k0 = b.dataset.goto, q0 = S.QORD.filter(function(id){ var x = S.Q[id]; return x.e === e0.id && x.k.indexOf(k0) >= 0; })[0]; if (q0) scrollToQ(q0, true); return; }
+    if (b.classList.contains("opt")) {
+      var k = b.dataset.k, c = b.dataset.c;
+      if (s.type === "t") {
+        var dr = curDraft(); if (!dr) return;
+        if (dr.picks[k] === c) delete dr.picks[k]; else dr.picks[k] = c;
+        b.parentNode.querySelectorAll(".opt").forEach(function(o){ o.setAttribute("aria-pressed", String(dr.picks[k] === o.dataset.c)); });
+        clearTimeout(S.drT); S.drT = setTimeout(saveDraft, 800);
+      } else if (s.type === "b") {
+        var bq = daiOf(s.eid, s.d).qs.filter(function(id){ return S.Q[id].k.indexOf(k) >= 0; })[0]; if (!bq) return;
+        var rk = ensureRec(bq); if (rk.done) return;
+        if (rk.pick[k] === c) delete rk.pick[k]; else rk.pick[k] = c;
+        b.parentNode.querySelectorAll(".opt").forEach(function(o){ o.setAttribute("aria-pressed", String(rk.pick[k] === o.dataset.c)); });
+        queueSave(bq);
+        var qck = document.querySelector('#qchips [data-q="' + bq + '"]'); if (qck) qck.className = "qc s-" + qState(bq);
+      } else {
+        var r = ensureRec(s.qid); if (r.done) return;
+        if (r.pick[k] === c) delete r.pick[k]; else r.pick[k] = c;
+        b.parentNode.querySelectorAll(".opt").forEach(function(o){ o.setAttribute("aria-pressed", String(r.pick[k] === o.dataset.c)); });
+        queueSave(s.qid);
+      }
+      return;
+    }
+    if (b.id === "tSubmit") { submitTimed(); return; }
+    if (b.id === "tAgain") { var a = S.att[s.att], ea = S.EX[a.e]; confirmBox("もう一度" + tgtMin(ea, a.dais) + "分で解きますか？（前回の書き込みは消えます）", [{ t:"始める", f:function(){ startTimed(a.e, true, ea.per ? a.dais : null); } }, { t:"やめる", sub:true }]); return; }
+    if (b.id === "tDel") { var id = s.att; confirmBox("この結果を消しますか？元に戻せません。", [{ t:"消す", ng:true, f:function(){ delete S.att[id]; dbDel("t", id); leaveSession(); setView("t"); toast("消しました"); } }, { t:"やめる", sub:true }]); return; }
+    if (b.id === "dCheck") {
+      var q = S.Q[s.qid], rr = ensureRec(s.qid);
+      if (!Object.keys(rr.pick).length) { toast("マークしてから押してください"); return; }
+      var sc2 = qScore(q, rr.pick); rr.done = true; rr.sc = sc2;
+      rr.hist.push({ a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
+      if (!rr.rsm) rr.rs = sc2.got < sc2.max ? { due:addDays(today(), RS_DAYS) } : (rr.rs && rr.rs.due <= today() ? null : rr.rs);
+      queueSave(s.qid); renderDrawer(true); renderBadge(); renderQHead(); return;
+    }
+    if (b.id === "goNext") { stepQ(1); return; }
+    if (b.id === "bCheck") {
+      var dc = daiOf(s.eid, s.d), ec = S.EX[s.eid], keys = [];
+      dc.qs.forEach(function(id){ keys = keys.concat(S.Q[id].k); });
+      var picked = keys.filter(function(k){ var id = dc.qs.filter(function(x){ return S.Q[x].k.indexOf(k) >= 0; })[0], r = S.rec[id]; return r && r.pick[k] != null; }).length;
+      if (!picked) { toast("マークしてから押してください"); return; }
+      var miss = keys.length - picked;
+      if (miss) confirmBox("マークしていない解答番号が " + miss + " 個あります。答え合わせをしますか？", [{ t:"答え合わせ", f:bGrade }, { t:"続ける", sub:true }]);
+      else bGrade();
+      return;
+    }
+    if (b.id === "bNext2") { var kn = bNeighbor(1); if (kn) openBKey(kn); return; }
+    if (b.id === "bRs") {
+      var dr2 = daiOf(s.eid, s.d), on = dr2.qs.some(function(id){ return S.rec[id] && S.rec[id].rs; });
+      var tg = dr2.qs.filter(function(id){ var r = S.rec[id]; return r && r.sc && (r.sc.got < r.sc.max || hasX(r)); });
+      if (!tg.length) tg = dr2.qs.slice();
+      dr2.qs.forEach(function(id){ var r = ensureRec(id); if (on) { r.rsm = true; r.rs = null; queueSave(id); } else if (tg.indexOf(id) >= 0) { r.rsm = true; r.rs = { due:today() }; queueSave(id); } });
+      renderDrawer(true); renderBadge(); return;
+    }
+    if (b.id === "bRedo") {
+      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すとマークと書き込みを消す"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
+      daiOf(s.eid, s.d).qs.forEach(function(id){ var r = ensureRec(id); r.a += 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });
+      if (inkCount(S.ink)) { pushUndo(); S.ink = {}; drawAll(false); inkDirty(); }
+      renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); return;
+    }
+    if (b.id === "bDel") {
+      var e6 = S.EX[s.eid], d6 = daiOf(s.eid, s.d), sets6 = [], seen6 = {};
+      [[recIds(e6.id).filter(function(id){ return S.Q[id].d === d6.n; }), daiName(e6, d6.n)], [recIds(e6.id), exLabel(e6) + "の国語の全部"]].forEach(function(x){ var key = x[0].join(","); if (x[0].length && !seen6[key]) { seen6[key] = 1; sets6.push(x); } });
+      confirmBox("どの記録を消しますか？　マーク・点数・根拠の○×・メモ・解き直しの予定が消え、元に戻せません。", sets6.map(function(x){ return { t:x[1] + "（" + x[0].length + "問）", f:function(){ delRecs(x[0]); } }; }).concat([{ t:"やめる", sub:true }]));
+      return;
+    }
+    if (b.id === "goList") { leaveSession(); setView("t"); return; }
+    if (b.id === "toggleRs") { var r3 = ensureRec(s.qid); r3.rsm = true; r3.rs = r3.rs ? null : { due:today() }; queueSave(s.qid); renderDrawer(true); renderBadge(); return; }
+    if (b.id === "dDel") {
+      /* 記録を消す：この問・この大問・この回のどれかを選んで消す（元に戻せない） */
+      var q5 = S.Q[s.qid], e5 = S.EX[q5.e], sets = [], seen = {};
+      [[recIds(q5.e).filter(function(id){ return id === q5.id; }), "この問"],
+       [recIds(q5.e).filter(function(id){ return S.Q[id].d === q5.d; }), "第" + q5.d + "問"],
+       [recIds(q5.e), exLabel(e5) + "の全部"]].forEach(function(x){ var key = x[0].join(","); if (x[0].length && !seen[key]) { seen[key] = 1; sets.push(x); } });
+      confirmBox("どの記録を消しますか？　マーク・点数・根拠の○×・メモ・解き直しの予定が消え、元に戻せません。", sets.map(function(x){ return { t:x[1] + "（" + x[0].length + "問）", f:function(){ delRecs(x[0]); } }; }).concat([{ t:"やめる", sub:true }]));
+      return;
+    }
+    if (b.id === "redoQ") {
+      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すとマークと書き込みを消す"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
+      var r4 = ensureRec(s.qid); r4.a += 1; r4.pick = {}; r4.done = false; r4.sc = null; r4.ox = {}; queueSave(s.qid); renderQHead();
+      if (inkCount(S.ink)) { pushUndo(); S.ink = {}; drawAll(false); inkDirty(); }
+      renderDrawer(true); scrollToQ(s.qid, true); return;
+    }
+  });
+  $("drBody").addEventListener("input", function(e){ if (e.target.id === "memo" && S.sess && S.sess.type === "d") { var r = ensureRec(S.sess.qid); r.memo = e.target.value; queueSave(S.sess.qid); }
+    else if (e.target.dataset && e.target.dataset.memo && S.sess && S.sess.type === "b") { var rm = ensureRec(e.target.dataset.memo); rm.memo = e.target.value; queueSave(e.target.dataset.memo); } });
+
+  /* ---------- 得点表 ---------- */
+  function shade(got, max){
+    if (!max) return "";
+    var r = got / max; if (r < 0.5) return "pk";
+    return r >= 1 ? "g5" : r >= 0.9 ? "g4" : r >= 0.8 ? "g3" : r >= 0.7 ? "g2" : r >= 0.6 ? "g1" : "g0";
+  }
+  function attemptsOf(eid){ return Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return a.e === eid; }).sort(function(a, b){ return b.ts - a.ts; }); }
+  function renderGrid(){
+    if (daiSubj(S.subj)) return renderGridK();
+    var ex = timedExams(), nd = Math.max.apply(null, ex.map(function(e){ return e.dai.length; }));
+    var h = '<thead><tr><th scope="col">回</th>';
+    for (var i = 1; i <= nd; i++) h += '<th scope="col">第' + i + "問</th>";
+    h += '<th scope="col">合計</th></tr></thead><tbody>';
+    var allAtt = 0, sum = 0, sumMax = 0;
+    ex.forEach(function(e){
+      var at = attemptsOf(e.id), drFull = S.dr[scopeKey(e.id, e.dai.map(function(d){ return d.n; }))];
+      allAtt += at.length;
+      h += '<tr><th scope="row"><button type="button" class="ybtn" data-full="' + e.id + '"><b>▶ ' + esc(exLabel(e)) + '</b>' + (drFull ? "<span>途中 " + fmtT(drFull.el) + "</span>" : "") + "</button></th>";
+      var tot = 0, tmax = 0, all = true;
+      for (var n = 1; n <= nd; n++) {
+        var d = e.dai.filter(function(x){ return x.n === n; })[0];
+        if (!d) { h += "<td></td>"; continue; }
+        var a = at[0];
+        if (a) {
+          var g = grade(e, a.picks, [n]);
+          tot += g.sc[n]; tmax += g.mx[n];
+          h += '<td><button type="button" class="cell ' + shade(g.sc[n], g.mx[n]) + '" data-att="' + a.id + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問 " + g.sc[n] + "点、結果を見る") + '"><span class="n">' + g.sc[n] + "<small>/" + g.mx[n] + '</small></span><span class="s">' + esc(md(a.at)) + "</span></button></td>";
+        } else {
+          all = false;
+          h += '<td><span class="cell empty" aria-label="' + esc("第" + n + "問 記録なし（" + d.pts + "点満点）") + '"><span class="n">/' + d.pts + '</span></span></td>';
+        }
+      }
+      if (all && tmax) { sum += tot; sumMax += tmax; }
+      var full100 = e.dai.reduce(function(s0, x){ return s0 + (x.sel ? 0 : x.pts); }, 0);
+      h += '<td>' + (all ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="s">' + at.length + "回</span></span>" : '<span class="cell empty"><span class="n">/' + full100 + "</span></span>") + "</td></tr>";
+    });
+    h += "</tbody>";
+    $("tGrid").innerHTML = h;
+    $("tLegend").innerHTML = '<span>得点率</span><span class="grad"><i class="g5"></i><i class="g4"></i><i class="g3"></i><i class="g2"></i><i class="g1"></i><i class="g0"></i></span><span>100%〜50%</span><span><i class="pk"></i>50%未満</span>';
+    /* 上の「解いた回数・通しの平均・まだ解いていない回」は出さない */
+    var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
+    $("tHist").innerHTML = hist.length ? hist.map(function(a){
+      var e = S.EX[a.e], g = grade(e, a.picks, a.dais);
+      return '<li class="rrow"><button type="button" class="rref" data-att="' + a.id + '">' + esc(exLabel(e)) + '</button><span class="rt">' + esc("通し　" + g.tot + "／" + g.max + "点") + '</span><span class="rd">' + esc(md(a.at) + "　" + fmtT(a.el)) + "</span></li>";
+    }).join("") : "";
+    $("tHistH").hidden = !hist.length;
+  }
+  /* 国語の2022〜2026年：大問ごとに時間を測る。マスは大問ごとの最新の結果（点数とかかった時間） */
+  function lastAttD(eid, n){ return attemptsOf(eid).filter(function(a){ return a.dais.indexOf(n) >= 0; })[0] || null; }
+  function renderGridK(){
+    var ex = timedExams(); KCOLS = kcolsOf(ex); var h = '<thead><tr><th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>';
+    ex.forEach(function(e){
+      var tot = 0, tmax = 0, tel = 0, all = true, full = 0;
+      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>";
+      KCOLS.forEach(function(c){
+        var d = e.dai.filter(function(x){ return dcol(x) === c; })[0];
+        if (!d) { h += "<td></td>"; return; }
+        full += d.pts;
+        var dr = S.dr[scopeKey(e.id, [d.n])], a = lastAttD(e.id, d.n), lab = exLabel(e) + " " + daiName(e, d.n);
+        if (dr) { all = all && !!a; if (a) { var g0 = grade(e, a.picks, [d.n]); tot += g0.sc[d.n]; tmax += g0.mx[d.n]; tel += a.el; }
+          h += '<td><button type="button" class="cell empty draft" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、途中から続ける") + '"><span class="n">/' + d.pts + '</span><span class="s">途中 ' + fmtT(dr.el) + "</span></button></td>"; return; }
+        if (a) {
+          var g = grade(e, a.picks, [d.n]); tot += g.sc[d.n]; tmax += g.mx[d.n]; tel += a.el;
+          h += '<td><button type="button" class="cell ' + shade(g.sc[d.n], g.mx[d.n]) + '" data-att="' + a.id + '" title="' + esc(md(a.at)) + '" aria-label="' + esc(lab + " " + g.sc[d.n] + "点、" + fmtT(a.el) + "、結果を見る") + '"><span class="n">' + g.sc[d.n] + "<small>/" + g.mx[d.n] + '</small></span><span class="tm">' + fmtT(a.el) + (a.el > (d.min || 20) * 60000 ? "（+" + fmtT(a.el - (d.min || 20) * 60000) + "）" : "") + "</span></button></td>";
+        } else {
+          all = false;
+          h += '<td><button type="button" class="cell empty" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、目安" + (d.min || 20) + "分で解く") + '"><span class="n">/' + d.pts + '</span><span class="s faint">目安' + (d.min || 20) + "分</span></button></td>";
+        }
+      });
+      h += "<td>" + (all && tmax ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="tm">' + fmtT(tel) + "</span></span>" : '<span class="cell empty"><span class="n">/' + full + "</span></span>") + "</td></tr>";
+    });
+    $("tGrid").innerHTML = h + "</tbody>";
+    $("tLegend").innerHTML = '<span>得点率</span><span class="grad"><i class="g5"></i><i class="g4"></i><i class="g3"></i><i class="g2"></i><i class="g1"></i><i class="g0"></i></span><span>100%〜50%</span><span><i class="pk"></i>50%未満</span><span>マスの下はかかった時間（目安を超えた分）</span>';
+    var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
+    $("tHist").innerHTML = hist.map(function(a){
+      var e = S.EX[a.e], g = grade(e, a.picks, a.dais);
+      return '<li class="rrow"><button type="button" class="rref" data-att="' + a.id + '">' + esc(exLabel(e)) + '</button><span class="rt">' + esc(a.dais.map(function(n){ return daiName(e, n); }).join("・") + "　" + g.tot + "／" + g.max + "点") + '</span><span class="rd">' + esc(md(a.at) + "　" + fmtT(a.el)) + "</span></li>";
+    }).join("");
+    $("tHistH").hidden = !hist.length;
+  }
+  function setHeads(){
+    var k = daiSubj(S.subj);
+    $("tFoldT").textContent = k ? "2022〜2026年（大問ごとに時間を測る）" : "2022〜2026年（60分通し）";
+    $("dH").textContent = k ? "2021年以前（大問別）" : "2021年以前（設問別）";
+    $("tHistH").textContent = k ? "時間を測った結果" : "通しの結果";
+    $("lProgH").textContent = k ? "回ごとの進み具合（大問別）" : "回ごとの進み具合（設問別）";
+  }
+
+  /* 通し（2022〜2026年）の表は見出しを押して閉じておける。閉じた状態を覚えておく */
+  function setFold(open, init){
+    $("tGridW").hidden = !open; $("tFold").setAttribute("aria-expanded", String(open));
+    $("tFold").querySelector(".arr").textContent = open ? "▲" : "▼";
+    if (!init) lsSet("ktx:tfold", open);
+  }
+  setFold(!!lsGet("ktx:tfold", false), true);
+  $("v-t").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.id === "tFold") { setFold($("tGridW").hidden); return; }
+    if (b.dataset.full) startTimed(b.dataset.full);
+    else if (b.dataset.tx) { var p = b.dataset.tx.lastIndexOf("-"); startTimed(b.dataset.tx.slice(0, p), false, [+b.dataset.tx.slice(p + 1)]); }
+    else if (b.dataset.att) openAttempt(b.dataset.att);
+  });
+
+  /* ---------- 復習（問ごと） ---------- */
+  function drillQ(id){ var q = S.Q[id]; return !!q && isDrill(S.EX[q.e]); }
+  function revKeys(later){
+    var t = today();
+    return Object.keys(S.rec).filter(function(k){ var r = S.rec[k]; return drillQ(k) && S.EX[S.Q[k].e].s === S.subj && r.rs && (later ? r.rs.due > t : r.rs.due <= t); })
+      .sort(function(a, b){ return later ? (S.rec[a].rs.due < S.rec[b].rs.due ? -1 : 1) : S.QORD.indexOf(a) - S.QORD.indexOf(b); });
+  }
+  function renderBadge(){ var n = 0, t = today(); Object.keys(S.rec).forEach(function(k){ var r = S.rec[k]; if (drillQ(k) && r.rs && r.rs.due <= t) n++; }); var b = $("rvBadge"); b.hidden = !n; b.textContent = n; }
+  function rrowQ(id, right){
+    var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
+    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? h.got + "/" + h.max : "")) + "</span></li>";
+  }
+  /* 国語は大問ごとにまとめて出す（押すと大問を開く） */
+  function rrowB(key, ids, right, extra){
+    var p = key.lastIndexOf("-"), e = S.EX[key.slice(0, p)], n = +key.slice(p + 1);
+    var memo = ids.map(function(id){ var r = S.rec[id]; return r && r.memo.trim() ? qLab(S.Q[id]) + "：" + r.memo.trim().slice(0, 40) : ""; }).filter(Boolean).join("　");
+    return '<li class="rrow"><button type="button" class="rref" data-bd="' + key + '">' + esc(exLabel(e) + " " + daiName(e, n)) + '</button><span class="rt">' + esc(ids.map(function(id){ return qLab(S.Q[id]); }).join("・")) + (extra ? '<span class="rvfrom">' + esc(extra) + "</span>" : "") + (memo ? '<br><span class="mline">メモ：' + esc(memo) + "</span>" : "") + '</span><span class="rd">' + esc(right || "") + "</span></li>";
+  }
+  function groupB(ids){ var G = {}, order = []; ids.forEach(function(id){ var q = S.Q[id], k = q.e + "-" + q.d; if (!G[k]) { G[k] = []; order.push(k); } G[k].push(id); }); return order.map(function(k){ return [k, G[k].sort(ordQ)]; }); }
+  function renderReviewK(){
+    var due = groupB(revKeys(false)), later = groupB(revKeys(true));
+    $("rStats").innerHTML = '<div class="stat"><div class="k">今日</div><div class="v">' + due.length + '<small>大問</small></div></div><div class="stat"><div class="k">予定</div><div class="v">' + later.length + "<small>大問</small></div></div>";
+    $("rDue").innerHTML = due.length ? due.map(function(g){ return rrowB(g[0], g[1]); }).join("") : '<li class="note">なし</li>';
+    $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return S.rec[id].rs.due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">なし</li>';
+    $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
+    S.RQ = null; var M = RQ(), gs = groupB(Object.keys(M).sort(ordQ));
+    $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordQ)) + " の類題"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
+  }
+  function renderReview(){
+    if (daiSubj(S.subj)) return renderReviewK();
+    var due = revKeys(false), later = revKeys(true);
+    $("rStats").innerHTML = '<div class="stat"><div class="k">今日</div><div class="v">' + due.length + '<small>問</small></div></div><div class="stat"><div class="k">予定</div><div class="v">' + later.length + "<small>問</small></div></div>";
+    $("rDue").innerHTML = due.length ? due.map(function(k){ return rrowQ(k); }).join("") : '<li class="note">なし</li>';
+    $("rLater").innerHTML = later.length ? later.map(function(k){ return rrowQ(k, md(S.rec[k].rs.due) + "〜"); }).join("") : '<li class="note">なし</li>';
+    $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
+    {
+      S.RQ = null; var M = RQ(), ks = Object.keys(M).sort(function(a, b){ return M[b].n - M[a].n || M[b].from.length - M[a].from.length || ordQ(a, b); });
+      $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : ks.length ? ks.map(function(k){ return rrowQ(k, "").replace('</span><span class="rd">', '<span class="rvfrom">' + esc(fromText(M[k].from)) + " の類題</span></span><span class=\"rd\">"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
+    }
+  }
+
+  /* ---------- 記録 ---------- */
+  /* 問ごとの最新の結果：通しの回は最後の通し、それ以外は設問別の最新 */
+  function latestOf(id){
+    var q = S.Q[id], e = S.EX[q.e];
+    if (e.mode === "t") { var a = attemptsOf(e.id).filter(function(x){ return x.dais.indexOf(q.d) >= 0; })[0]; if (!a) return null; var r0 = qScore(q, a.picks); return r0.max ? { got:r0.got, max:r0.max } : null; }
+    var r = S.rec[id]; if (!r || !r.hist.length) return null; return r.hist[r.hist.length - 1];
+  }
+  function renderLog(){
+    var ids = S.QORD.filter(function(id){ return S.EX[S.Q[id].e].s === S.subj; });
+    var dq = ids.filter(drillQ), dn = dq.filter(function(id){ return latestOf(id); }), ok = dn.filter(function(id){ var h = latestOf(id); return h.got >= h.max; }).length;
+    $("lStats").innerHTML = '<div class="stat"><div class="k">解いた問（' + (daiSubj(S.subj) ? "大問別" : "設問別") + '）</div><div class="v">' + dn.length + "<small>/ " + dq.length + "</small></div></div>" +
+      '<div class="stat"><div class="k">最新が正解</div><div class="v">' + (dn.length ? Math.round(ok / dn.length * 100) + "<small>%</small>" : "—") + "</div></div>";
+    var by = {}, total = {};
+    ids.forEach(function(id){
+      S.Q[id].t.forEach(function(t){ total[t] = (total[t] || 0) + 1; });
+      var h = latestOf(id); if (!h) return;
+      S.Q[id].t.forEach(function(t){ var a = by[t] = by[t] || { o:0, p:0, x:0 }; if (h.got >= h.max) a.o++; else if (h.got > 0) a.p++; else a.x++; });
+    });
+    $("lFields").innerHTML = S.data.subjects[S.subj].fields.map(function(g){
+      return '<div class="bh">' + esc(g.big) + "</div>" + g.items.map(function(x){
+        var a = by[x.id] || { o:0, p:0, x:0 }, n = a.o + a.p + a.x, tot = total[x.id] || 0;
+        var po = n ? a.o / n * 100 : 0, pp = n ? a.p / n * 100 : 0, px = n ? a.x / n * 100 : 0;
+        return '<div class="brow"><button type="button" class="lnk bn" data-fopen="' + x.id + '">' + esc(x.name) + '</button><span class="btrack" role="img" aria-label="' + esc(x.name + " 正解" + a.o + "・部分点" + a.p + "・不正解" + a.x) + '"><span class="bo" style="width:' + po.toFixed(1) + '%"></span><span class="bp" style="width:' + pp.toFixed(1) + '%"></span><span class="bx" style="width:' + px.toFixed(1) + '%"></span></span><span class="bv">' + (n ? Math.round(po) + "%（" + a.o + "/" + n + "）" : "—") + " 全" + tot + "</span></div>";
+      }).join("");
+    }).join("");
+    $("lProg").innerHTML = drillExams().map(function(e){
+      var qs = ids.filter(function(id){ return S.Q[id].e === e.id; }), o = 0, p = 0, x = 0;
+      qs.forEach(function(id){ var h = latestOf(id); if (!h) return; if (h.got >= h.max) o++; else if (h.got > 0) p++; else x++; });
+      var n = qs.length || 1, w = function(v){ return (v / n * 100).toFixed(1); };
+      return '<div class="brow"><span class="bn">' + esc(exLabel(e) + " " + e.course) + '</span><span class="btrack"><span class="bo" style="width:' + w(o) + '%"></span><span class="bp" style="width:' + w(p) + '%"></span><span class="bx" style="width:' + w(x) + '%"></span></span><span class="bv">' + (o + p + x) + " / " + qs.length + "問</span></div>";
+    }).join("");
+  }
+  $("lFields").addEventListener("click", function(e){
+    var b = e.target.closest("[data-fopen]"); if (!b) return;
+    S.filt = [b.dataset.fopen]; S.fOpen = true; lsSet("ktx:filt:" + S.subj, S.filt);
+    setView("t"); renderFilter(); renderDGrid();
+    var g = $("dGrid"); if (g) g.scrollIntoView({ block:"start" });
+  });
+
+  /* ---------- 画面の切り替え ---------- */
+  /* 画面が変わるたびに履歴を積む（端末の「戻る」で一つ前の画面に戻れるように）。履歴から戻ってきたときは積まない */
+  var routing = false;
+  function setHash(h, replace){
+    try {
+      if (location.hash === "#" + h) return;
+      if (replace || routing || !S.ready) history.replaceState(null, "", "#" + h);
+      else history.pushState(null, "", "#" + h);
+    } catch (_) {}
+  }
+  function setSubj(s, quiet){
+    if (S.subj === s && quiet) return;
+    S.subj = s; lsSet("ktx:subj", s); setHeads();
+    document.querySelectorAll("#subj button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.s === s)); });
+    S.filt = lsGet("ktx:filt:" + s, []).filter(function(id){ return S.F[id]; });
+    if (!quiet) { leaveSession(); setView(S.view === "x" || S.view === "y" ? "t" : S.view); }
+  }
+  /* t：一覧（直近5年の通し＋2021年以前の大問別）、x：通しを解く、y：大問を解く、r：復習、l：記録 */
+  function setView(v, keep){
+    if (!keep) leaveSession();
+    S.view = v;
+    var navv = v === "x" || v === "y" ? "t" : v;
+    document.querySelectorAll("#nav button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.v === navv)); });
+    $("v-t").hidden = v !== "t"; $("v-x").hidden = v !== "x"; $("v-y").hidden = v !== "y"; $("v-r").hidden = v !== "r"; $("v-l").hidden = v !== "l";
+    $("paper").hidden = !((v === "x" || v === "y") && S.sess);
+    setDrawer(S.drOpen);
+    if (v === "t") { renderGrid(); renderFilter(); renderDGrid(); setHash("t"); }
+    else if (v === "r") { renderReview(); setHash("r"); }
+    else if (v === "l") { renderLog(); setHash("l"); }
+    setTimeout(layout, 0);
+  }
+  $("nav").addEventListener("click", function(e){ var b = e.target.closest("button"); if (!b || !S.data) return; setView(b.dataset.v); window.scrollTo(0, 0); });
+  $("subj").addEventListener("click", function(e){ var b = e.target.closest("button"); if (b && S.data && b.dataset.s !== S.subj) setSubj(b.dataset.s); });
+  function route(){
+    if (!S.data) return;   /* 問題の一覧を読み込む前（起動直後）は何もしない */
+    routing = true;
+    try {
+      var h = (location.hash || "").slice(1), ok = false, id = h.slice(2);
+      if (h.indexOf("q-") === 0 && S.Q[id] && S.EX[S.Q[id].e].mode === "d") { ok = true; if (!(S.sess && S.sess.qid === id)) openQ(id); }
+      else if (h.indexOf("b-") === 0) {
+        var bp = id.lastIndexOf("-"), be = id.slice(0, bp), bn = +id.slice(bp + 1);
+        if (S.EX[be] && S.EX[be].mode === "b" && daiOf(be, bn)) { ok = true; if (!(S.sess && S.sess.type === "b" && S.sess.eid === be && S.sess.d === bn)) openB(be, bn); }
+      }
+      else if (h.indexOf("a-") === 0 && S.att[id]) { ok = true; if (!(S.sess && S.sess.att === id)) openAttempt(id); }
+      else if (h.indexOf("x-") === 0) {
+        var eid = id.split("-")[0], E = S.EX[eid];
+        var dz = E && E.per ? (id.split("-")[1] || "").split("").map(Number).filter(function(n){ return !!daiOf(eid, n); }) : null;
+        if (E && E.mode === "t" && (!E.per || dz.length)) { ok = true; if (!(S.sess && S.sess.type === "t" && !S.sess.att && S.sess.eid === eid && (!dz || S.sess.dais.join("") === dz.join("")))) startTimed(eid, false, dz); }
+      }
+      else if (h === "r" || h === "l") { ok = true; if (S.view !== h || S.sess) setView(h); }
+      if (!ok) setView("t");
+    } finally { routing = false; }
+  }
+  window.addEventListener("popstate", route);
+
+  /* 保存先から記録が届いたとき。解いている最中のマークの欄は描き直さない */
+  function refreshAll(){
+    renderBadge();
+    if (S.sess && (S.sess.type === "d" || S.sess.type === "b")) document.querySelectorAll("#qchips .qc[data-q]").forEach(function(c){ var st = qState(c.dataset.q); c.className = "qc s-" + st; });
+    if (S.view === "t") { renderGrid(); renderDGrid(); }
+    else if (S.view === "r") renderReview();
+    else if (S.view === "l") renderLog();
+  }
+  function setSaveInfo(){
+    $("saveInfo").textContent = S.mode === "db" ? "" : "記録はこのブラウザに保存されます（ほかの端末とは共有されません）";
+    $("saveInfo").hidden = S.mode === "db";
+  }
+
+  /* ---------- 起動 ---------- */
+  S.hz = false;
+  var m0 = lsGet("ktx:mode", "read"), z0 = lsGet("ktx:zoom", "fit");
+  setMode(m0 === "write" ? "write" : "read");
+  if (z0 === "1" || z0 === "custom" || z0 === "page") { S.zoom = z0; S.custom = clampZ(+lsGet("ktx:zoomv", 1) || 1); pressZ(z0); }
+  var d0 = lsGet("ktx:drawer", null);
+  S.drOpen = d0 === null ? true : d0 === 1;
+  /* この端末に残っている記録を読む（問題の一覧を読み込んだ後でないと、通しの結果が回と結び付けられない） */
+  function loadLocal(){ ["q", "t", "dr"].forEach(function(col){
+    var all = lsGet("ktx:" + col, {});
+    Object.keys(all).forEach(function(k){
+      if (col === "q") { var c = cleanRec(all[k]); if (c) S.rec[k] = c; }
+      else if (col === "t") { var a = cleanAtt(all[k]); if (a) S.att[k] = a; }
+      else { var d = cleanDr(all[k]); if (d) S.dr[k] = d; }
+    });
+  }); }
+  var lastW = -1;
+  if (window.ResizeObserver) new ResizeObserver(function(){ var w = sc.clientWidth; if (w !== lastW && !pinch && !zg) { lastW = w; layout(); } }).observe(sc);
+  window.addEventListener("pagehide", function(){ tickFn(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); });
+  document.addEventListener("visibilitychange", function(){ if (document.hidden) { tickFn(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); } else if (S.sess) S.sess.last = Date.now(); });
+
+  env.fetchPlain("data/q.json", { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).then(function(data){
+    S.data = data;
+    data.exams.forEach(function(e){ S.EX[e.id] = e; });
+    data.qs.forEach(function(q){ S.Q[q.id] = q; S.QORD.push(q.id); });
+    Object.keys(data.subjects).forEach(function(s){ data.subjects[s].fields.forEach(function(g){ g.items.forEach(function(x){ S.F[x.id] = x; S.FBIG[x.id] = g.big; }); }); });
+    bkRestore();
+    loadLocal();
+    S.revOnly = !!lsGet("ktx:revonly", false);
+    var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "phys");
+    S.subj = ""; setSubj(s0 === "chem" || s0 === "koku" || s0 === "eigo" ? s0 : "phys", true);
+    route();
+    S.ready = true;
+    setSaveInfo(); renderBadge();
+    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign({}, js[0], js[1], js[2], js[3]); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    connect();
+  }).catch(function(){ $("saveInfo").hidden = false; $("saveInfo").textContent = "問題を読み込めませんでした。開き直してください。"; });
+
+  function connect(){
+    (async function(){
+      var db = env.db || null;
+      /* 保存先が使えないときは、記録をこのブラウザに保存する */
+      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); return; }
+      S.db = db; S.mode = "db"; S.conn = true; setSaveInfo();
+      var firstQ = true, firstT = true, firstD = true;
+      var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
+      /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
+      function moveUp(col, L, m, need){
+        var ks = Object.keys(L).filter(need);
+        ks.forEach(function(k){ m[k] = L[k]; });
+        Promise.all(ks.map(function(k){ return db.collection(col).doc(k).set(JSON.parse(JSON.stringify(L[k]))); }))
+          .then(function(){ if (S.mode === "db") lsDel("ktx:" + col); })
+          .catch(function(e){ if (refused(e)) goLocal(); });
+      }
+      db.collection("q").onSnapshot(function(snap){
+        if (S.mode !== "db") return;   /* 端末保存に切り替えたあとは保存先の一覧を使わない */
+        var m = {};
+        snap.docs.forEach(function(d){ if (d.exists) { var c = cleanRec(d.data()); if (c) m[d.id] = c; } });
+        if (firstQ) { firstQ = false; moveUp("q", localQ, m, function(k){ return !m[k] || (localQ[k].upd || 0) > (m[k].upd || 0); }); }
+        /* 書き込み中・保存待ちの問と、この端末の方が新しい問は手元の記録を残す（古い記録で上書きしない） */
+        Object.keys(S.rec).forEach(function(k){ var L = S.rec[k]; if (S.pending[k] || (m[k] && (L.upd || 0) > (m[k].upd || 0))) m[k] = L; });
+        /* 開いている問の記録が保存先から変わって届いたら（開き直した直後・別の端末で解いたとき）、マークの欄を描き直す */
+        var cq = S.sess && S.sess.type === "d" ? S.sess.qid : null, sig0 = cq ? recSig(S.rec[cq]) : "";
+        var bd = S.sess && S.sess.type === "b" ? daiOf(S.sess.eid, S.sess.d) : null, bsig = function(){ return bd.qs.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, bsig0 = bd ? bsig() : "";
+        S.rec = m; refreshAll();
+        if (bd && S.sess && S.sess.type === "b" && daiOf(S.sess.eid, S.sess.d) === bd && bsig() !== bsig0 && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.memo)) { var by = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = by; }
+        if (cq && S.sess && S.sess.qid === cq && recSig(S.rec[cq]) !== sig0) { var sy = $("drBody").scrollTop; renderQHead(); renderDrawerD(true); $("drBody").scrollTop = sy; }
+      }, function(){ S.mode = "local"; setSaveInfo(); });
+      db.collection("t").onSnapshot(function(snap){
+        if (S.mode !== "db") return;
+        var m = {};
+        snap.docs.forEach(function(d){ if (d.exists) { var a = cleanAtt(d.data()); if (a) m[d.id] = a; } });
+        if (firstT) { firstT = false; moveUp("t", localT, m, function(k){ return !m[k]; }); }
+        keepLocal("t", m, S.att);
+        S.att = m; if (S.view === "t") { renderGrid(); renderDGrid(); } else if (S.view === "r") renderReview();
+        if (!S.sess && /^#a-/.test(location.hash) && S.att[location.hash.slice(3)]) route();   /* 結果の画面で開き直したとき */
+      }, function(){});
+      db.collection("dr").onSnapshot(function(snap){
+        if (S.mode !== "db") return;
+        var m = {};
+        snap.docs.forEach(function(d){ if (d.exists) { var x = cleanDr(d.data()); if (x) m[d.id] = x; } });
+        if (firstD) { firstD = false; moveUp("dr", localD, m, function(k){ return !m[k] || (localD[k].upd || 0) > (m[k].upd || 0); }); }
+        keepLocal("dr", m, S.dr);
+        var curk = S.sess && S.sess.type === "t" && !S.sess.att ? S.sess.key : null;
+        if (curk && S.dr[curk]) {
+          /* 解いている途中の回は、この画面の値を優先。ただし開き直した直後で、保存先の方が進んでいれば保存先に合わせる */
+          var lo = S.dr[curk], re = m[curk];
+          if (re && (+re.el || 0) > (+lo.el || 0) && Object.keys(lo.picks || {}).length <= Object.keys(re.picks || {}).length) {
+            lo.picks = Object.assign({}, re.picks || {}); lo.el = +re.el || 0; renderDrawer(true); timerShow();
+          }
+          m[curk] = lo;
+        }
+        S.dr = m; if (S.view === "t") renderGrid();
+      }, function(){});
+      if (S.sess && S.inkKey) { var kk = S.inkKey; if (S.inkDirty) flushInk().then(function(){ if (S.inkKey === kk) loadInk(kk); }); else loadInk(kk); }
+    })();
+  }
+}

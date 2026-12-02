@@ -1,0 +1,21 @@
+{
+  "name": "kyotsu-kakomon",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "encrypt": "node tools/encrypt.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.3",
+    "firebase": "12.19.0"
+  },
+  "devDependencies": {
+    "vite": "8.3.4",
+    "vitest": "5.0.4"
+  }
+}

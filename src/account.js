@@ -1,0 +1,121 @@
+// 右上の「アカウント」の窓：記録の取り込み・書き出し、鍵の確認（管理者）、ログアウト
+import { signOut } from 'firebase/auth';
+import { getDoc, waitForPendingWrites } from 'firebase/firestore';
+import { auth, db } from './firebase.js';
+import { exportAll, importAll, readExport } from './store.js';
+
+const NAMES = { q: '設問の記録', t: '通しの結果', dr: '通しの途中', ink: '書き込み' };
+
+export function summary(result) {
+  const parts = Object.entries(result)
+    .filter(([, r]) => r.add || r.skip)
+    .map(([k, r]) => `${NAMES[k]} ${r.add}件${r.skip ? `（今のほうが新しい ${r.skip}件はそのまま）` : ''}`);
+  return parts.length ? parts.join('、') : '取り込む記録はありませんでした';
+}
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+export function setupAccount({ user, member, keyDoc }) {
+  const $ = (id) => document.getElementById(id);
+  const dlg = $('acct');
+  const open = () => {
+    dlg.hidden = false;
+    $('acctClose').focus();
+  };
+  const close = () => {
+    dlg.hidden = true;
+    $('acctBtn').focus();
+  };
+  $('acctWho').textContent = `${user.email}${member.role === 'admin' ? '（管理者）' : ''} でログインしています`;
+  $('acctBtn').addEventListener('click', open);
+  $('acctClose').addEventListener('click', close);
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) close();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !dlg.hidden) close();
+  });
+
+  // 取り込み
+  const impMsg = (t, kind = '') => {
+    $('impMsg').textContent = t;
+    $('impMsg').className = 'note ' + kind;
+  };
+  $('impFile').addEventListener('change', async () => {
+    const f = $('impFile').files[0];
+    if (!f) return;
+    $('impText').value = await f.text();
+    $('impFile').value = '';
+    impMsg(`${f.name} を読み込みました。「取り込む」を押してください`);
+  });
+  $('impGo').addEventListener('click', async () => {
+    let data;
+    try {
+      data = readExport($('impText').value);
+    } catch (e) {
+      return impMsg(e.message, 'ngm');
+    }
+    $('impGo').disabled = true;
+    impMsg('取り込んでいます…');
+    try {
+      const r = await importAll(db, user.uid, data);
+      impMsg('取り込みました：' + summary(r), 'okm');
+      $('impText').value = '';
+    } catch (e) {
+      impMsg(`取り込めませんでした（${e.code || e.message}）`, 'ngm');
+    } finally {
+      $('impGo').disabled = false;
+    }
+  });
+
+  // 書き出し
+  $('expGo').addEventListener('click', async () => {
+    $('expGo').disabled = true;
+    try {
+      const data = await exportAll(db, user.uid);
+      const d = new Date();
+      const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      download(`kakomon-${ymd}.json`, JSON.stringify(data));
+    } catch (e) {
+      alert(`書き出せませんでした（${e.code || e.message}）`);
+    } finally {
+      $('expGo').disabled = false;
+    }
+  });
+
+  // 鍵（管理者）
+  if (member.role === 'admin') {
+    $('acctAdmin').hidden = false;
+    $('keyShow').addEventListener('click', async () => {
+      const el = $('keyVal');
+      if (!el.hidden) {
+        el.hidden = true;
+        $('keyShow').textContent = '鍵を表示';
+        return;
+      }
+      try {
+        const s = await getDoc(keyDoc());
+        el.textContent = (s.exists() && s.data().key) || '（登録されていません）';
+      } catch (e) {
+        el.textContent = `読めませんでした（${e.code || e.message}）`;
+      }
+      el.hidden = false;
+      $('keyShow').textContent = '鍵を隠す';
+    });
+  }
+
+  // ログアウト：解いている途中の記録を保存してから
+  $('logout').addEventListener('click', async () => {
+    $('logout').disabled = true;
+    window.dispatchEvent(new Event('pagehide'));
+    await Promise.race([waitForPendingWrites(db), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
+    await signOut(auth);
+  });
+}

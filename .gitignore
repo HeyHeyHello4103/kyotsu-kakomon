@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+.firebase/
+# 暗号化する前の問題データと鍵は、絶対にリポジトリに入れない
+raw/
+.kakomon-key

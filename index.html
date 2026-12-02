@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#EDEFEE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121416" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="過去問演習">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<title>共通テスト過去問演習</title>
+<script>
+  // LINE の中のブラウザでは Google ログインができないため、普段使っているブラウザで開き直す
+  if (/\bLine\//i.test(navigator.userAgent) && !/openExternalBrowser=1/.test(location.search)) {
+    location.replace(location.pathname + (location.search ? location.search + '&' : '?') + 'openExternalBrowser=1' + location.hash);
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<!-- 入口：ログイン・利用登録の確認・問題データの鍵（src/gate.js が中身を描く） -->
+<main class="gate" id="gate">
+  <div class="gbox">
+    <h1>共通テスト過去問演習</h1>
+    <div class="gbody" id="gBody" aria-live="polite"><p class="note gcenter">読み込んでいます…</p></div>
+  </div>
+</main>
+
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <h1>共通テスト過去問演習</h1>
+    <div class="seg" id="subj" role="group" aria-label="科目">
+      <button type="button" data-s="phys" aria-pressed="true">物理</button>
+      <button type="button" data-s="chem" aria-pressed="false">化学</button>
+      <button type="button" data-s="koku" aria-pressed="false">国語</button>
+      <button type="button" data-s="eigo" aria-pressed="false">英語</button>
+    </div>
+    <nav class="seg" id="nav" aria-label="画面の切り替え">
+      <button type="button" data-v="t" aria-pressed="true">演習</button>
+      <button type="button" data-v="r" aria-pressed="false">復習<span class="badge" id="rvBadge" hidden></span></button>
+      <button type="button" data-v="l" aria-pressed="false">記録</button>
+    </nav>
+    <button type="button" class="tb acct-btn" id="acctBtn" aria-haspopup="dialog" aria-controls="acct" title="アカウント・記録の取り込み">アカウント</button>
+  </header>
+  <p class="save" id="saveInfo" hidden></p>
+
+  <!-- 通し演習：得点表 -->
+  <section id="v-t" class="view">
+    <div class="legend" id="tLegend"></div>
+    <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span id="tFoldT">2022〜2026年（60分通し）</span><span class="arr" aria-hidden="true">▼</span></button></h2>
+    <div class="tblwrap" id="tGridW" hidden><table class="grid" id="tGrid"></table></div>
+    <h2 id="dH">2021年以前（設問別）</h2>
+    <div class="bar2"><button type="button" class="tb" id="fToggle" aria-expanded="false">分野で絞り込む</button></div>
+    <div class="fpanel" id="fPanel" hidden></div>
+    <div class="tblwrap"><table class="grid" id="dGrid"></table></div>
+    <p class="note" id="dEmpty" hidden>該当なし</p>
+    <h2 id="tHistH">通しの結果</h2>
+    <ul class="rlist" id="tHist"></ul>
+  </section>
+
+  <!-- 通し演習：解いている回の見出し -->
+  <section id="v-x" class="view" hidden>
+    <div class="qhead" id="xhead"></div>
+  </section>
+  <section id="v-y" class="view" hidden>
+    <div class="qhead" id="qhead"></div>
+  </section>
+
+  <!-- 問題冊子（設問別・通し演習で共通） -->
+  <section id="paper" class="view" hidden>
+    <div class="tools" id="tools" role="toolbar" aria-label="書き込みの道具">
+      <!-- 上の段：読む・書く、ペン、全部消す、戻す・進める、たたむ -->
+      <div class="seg" role="group" aria-label="モード">
+        <button type="button" id="m-read" aria-pressed="true">読む</button>
+        <button type="button" id="m-write" aria-pressed="false">書く</button>
+      </div>
+      <div class="grp" role="group" aria-label="ペン">
+        <button type="button" class="sw k" data-tool="k" aria-pressed="true" aria-label="黒のペン"><i></i></button>
+        <button type="button" class="sw r" data-tool="r" aria-pressed="false" aria-label="赤のペン"><i></i></button>
+        <button type="button" class="sw b" data-tool="b" aria-pressed="false" aria-label="青のペン"><i></i></button>
+        <button type="button" class="sw y" data-tool="y" aria-pressed="false" aria-label="蛍光ペン"><i></i></button>
+        <button type="button" class="sw e" data-tool="e" aria-pressed="false" aria-label="消しゴム"><i></i></button>
+      </div>
+      <button type="button" class="tb" id="clear">全部消す</button>
+      <button type="button" class="tb" id="undo" disabled title="一つ前に戻る（Ctrl+Z）">↶</button>
+      <button type="button" class="tb" id="redo" disabled title="一つ先に進む（Ctrl+Shift+Z）">↷</button>
+      <button type="button" class="tb" id="tCol" aria-expanded="true" title="道具の帯をたたむ" aria-label="道具の帯をたたむ">▲</button>
+      <span class="tbr" aria-hidden="true"></span>
+      <!-- 下の段：一覧・前の問・次の問（通しは得点表・タイマー）、表示の大きさ -->
+      <div class="grp nav" id="navg" role="group" aria-label="移動"></div>
+      <span class="timer" id="timer" hidden><span id="tmv">0:00</span><span class="tgt" id="tmt"></span></span>
+      <button type="button" class="tb" id="tmPause" hidden>一時停止</button>
+      <button type="button" class="tb r2" id="awBtn" aria-pressed="false" aria-controls="awBox" hidden>原子量</button>
+      <span class="sp r2"></span>
+      <button type="button" class="tb r2" id="toQ">先頭へ</button>
+      <div class="seg r2" role="group" aria-label="表示の大きさ">
+        <button type="button" id="z-fit" aria-pressed="true">幅</button>
+        <button type="button" id="z-page" aria-pressed="false">1ページ</button>
+        <button type="button" id="z-1" aria-pressed="false">等倍</button>
+      </div>
+      <span class="zpct r2" id="zpct" aria-live="polite"></span>
+      <div class="awbox r2" id="awBox" hidden><img id="awImg" alt="この回の表紙にある原子量" decoding="async"></div>
+    </div>
+    <div class="paper-scroll" id="scroll"><div class="stack" id="stack"></div></div>
+    <div class="pempty" id="empty" hidden>問題を読み込んでいます…</div>
+  </section>
+
+  <!-- 復習 -->
+  <section id="v-r" class="view" hidden>
+    <div class="stats" id="rStats"></div>
+    <h2>今日解き直す問</h2>
+    <ul class="rlist" id="rDue"></ul>
+    <h2>解き直しの予定</h2>
+    <ul class="rlist" id="rLater"></ul>
+    <h2 id="rvH">類題で復習する問</h2>
+    <p class="note" id="rvNote">通し演習や設問別で間違えた問と、同じテーマ・同じ考え方の過去の問です。いくつもの間違いの復習になる問に「復習」の印が付きます。</p>
+    <ul class="rlist" id="rRv"></ul>
+  </section>
+
+  <!-- 記録 -->
+  <section id="v-l" class="view" hidden>
+    <div class="stats" id="lStats"></div>
+    <h2>分野ごとの正答率</h2>
+    <div class="bars" id="lFields"></div>
+    <h2 id="lProgH">回ごとの進み具合（設問別）</h2>
+    <div class="bars" id="lProg"></div>
+  </section>
+</div>
+
+<button type="button" class="fab" id="openAns" hidden aria-label="マークの欄をひらく" title="マークの欄をひらく">◀</button>
+<aside class="drawer" id="drawer" hidden aria-labelledby="dr-title">
+  <div class="dr-head">
+    <h2 id="dr-title">マーク</h2>
+    <span class="dr-sub" id="drSub"></span>
+    <button type="button" class="tb" id="closeAns" aria-label="マークの欄を閉じる" title="マークの欄を閉じる">▶</button>
+  </div>
+  <div class="dr-body" id="drBody"></div>
+</aside>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mdText">
+  <div class="box"><p id="mdText"></p><div class="acts" id="mdActs"></div></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- アカウント（src/account.js） -->
+<div class="modal" id="acct" hidden role="dialog" aria-modal="true" aria-labelledby="acctT">
+  <div class="box acct">
+    <div class="acct-h"><h2 id="acctT">アカウント</h2><button type="button" class="tb" id="acctClose" aria-label="閉じる">閉じる</button></div>
+    <p class="note" id="acctWho"></p>
+    <section class="acct-sec">
+      <h3>記録を取り込む</h3>
+      <p class="note">アーティファクト版の「記録」の画面で「記録を書き出す」を押して出てきた文字を貼り付けるか、書き出したファイルを選んでください。今ある記録より新しいものだけを入れます。</p>
+      <textarea id="impText" rows="4" placeholder="ここに貼り付け" spellcheck="false"></textarea>
+      <div class="acts"><label class="tb file">ファイルを選ぶ<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label><button type="button" class="btn" id="impGo">取り込む</button></div>
+      <p class="note" id="impMsg" role="status"></p>
+    </section>
+    <section class="acct-sec">
+      <h3>記録を書き出す</h3>
+      <p class="note">控えとして、自分の記録をファイルに保存します。上の「記録を取り込む」で戻せます。</p>
+      <div class="acts"><button type="button" class="btn sub2" id="expGo">書き出す</button></div>
+    </section>
+    <section class="acct-sec" id="acctAdmin" hidden>
+      <h3>問題データの鍵（管理者）</h3>
+      <p class="note">問題冊子の画像と問題データを暗号化している鍵です。新しい回を足すときに使います。人に見せないでください。</p>
+      <div class="acts"><button type="button" class="tb" id="keyShow">鍵を表示</button></div>
+      <code class="keyval" id="keyVal" hidden></code>
+    </section>
+    <div class="acts"><span class="sp"></span><button type="button" class="btn sub2" id="logout">ログアウト</button></div>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
