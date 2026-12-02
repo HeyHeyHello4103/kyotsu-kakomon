@@ -39,6 +39,10 @@
         2022〜2026年（mode "t"、per:1）は時間配分の練習用。大問を1つずつ時間を測って解く（大問ごとの目安 dai[].min 分）。根拠はなし。
         結果は t、途中は dr に大問1つ分の範囲（dais）で入れる。書き込みのキーは t-<回>-<大問>。
         類題は data/rev_k.json（設問id → 類題の設問id）。冊子は縦書きなので、設問の印はページの上端、その列の位置（q.x）に出す。
+  生物（科目 bio、回の id は b<年><m|s>。2015〜2026年の「生物」）：化学と同じく 2021年以前は設問別（mode "d"、判断の根拠つき）、2022〜2026年は通し演習（mode "t"）。
+        センター試験（2015〜2020年）は大問ごとに解答番号が1から（restart）、第6問・第7問はどちらか1問を選ぶ（sel）。
+        共通テストのマークシートの a〜d を使う回は ab:1（マークの欄に a〜d も出す）。類題は data/rev_b.json。分野の id は b- で始まる。
+        冊子の画像はほかの科目と同じく img/<回>.webp（暗号化して public/enc/img/）。もとは「表示テスト（共通テスト過去問演習・生物）」のアセット。
   地理（科目 chiri、回の id は g<年><m|s>。2021〜2024年は地理B、2025年から地理総合，地理探究）：共通テスト12回をすべて設問別（mode "d"）。
         通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の12回の中で、別の回の問）。
@@ -50,6 +54,7 @@ export function startApp(env){
   var WIDTH = { k:5, r:5, b:5, y:40 };
   var PW = 2000;                 /* 書き込みの座標は、ページの幅を 2000 とした値 */
   var DIG = ["1","2","3","4","5","6","7","8","9","0"];
+  var DIGX = DIG.concat(["a","b","c","d"]);   /* 共通テストのマークシートの a〜d（回に ab:1 があるときだけ出す） */
   var RS_DAYS = 3;
 
   var S = {
@@ -176,8 +181,8 @@ export function startApp(env){
     if (!d || typeof d !== "object") return null;
     var r = newRec();
     r.a = +d.a > 0 ? Math.floor(+d.a) : 1;
-    if (d.pick && typeof d.pick === "object") Object.keys(d.pick).forEach(function(k){ var v = String(d.pick[k]); if (DIG.indexOf(v) >= 0) r.pick[k] = v; });
-    if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIG.indexOf(v) >= 0) r.lp[k] = v; }); }
+    if (d.pick && typeof d.pick === "object") Object.keys(d.pick).forEach(function(k){ var v = String(d.pick[k]); if (DIGX.indexOf(v) >= 0) r.pick[k] = v; });
+    if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIGX.indexOf(v) >= 0) r.lp[k] = v; }); }
     r.done = !!d.done;
     r.sc = (d.sc && typeof d.sc === "object") ? { got:+d.sc.got || 0, max:+d.sc.max || 0 } : null;
     if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ return { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; });
@@ -189,13 +194,13 @@ export function startApp(env){
   }
   function cleanAtt(d){
     if (!d || typeof d !== "object" || typeof d.e !== "string" || !S.EX[d.e]) return null;
-    var P = {}; if (d.picks && typeof d.picks === "object") Object.keys(d.picks).forEach(function(k){ var v = String(d.picks[k]); if (DIG.indexOf(v) >= 0) P[k] = v; });
+    var P = {}; if (d.picks && typeof d.picks === "object") Object.keys(d.picks).forEach(function(k){ var v = String(d.picks[k]); if (DIGX.indexOf(v) >= 0) P[k] = v; });
     return { id:String(d.id || ""), e:d.e, dais:Array.isArray(d.dais) ? d.dais.map(Number).filter(function(x){ return x > 0; }) : [], picks:P, el:+d.el || 0, at:String(d.at || ""), ts:+d.ts || 0 };
   }
   /* 通しの途中の記録。保存先から届くデータは書き換えできない（凍結された）オブジェクトなので、必ず作り直してから使う */
   function cleanDr(x){
     if (!x || typeof x !== "object" || typeof x.key !== "string" || typeof x.e !== "string" || !S.EX[x.e]) return null;
-    var P = {}; if (x.picks && typeof x.picks === "object") Object.keys(x.picks).forEach(function(k){ var v = String(x.picks[k]); if (DIG.indexOf(v) >= 0) P[k] = v; });
+    var P = {}; if (x.picks && typeof x.picks === "object") Object.keys(x.picks).forEach(function(k){ var v = String(x.picks[k]); if (DIGX.indexOf(v) >= 0) P[k] = v; });
     return { key:x.key, e:x.e, dais:Array.isArray(x.dais) ? x.dais.map(Number).filter(function(n){ return n > 0; }) : [], picks:P, el:+x.el || 0, tgt:+x.tgt || S.EX[x.e].min * 60000, upd:+x.upd || 0 };
   }
   function getRec(qid){ return S.rec[qid] || null; }
@@ -1138,7 +1143,7 @@ export function startApp(env){
 
   function bubbles(e, k, P, showAns){
     var R = itemsOf(e).R[k];
-    return '<div class="bub" role="group" aria-label="解答番号' + esc(keyLabel(e, k)) + 'のマーク">' + DIG.map(function(c){
+    return '<div class="bub" role="group" aria-label="解答番号' + esc(keyLabel(e, k)) + 'のマーク">' + (e.ab ? DIGX : DIG).map(function(c){
       return '<button type="button" class="opt' + (showAns && okv(R.a, c) ? " is-ans" : "") + '" data-k="' + k + '" data-c="' + c + '" aria-pressed="' + (P[k] === c) + '" aria-label="' + c + '">' + c + "</button>";
     }).join("") + "</div>";
   }
@@ -1636,21 +1641,28 @@ export function startApp(env){
     loadLocal();
     S.revOnly = !!lsGet("ktx:revonly", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "phys");
-    S.subj = ""; setSubj(s0 === "chem" || s0 === "koku" || s0 === "eigo" || s0 === "chiri" ? s0 : "phys", true);
-    route();
-    S.ready = true;
+    S.subj = ""; setSubj(s0 === "chem" || s0 === "bio" || s0 === "koku" || s0 === "eigo" || s0 === "chiri" ? s0 : "phys", true);
+    S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
-    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
     connect();
   }).catch(function(){ $("saveInfo").hidden = false; $("saveInfo").textContent = "問題を読み込めませんでした。開き直してください。"; });
 
+  /* 開いたときの最初の画面（URL の # の画面）は、保存先から記録（q・t・dr）が届いてから開く。
+     届く前に通しの回を開くと、空の途中の記録ができ、それが新しいとみなされて保存先の途中の記録を上書きしてしまう
+     （ページを開き直したとき・iPad などが裏のタブを読み込み直したときにマークが消える）。
+     届かないとき（電波がないなど）でも、8秒たったら開く */
+  var routed = false;
+  function firstRoute(){ if (routed) return; routed = true; route(); }
   function connect(){
     (async function(){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
-      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); return; }
+      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); return; }
       S.db = db; S.mode = "db"; S.conn = true; setSaveInfo();
       var firstQ = true, firstT = true, firstD = true;
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) firstRoute(); };
+      setTimeout(firstRoute, 8000);
       var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
       /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
       function moveUp(col, L, m, need){
@@ -1673,7 +1685,8 @@ export function startApp(env){
         S.rec = m; refreshAll();
         if (bd && S.sess && S.sess.type === "b" && daiOf(S.sess.eid, S.sess.d) === bd && bsig() !== bsig0 && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.memo)) { var by = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = by; }
         if (cq && S.sess && S.sess.qid === cq && recSig(S.rec[cq]) !== sig0) { var sy = $("drBody").scrollTop; renderQHead(); renderDrawerD(true); $("drBody").scrollTop = sy; }
-      }, function(){ S.mode = "local"; setSaveInfo(); });
+        allFirst();
+      }, function(){ S.mode = "local"; setSaveInfo(); firstRoute(); });
       db.collection("t").onSnapshot(function(snap){
         if (S.mode !== "db") return;
         var m = {};
@@ -1681,8 +1694,9 @@ export function startApp(env){
         if (firstT) { firstT = false; moveUp("t", localT, m, function(k){ return !m[k]; }); }
         keepLocal("t", m, S.att);
         S.att = m; if (S.view === "t") { renderGrid(); renderDGrid(); } else if (S.view === "r") renderReview();
-        if (!S.sess && /^#a-/.test(location.hash) && S.att[location.hash.slice(3)]) route();   /* 結果の画面で開き直したとき */
-      }, function(){});
+        if (routed && !S.sess && /^#a-/.test(location.hash) && S.att[location.hash.slice(3)]) route();   /* 結果の画面で開き直したとき */
+        allFirst();
+      }, function(){ firstT = false; allFirst(); });
       db.collection("dr").onSnapshot(function(snap){
         if (S.mode !== "db") return;
         var m = {};
@@ -1699,7 +1713,8 @@ export function startApp(env){
           m[curk] = lo;
         }
         S.dr = m; if (S.view === "t") renderGrid();
-      }, function(){});
+        allFirst();
+      }, function(){ firstD = false; allFirst(); });
       if (S.sess && S.inkKey) { var kk = S.inkKey; if (S.inkDirty) flushInk().then(function(){ if (S.inkKey === kk) loadInk(kk); }); else loadInk(kk); }
     })();
   }
