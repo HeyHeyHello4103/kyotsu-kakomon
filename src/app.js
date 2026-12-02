@@ -20,10 +20,13 @@
   類題で復習（物理・化学）：data/rev.json（化学）と data/rev_p.json（物理）。設問id → 同じテーマ・同じ考え方の類題の設問id、近い順に最大6つ。類題は2021年以前の設問別の回だけ。
         2つは読み込んだあと1つにまとめる（id の頭の c・p で科目が分かれる）。印を付けるのは今選んでいる科目の間違いだけ。
         間違えた設問（通しの回は大問ごとに最新の通しの結果、設問別は最新の結果）ごとに、類題がある大問へ近い順に 3・2・2・1・1・1 点を足す。
-        2問以上の間違いにつながり 4 点以上になった大問で、間違いと似ている設問に「復習」の印を付ける。点数は画面に出さない。
+        答えが違った問（×）は1問として、根拠だけが怪しかった問（△）は半分（点も半分、問の数も 0.5）として数える。
+        間違いの数が 2 以上・4 点以上になった大問で、間違いと似ている設問に「復習」の印を付ける。点数は画面に出さない。
+        （△だけなら4問以上つながらないと印が付かない。×が先に復習に上がるようにするため）
+        類題で復習の並びは、つながる×の数 → 間違いの数 → 問の順。どの間違いの類題かの表示も×を先に、△には「（△）」を付ける。
         印の付いた設問を、つながる間違いのうちいちばん新しい日以降に解くと、その設問の印は消える。
   判断の根拠（物理・化学の設問別）：data/kk/<回のid>.json（設問id → { g:[根拠…], p:要点 }）。答え合わせのあと根拠ごとに ○（同じ根拠で判断できた）・×（できなかった・怪しかった）をつける。
-        記録は q の各問の ox（根拠の番号 → "o"/"x"。以前の "t"＝△ は読み込み時に "x" とみなす）。×がある問（△）は解き直しには入れないが、類題で復習の点数では間違いとして数える。
+        記録は q の各問の ox（根拠の番号 → "o"/"x"。以前の "t"＝△ は読み込み時に "x" とみなす）。×がある問（△）は解き直しには入れないが、類題で復習の点数では半分の間違いとして数える。
         設問全体の印：○＝正解で根拠も全部○、△＝正解だが根拠が怪しい（×あり）、×＝答えが違う。
         開いた問の上に、その回の問を大問ごとに色で並べる：緑（○）＝正解で根拠も全部○、黄（△）＝正解だが根拠が怪しい、藍（×）＝答えが違う、点線＝途中。
   英語（科目 eigo、回の id は e<年><m|s>。センター試験は筆記、共通テストはリーディング）：国語と同じく 2021年以前は大問別（mode "b"）、2022〜2026年は大問ごとに時間を測る（mode "t"・per:1）。
@@ -656,50 +659,63 @@ export function startApp(env){
 
   /* ---------- 類題で復習（物理・化学）：点数は中だけで使い、画面には「復習」の印だけを出す ---------- */
   var REVP = [3, 2, 2, 1, 1, 1], REV_PTS = 4, REV_N = 2;
+  var REV_W = { mis:1, pt:0.5 };   /* 答えが違った問（×）は1、根拠だけが怪しかった問（△）は半分として数える */
   function revOn(){ return !!S.revOnly; }
+  /* 間違えた問：id → { d:間違えた日, w:重み（×は1、△は0.5） } */
   function wrongQs(){
     var W = {};
-    function put(id, day){ if (!W[id] || W[id] < day) W[id] = day; }
+    function put(id, day, w){ var o = W[id]; if (!o || o.d < day) W[id] = { d:day, w:w }; else if (o.d === day && o.w < w) o.w = w; }
     S.data.exams.forEach(function(e){
       if (e.s !== S.subj || e.mode !== "t") return;
       var as = attemptsOf(e.id);
       e.dai.forEach(function(d){
         var a = as.filter(function(x){ return x.dais.indexOf(d.n) >= 0; })[0]; if (!a) return;
-        d.qs.forEach(function(id){ var r = qScore(S.Q[id], a.picks); if (r.max && r.got < r.max) put(id, a.at || today()); });
+        d.qs.forEach(function(id){ var r = qScore(S.Q[id], a.picks); if (r.max && r.got < r.max) put(id, a.at || today(), REV_W.mis); });
       });
     });
     Object.keys(S.rec).forEach(function(id){
       var q = S.Q[id], e = q && S.EX[q.e]; if (!e || e.s !== S.subj || !isDrill(e)) return;
       var r = S.rec[id], h = r.hist.length ? r.hist[r.hist.length - 1] : null;
-      if (h && h.max && (h.got < h.max || hasX(r))) put(id, h.d || today());   /* 正解でも×の根拠があれば間違いとして数える */
+      if (!h || !h.max) return;
+      if (h.got < h.max) put(id, h.d || today(), REV_W.mis);
+      else if (hasX(r)) put(id, h.d || today(), REV_W.pt);   /* 正解でも×の根拠があれば、半分の間違いとして数える */
     });
     return W;
   }
   function ordQ(a, b){ return S.QORD.indexOf(a) - S.QORD.indexOf(b); }
+  function isPt(id){ var o = S.RW && S.RW[id]; return !!o && o.w < 1; }
+  /* どの間違いの類題か：×を先、△を後に（それぞれ問の順） */
+  function ordFrom(a, b){ return (isPt(a) ? 1 : 0) - (isPt(b) ? 1 : 0) || ordQ(a, b); }
   function revQ(){
     var out = {}; if (!S.REV || !S.data) return out;
     var W = wrongQs(), B = {};
+    S.RW = W;
     Object.keys(W).forEach(function(qid){
+      var w = W[qid].w;
       (S.REV[qid] || []).forEach(function(t, i){
         var q = S.Q[t]; if (!q) return;
         var k = q.e + "-" + q.d, o = B[k] || (B[k] = { p:0, from:{}, qs:{} });
-        o.p += REVP[i] || 0; o.from[qid] = 1; (o.qs[t] || (o.qs[t] = [])).push(qid);
+        o.p += (REVP[i] || 0) * w; o.from[qid] = w; (o.qs[t] || (o.qs[t] = [])).push(qid);
       });
     });
     Object.keys(B).forEach(function(k){
-      var o = B[k]; if (Object.keys(o.from).length < REV_N || o.p < REV_PTS) return;
+      var o = B[k], n = Object.keys(o.from).reduce(function(s0, x){ return s0 + o.from[x]; }, 0);
+      if (n < REV_N || o.p < REV_PTS) return;
       Object.keys(o.qs).forEach(function(t){
-        var fr = o.qs[t], last = fr.reduce(function(m, x){ return W[x] > m ? W[x] : m; }, "");
+        var fr = o.qs[t], last = fr.reduce(function(m, x){ return W[x].d > m ? W[x].d : m; }, "");
         var r = S.rec[t], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
         if (h && r.done && h.d >= last) return;   /* 間違えた日より後に解いた問は印を外す */
-        out[t] = { from:fr.slice().sort(ordQ), n:Object.keys(o.from).length };
+        var mis = fr.filter(function(x){ return W[x].w >= 1; }).length, wsum = fr.reduce(function(s0, x){ return s0 + W[x].w; }, 0);
+        out[t] = { from:fr.slice().sort(ordFrom), n:n, mis:mis, w:wsum };
       });
     });
     return out;
   }
+  /* 類題で復習の並び：つながる×の数 → 大問のつながる間違いの数 → この問につながる間違いの数 → 問の順 */
+  function rvCmp(M){ return function(a, b){ return M[b].mis - M[a].mis || M[b].n - M[a].n || M[b].w - M[a].w || ordQ(a, b); }; }
   function RQ(){ if (!S.RQ) S.RQ = revQ(); return S.RQ; }
   function rqOf(id){ return RQ()[id] || null; }
-  function fromText(from){ return from.slice(0, 3).map(function(id){ return qRef(S.Q[id]); }).join("、") + (from.length > 3 ? " ほか" : ""); }
+  function fromText(from){ return from.slice(0, 3).map(function(id){ return qRef(S.Q[id]) + (isPt(id) ? "（△）" : ""); }).join("、") + (from.length > 3 ? " ほか" : ""); }
   /* 前後の問は同じ回の中だけ（絞り込み中はその分野の問だけ） */
   function examNav(){ var e = S.EX[S.sess.eid], L = []; e.dai.forEach(function(d){ d.qs.forEach(function(id){ if (hitQ(id)) L.push(id); }); }); return L; }
   function neighbor(dir){ var L = examNav(), i = L.indexOf(S.sess.qid), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
@@ -1447,8 +1463,8 @@ export function startApp(env){
     $("rDue").innerHTML = due.length ? due.map(function(g){ return rrowB(g[0], g[1]); }).join("") : '<li class="note">なし</li>';
     $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return S.rec[id].rs.due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">なし</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
-    S.RQ = null; var M = RQ(), gs = groupB(Object.keys(M).sort(ordQ));
-    $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordQ)) + " の類題"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
+    S.RQ = null; var M = RQ(), gs = groupB(Object.keys(M).sort(rvCmp(M)));   /* 大問の並びは、いちばん×につながる問の順 */
+    $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordFrom)) + " の類題"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
   }
   function renderReview(){
     if (daiSubj(S.subj)) return renderReviewK();
@@ -1458,7 +1474,7 @@ export function startApp(env){
     $("rLater").innerHTML = later.length ? later.map(function(k){ return rrowQ(k, md(S.rec[k].rs.due) + "〜"); }).join("") : '<li class="note">なし</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     {
-      S.RQ = null; var M = RQ(), ks = Object.keys(M).sort(function(a, b){ return M[b].n - M[a].n || M[b].from.length - M[a].from.length || ordQ(a, b); });
+      S.RQ = null; var M = RQ(), ks = Object.keys(M).sort(rvCmp(M));
       $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : ks.length ? ks.map(function(k){ return rrowQ(k, "").replace('</span><span class="rd">', '<span class="rvfrom">' + esc(fromText(M[k].from)) + " の類題</span></span><span class=\"rd\">"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
     }
   }
