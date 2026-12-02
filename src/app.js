@@ -795,13 +795,33 @@ export function startApp(env){
     d.qs.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; var h = r.hist[r.hist.length - 1]; got += h.got; mx += h.max; n++; if (h.d > last) last = h.d; });
     return { got:got, max:mx, n:n, all:n === d.qs.length, last:last };
   }
+  /* 1回分の合計：各大問の最新の結果を足したもの。満点は選択でない大問の配点＋選択問題1つ分（どの回も100点・国語英語は200点）。
+     選択問題（sel）は、全部解いた方 → 点の高い方 → 解いた問の多い方 の1つだけを数える */
+  function examTotal(e){
+    var t = { tot:0, full:0, n:0, qn:0, all:true, last:"" }, pick = null;
+    function add(d, sc){ t.tot += sc.got; t.full += d.pts; t.n += sc.n; t.qn += d.qs.length; if (!sc.all) t.all = false; if (sc.last > t.last) t.last = sc.last; }
+    e.dai.forEach(function(d){
+      var sc = daiScore(d);
+      if (!d.sel) { add(d, sc); return; }
+      var k = [sc.all ? 1 : 0, sc.got, sc.n];
+      if (!pick || k[0] > pick.k[0] || (k[0] === pick.k[0] && (k[1] > pick.k[1] || (k[1] === pick.k[1] && k[2] > pick.k[2])))) pick = { d:d, sc:sc, k:k };
+    });
+    if (pick) add(pick.d, pick.sc);
+    return t;
+  }
+  /* 一覧の右端の「合計」のマス。全部の大問を解き終えたら得点率の色と解いた日、途中なら解いた問の割合 */
+  function totalCell(e){
+    var t = examTotal(e), sub = t.all ? md(t.last) : t.n ? Math.round(t.n / t.qn * 100) + "%" : "";
+    var lab = exLabel(e) + " 合計 " + (t.n ? t.tot + "点" : "記録なし") + "（" + t.full + "点満点" + (t.all ? "" : "、途中") + "）";
+    return '<td><span class="cell ' + (t.all ? shade(t.tot, t.full) : "empty") + '" aria-label="' + esc(lab) + '"><span class="n">' + (t.n ? t.tot : "") + "<small>/" + t.full + "</small></span>" + (sub ? '<span class="s' + (t.all ? "" : " faint") + '">' + esc(sub) + "</span>" : "") + "</span></td>";
+  }
   function renderDGrid(){
     if (daiSubj(S.subj)) return renderDGridK();
     S.RQ = null;
     var ex = drillExams(), nd = Math.max.apply(null, ex.map(function(e){ return e.dai.length; }).concat([1]));
     var h = '<thead><tr><th scope="col">回</th>';
     for (var i = 1; i <= nd; i++) h += '<th scope="col">第' + i + "問</th>";
-    h += "</tr></thead><tbody>";
+    h += '<th scope="col">合計</th></tr></thead><tbody>';
     var rows = 0;
     ex.forEach(function(e){
       var cells = "", any = false;
@@ -817,7 +837,7 @@ export function startApp(env){
       }
       if (!any) return;
       rows++;
-      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + "</tr>";
+      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + totalCell(e) + "</tr>";
     });
     $("dGrid").innerHTML = h + "</tbody>";
     $("dEmpty").hidden = rows > 0;
@@ -840,7 +860,7 @@ export function startApp(env){
   function hitD(d){ return d.qs.some(hitQ); }
   function renderDGridK(){
     S.RQ = null;
-    var ex = drillExams(); KCOLS = kcolsOf(ex); var h = '<thead><tr><th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + "</tr></thead><tbody>", rows = 0;
+    var ex = drillExams(); KCOLS = kcolsOf(ex); var h = '<thead><tr><th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>', rows = 0;
     ex.forEach(function(e){
       var cells = "", any = false;
       KCOLS.forEach(function(c){
@@ -855,7 +875,7 @@ export function startApp(env){
       });
       if (!any) return;
       rows++;
-      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + "</tr>";
+      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + totalCell(e) + "</tr>";
     });
     $("dGrid").innerHTML = h + "</tbody>";
     $("dEmpty").hidden = rows > 0;
