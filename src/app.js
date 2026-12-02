@@ -42,6 +42,10 @@
   地理（科目 chiri、回の id は g<年><m|s>。2021〜2024年は地理B、2025年から地理総合，地理探究）：共通テスト12回をすべて設問別（mode "d"）。
         通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の12回の中で、別の回の問）。
+  生物（科目 bio、回の id は b<年><m|s>。2015〜2026年の「生物」24回）：物理・化学と同じく 2021年以前は設問別（mode "d"、判断の根拠つき）、
+        2022〜2026年は60分通し（mode "t"）。センター試験（2015〜2020年）は大問ごとに解答番号が1から（restart）、第6問・第7問はどちらか1問を選ぶ（sel）。
+        類題は data/rev_b.json、判断の根拠は data/kk/b*.json。分野の id は b- で始まる。
+        正解に a〜d がある回（今は 2023追試）は ab:1 で、マーク欄に a〜d を足す（DIGX）。
 */
 export function startApp(env){
   "use strict";
@@ -50,6 +54,7 @@ export function startApp(env){
   var WIDTH = { k:5, r:5, b:5, y:40 };
   var PW = 2000;                 /* 書き込みの座標は、ページの幅を 2000 とした値 */
   var DIG = ["1","2","3","4","5","6","7","8","9","0"];
+  var DIGX = DIG.concat(["a","b","c","d"]);   /* 共通テストのマークシートの a〜d（回に ab:1 があるときだけ出す） */
   var RS_DAYS = 3;
 
   var S = {
@@ -176,8 +181,8 @@ export function startApp(env){
     if (!d || typeof d !== "object") return null;
     var r = newRec();
     r.a = +d.a > 0 ? Math.floor(+d.a) : 1;
-    if (d.pick && typeof d.pick === "object") Object.keys(d.pick).forEach(function(k){ var v = String(d.pick[k]); if (DIG.indexOf(v) >= 0) r.pick[k] = v; });
-    if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIG.indexOf(v) >= 0) r.lp[k] = v; }); }
+    if (d.pick && typeof d.pick === "object") Object.keys(d.pick).forEach(function(k){ var v = String(d.pick[k]); if (DIGX.indexOf(v) >= 0) r.pick[k] = v; });
+    if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIGX.indexOf(v) >= 0) r.lp[k] = v; }); }
     r.done = !!d.done;
     r.sc = (d.sc && typeof d.sc === "object") ? { got:+d.sc.got || 0, max:+d.sc.max || 0 } : null;
     if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ return { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; });
@@ -189,13 +194,13 @@ export function startApp(env){
   }
   function cleanAtt(d){
     if (!d || typeof d !== "object" || typeof d.e !== "string" || !S.EX[d.e]) return null;
-    var P = {}; if (d.picks && typeof d.picks === "object") Object.keys(d.picks).forEach(function(k){ var v = String(d.picks[k]); if (DIG.indexOf(v) >= 0) P[k] = v; });
+    var P = {}; if (d.picks && typeof d.picks === "object") Object.keys(d.picks).forEach(function(k){ var v = String(d.picks[k]); if (DIGX.indexOf(v) >= 0) P[k] = v; });
     return { id:String(d.id || ""), e:d.e, dais:Array.isArray(d.dais) ? d.dais.map(Number).filter(function(x){ return x > 0; }) : [], picks:P, el:+d.el || 0, at:String(d.at || ""), ts:+d.ts || 0 };
   }
   /* 通しの途中の記録。保存先から届くデータは書き換えできない（凍結された）オブジェクトなので、必ず作り直してから使う */
   function cleanDr(x){
     if (!x || typeof x !== "object" || typeof x.key !== "string" || typeof x.e !== "string" || !S.EX[x.e]) return null;
-    var P = {}; if (x.picks && typeof x.picks === "object") Object.keys(x.picks).forEach(function(k){ var v = String(x.picks[k]); if (DIG.indexOf(v) >= 0) P[k] = v; });
+    var P = {}; if (x.picks && typeof x.picks === "object") Object.keys(x.picks).forEach(function(k){ var v = String(x.picks[k]); if (DIGX.indexOf(v) >= 0) P[k] = v; });
     return { key:x.key, e:x.e, dais:Array.isArray(x.dais) ? x.dais.map(Number).filter(function(n){ return n > 0; }) : [], picks:P, el:+x.el || 0, tgt:+x.tgt || S.EX[x.e].min * 60000, upd:+x.upd || 0 };
   }
   function getRec(qid){ return S.rec[qid] || null; }
@@ -1118,7 +1123,7 @@ export function startApp(env){
 
   function bubbles(e, k, P, showAns){
     var R = itemsOf(e).R[k];
-    return '<div class="bub" role="group" aria-label="解答番号' + esc(keyLabel(e, k)) + 'のマーク">' + DIG.map(function(c){
+    return '<div class="bub" role="group" aria-label="解答番号' + esc(keyLabel(e, k)) + 'のマーク">' + (e.ab ? DIGX : DIG).map(function(c){
       return '<button type="button" class="opt' + (showAns && okv(R.a, c) ? " is-ans" : "") + '" data-k="' + k + '" data-c="' + c + '" aria-pressed="' + (P[k] === c) + '" aria-label="' + c + '">' + c + "</button>";
     }).join("") + "</div>";
   }
@@ -1616,11 +1621,11 @@ export function startApp(env){
     loadLocal();
     S.revOnly = !!lsGet("ktx:revonly", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "phys");
-    S.subj = ""; setSubj(s0 === "chem" || s0 === "koku" || s0 === "eigo" || s0 === "chiri" ? s0 : "phys", true);
+    S.subj = ""; setSubj(s0 === "chem" || s0 === "bio" || s0 === "koku" || s0 === "eigo" || s0 === "chiri" ? s0 : "phys", true);
     route();
     S.ready = true;
     setSaveInfo(); renderBadge();
-    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
     connect();
   }).catch(function(){ $("saveInfo").hidden = false; $("saveInfo").textContent = "問題を読み込めませんでした。開き直してください。"; });
 
