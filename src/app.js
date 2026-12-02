@@ -36,6 +36,9 @@
         2022〜2026年（mode "t"、per:1）は時間配分の練習用。大問を1つずつ時間を測って解く（大問ごとの目安 dai[].min 分）。根拠はなし。
         結果は t、途中は dr に大問1つ分の範囲（dais）で入れる。書き込みのキーは t-<回>-<大問>。
         類題は data/rev_k.json（設問id → 類題の設問id）。冊子は縦書きなので、設問の印はページの上端、その列の位置（q.x）に出す。
+  地理（科目 chiri、回の id は g<年><m|s>。2021〜2024年は地理B、2025年から地理総合，地理探究）：共通テスト12回をすべて設問別（mode "d"）。
+        通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
+        判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の12回の中で、別の回の問）。
 */
 export function startApp(env){
   "use strict";
@@ -1394,8 +1397,12 @@ export function startApp(env){
   }
   function setHeads(){
     var k = daiSubj(S.subj);
+    /* 地理のように通しの回がない科目は、通しの表を出さず、見出しの年は設問別の回から作る */
+    var hasT = !S.data || timedExams().length > 0, ys = S.data ? drillExams().map(function(e){ return e.y; }) : [];
+    $("tFold").parentNode.hidden = !hasT;
+    $("tGridW").hidden = !hasT || $("tFold").getAttribute("aria-expanded") !== "true";
     $("tFoldT").textContent = k ? "2022〜2026年（大問ごとに時間を測る）" : "2022〜2026年（60分通し）";
-    $("dH").textContent = k ? "2021年以前（大問別）" : "2021年以前（設問別）";
+    $("dH").textContent = k ? "2021年以前（大問別）" : hasT || !ys.length ? "2021年以前（設問別）" : Math.min.apply(null, ys) + "〜" + Math.max.apply(null, ys) + "年（設問別）";
     $("tHistH").textContent = k ? "時間を測った結果" : "通しの結果";
     $("lProgH").textContent = k ? "回ごとの進み具合（大問別）" : "回ごとの進み具合（設問別）";
   }
@@ -1593,11 +1600,11 @@ export function startApp(env){
     loadLocal();
     S.revOnly = !!lsGet("ktx:revonly", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "phys");
-    S.subj = ""; setSubj(s0 === "chem" || s0 === "koku" || s0 === "eigo" ? s0 : "phys", true);
+    S.subj = ""; setSubj(s0 === "chem" || s0 === "koku" || s0 === "eigo" || s0 === "chiri" ? s0 : "phys", true);
     route();
     S.ready = true;
     setSaveInfo(); renderBadge();
-    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign({}, js[0], js[1], js[2], js[3]); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
     connect();
   }).catch(function(){ $("saveInfo").hidden = false; $("saveInfo").textContent = "問題を読み込めませんでした。開き直してください。"; });
 
