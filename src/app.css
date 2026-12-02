@@ -356,3 +356,4 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .keyval{display:block;padding:8px 10px;border:1px dashed var(--rule);border-radius:8px;background:var(--soft);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all;-webkit-user-select:all}
 /* 狭い画面では、アカウントのボタンをタイトルの横に置く */
 @media (max-width:719px){ .top > h1{order:-2} .top > .acct-btn{order:-1} }
+.acct-sec .seg{justify-self:start}

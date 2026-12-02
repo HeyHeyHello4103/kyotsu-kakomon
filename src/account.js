@@ -3,6 +3,7 @@ import { signOut } from 'firebase/auth';
 import { getDoc, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
 import { exportAll, importAll, readExport } from './store.js';
+import { getTheme, setTheme } from './theme.js';
 
 const NAMES = { q: '設問の記録', t: '通しの結果', dr: '通しの途中', ink: '書き込み' };
 
@@ -41,6 +42,17 @@ export function setupAccount({ user, member, keyDoc }) {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !dlg.hidden) close();
+  });
+
+  // 表示の明るさ
+  const pressTheme = (t) =>
+    $('themeSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  pressTheme(getTheme());
+  $('themeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-t]');
+    if (!b) return;
+    setTheme(b.dataset.t);
+    pressTheme(b.dataset.t);
   });
 
   // 取り込み

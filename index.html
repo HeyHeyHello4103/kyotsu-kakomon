@@ -6,6 +6,17 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#EDEFEE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121416" media="(prefers-color-scheme: dark)">
+<script>
+  // 表示の明るさ。はじめはライト（アカウントの窓で ライト・ダーク・端末に合わせる を選べる。src/theme.js）
+  (function () {
+    var t = 'light';
+    try { t = localStorage.getItem('kk:theme') || 'light'; } catch (_) {}
+    if (t !== 'light' && t !== 'dark') return;
+    document.documentElement.setAttribute('data-theme', t);
+    var ms = document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < ms.length; i++) ms[i].content = t === 'dark' ? '#121416' : '#EDEFEE';
+  })();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="過去問演習">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -151,6 +162,14 @@
   <div class="box acct">
     <div class="acct-h"><h2 id="acctT">アカウント</h2><button type="button" class="tb" id="acctClose" aria-label="閉じる">閉じる</button></div>
     <p class="note" id="acctWho"></p>
+    <section class="acct-sec">
+      <h3>表示</h3>
+      <div class="seg" id="themeSeg" role="group" aria-label="表示の明るさ">
+        <button type="button" data-t="light" aria-pressed="false">ライト</button>
+        <button type="button" data-t="dark" aria-pressed="false">ダーク</button>
+        <button type="button" data-t="auto" aria-pressed="false">端末に合わせる</button>
+      </div>
+    </section>
     <section class="acct-sec">
       <h3>記録を取り込む</h3>
       <p class="note">アーティファクト版の「記録」の画面で「記録を書き出す」を押して出てきた文字を貼り付けるか、書き出したファイルを選んでください。今ある記録より新しいものだけを入れます。</p>
