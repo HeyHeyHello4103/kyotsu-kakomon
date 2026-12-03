@@ -69,7 +69,7 @@ export function startApp(env){
   var RS_DAYS = 3;
 
   var S = {
-    data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"phys", view:"t",
+    data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"koku", view:"t",
     sess:null, rec:{}, att:{}, dr:{}, db:null, mode:"local", pending:{},
     pmode:"read", tool:"k", zoom:"fit", custom:1, scale:1,
     ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkSaving:false, inkAgain:false,
@@ -1683,8 +1683,8 @@ export function startApp(env){
     bkRestore();
     loadLocal();
     S.revOnly = !!lsGet("ktx:revonly", false);
-    var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "phys");
-    S.subj = ""; setSubj(["chem", "bio", "koku", "eigo", "chiri", "math1", "math2", "joho"].indexOf(s0) >= 0 ? s0 : "phys", true);
+    var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "koku");   /* まだ選んだことがなければ、並びの先頭の国語 */
+    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "phys", "chem", "bio", "chiri", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
     S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
     Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
