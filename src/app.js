@@ -46,6 +46,9 @@
   地理（科目 chiri、回の id は g<年><m|s>。2021〜2024年は地理B、2025年から地理総合，地理探究）：共通テスト12回をすべて設問別（mode "d"）。
         通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の12回の中で、別の回の問）。
+  日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
+        2022〜2026年は通し演習（mode "t"、60分）。解答番号は1回分で通し（restart なし）。分野の id は h- で始まる（時代ごと＋歴史総合・資料の読み取り）。
+        判断の根拠は data/kk/h*.json。類題は data/rev_h.json（2021年以前の設問別の回の問）。
   英語リスニング（科目 listen、回の id は l<年><m|s>）：音声は audio/<回>.mp3（暗号化して、本体ではなく別のリポジトリ kyotsu-kakomon-data の enc/audio/ に置き、そのサイトから読む。src/data-sites.js）。回の au:1 で音声あり。
     2021年以前は大問別（mode "b"）で、大問の at:[始め, 終わり]（秒）の部分だけ流す。2022年以降は通し（mode "t"）で最初から流す。判断の根拠はまだない（放送文がないため）。
   数学（科目 math1＝数学ⅠA、回の id は x<年><m|s|p>／math2＝数学ⅡB・ⅡBC、y…）と情報（科目 joho、回の id は j<年><m|s|p>）：
@@ -1789,10 +1792,10 @@ export function startApp(env){
     S.revOnly = !!lsGet("ktx:revonly", false);
     S.noOld = !!lsGet("ktx:noold", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "koku");   /* まだ選んだことがなければ、並びの先頭の国語 */
-    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "listen", "phys", "chem", "bio", "chiri", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
+    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "listen", "phys", "chem", "bio", "chiri", "nihon", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
     S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
-    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json", "data/rev_l.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json", "data/rev_l.json", "data/rev_h.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
     env.fetchPlain("data/dh.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
       S.DH = j && typeof j === "object" ? j : {};
       if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "t") renderXHead();
