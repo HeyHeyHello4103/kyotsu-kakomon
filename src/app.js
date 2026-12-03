@@ -1784,6 +1784,8 @@ export function startApp(env){
   document.addEventListener("visibilitychange", function(){ if (document.hidden) { tickFn(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); } else if (S.sess) S.sess.last = Date.now(); });
 
   env.fetchPlain("data/q.json", { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).then(function(data){
+    /* 回の一覧は、どの科目も上から新しい年→古い年に並べる（同じ年の中は、データの並び＝本試・追試などの順のまま） */
+    data.exams = data.exams.map(function(e, i){ return [e, i]; }).sort(function(a, b){ return (+b[0].y || 0) - (+a[0].y || 0) || a[1] - b[1]; }).map(function(p){ return p[0]; });
     S.data = data;
     data.exams.forEach(function(e){ S.EX[e.id] = e; });
     data.qs.forEach(function(q){ S.Q[q.id] = q; S.QORD.push(q.id); });
