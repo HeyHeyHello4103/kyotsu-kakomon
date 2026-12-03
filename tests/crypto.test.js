@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decrypt, encUrl, importKey } from '../src/crypto.js';
+import { DATA_SITES, dataSiteOf } from '../src/data-sites.js';
 import { decryptFile, encryptFile, keyBytes, newKey } from '../tools/enc-lib.mjs';
 
 describe('暗号化と復号', () => {
@@ -52,5 +53,22 @@ describe('暗号化と復号', () => {
     expect(encUrl('data/q.json')).toBe('enc/data/q.json.bin');
     expect(encUrl('img/c2024m.webp?b=123')).toBe('enc/img/c2024m.webp.bin?b=123');
     expect(encUrl('img/aw/c2024m.webp')).toBe('enc/img/aw/c2024m.webp.bin');
+  });
+
+  it('別のサイトに置いたデータ（音声）は、そのサイトから読む', () => {
+    expect(encUrl('audio/l2026m.mp3')).toBe('/kyotsu-kakomon-data/enc/audio/l2026m.mp3.bin');
+    expect(encUrl('audio/l2026m.mp3?b=1')).toBe('/kyotsu-kakomon-data/enc/audio/l2026m.mp3.bin?b=1');
+    expect(encUrl('data/q.json')).toBe('enc/data/q.json.bin');
+    expect(encUrl('img/l2026m.webp')).toBe('enc/img/l2026m.webp.bin');
+    expect(encUrl('data/rev_l.json')).toBe('enc/data/rev_l.json.bin');
+    expect(encUrl('audio/l2026m.mp3', [])).toBe('enc/audio/l2026m.mp3.bin');
+    expect(encUrl('audio/l2026m.mp3', DATA_SITES)).toBe('/kyotsu-kakomon-data/enc/audio/l2026m.mp3.bin');
+  });
+
+  it('音声だけを kyotsu-kakomon-data に置く', () => {
+    expect(dataSiteOf('audio/l2006m.mp3')?.repo).toBe('kyotsu-kakomon-data');
+    expect(dataSiteOf('data/q.json')).toBe(null);
+    expect(dataSiteOf('img/l2006m.webp')).toBe(null);
+    expect(dataSiteOf('data/audio.json')).toBe(null);
   });
 });

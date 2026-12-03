@@ -1,5 +1,6 @@
 // 暗号化した問題データを読み込んで復号する（形は tools/enc-lib.mjs を参照）
 import { gunzipSync } from 'fflate';
+import { DATA_SITES, dataSiteOf } from './data-sites.js';
 
 const MAGIC = [0x4b, 0x4b, 0x45, 0x31]; // "KKE1"
 const FLAG_GZIP = 1;
@@ -33,10 +34,16 @@ export async function decrypt(key, data) {
   return g.byteOffset === 0 && g.byteLength === g.buffer.byteLength ? g.buffer : g.slice().buffer;
 }
 
-/** data/q.json?x=1 → enc/data/q.json.bin?x=1 */
-export function encUrl(path) {
+/**
+ * data/q.json?x=1 → enc/data/q.json.bin?x=1
+ * 別のサイトに置いたもの（src/data-sites.js。例 audio/l2026m.mp3）→ /kyotsu-kakomon-data/enc/audio/l2026m.mp3.bin
+ * （開発用のサーバーでは、vite.config.js が /kyotsu-kakomon-data/ を隣のフォルダのクローンから出す）
+ */
+export function encUrl(path, sites = DATA_SITES) {
   const i = path.indexOf('?');
-  return 'enc/' + (i < 0 ? path : path.slice(0, i)) + '.bin' + (i < 0 ? '' : path.slice(i));
+  const p = i < 0 ? path : path.slice(0, i);
+  const site = dataSiteOf(p, sites);
+  return (site ? '/' + site.repo + '/' : '') + 'enc/' + p + '.bin' + (i < 0 ? '' : path.slice(i));
 }
 
 let currentKey = null;
