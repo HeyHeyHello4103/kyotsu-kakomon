@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 問題データ（data/ と img/）を暗号化して public/enc/ に置く。
+// 問題データ（data/・img/・audio/）を暗号化して public/enc/ に置く。
 //
 //   node tools/encrypt.mjs <元のフォルダ> [--new-key] [--prune]
 //
@@ -40,14 +40,14 @@ function walk(dir) {
   });
 }
 
-const files = ['data', 'img']
+const files = ['data', 'img', 'audio']
   .map((d) => join(src, d))
   .filter((d) => existsSync(d))
   .flatMap(walk)
   .map((p) => relative(src, p).split(sep).join('/'))
   .sort();
 if (!files.length) {
-  console.error(`${src} に data/ も img/ もありません`);
+  console.error(`${src} に data/ も img/ も audio/ もありません`);
   process.exit(1);
 }
 
