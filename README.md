@@ -14,7 +14,7 @@
 
 ## 問題データの守り方
 
-リポジトリは公開（Public）ですが、問題冊子の画像と問題データ（`public/enc/`）は **暗号化** してあり、そのままでは開けません。
+リポジトリは公開（Public）ですが、問題冊子の画像と問題データ（`public/enc/`）は **暗号化** してあり、そのままでは開けません（別のサイトに置いた音声も同じ鍵で暗号化してあります）。
 
 - 暗号は AES-256-GCM。開くための鍵は Firestore の `catalog/kakomon` にあり、**利用者として登録した人だけ** が読めます
 - ログインして登録が確かめられたら鍵を読み、ブラウザの中で復号して表示します
@@ -39,7 +39,21 @@
 | `src/store.js` | 記録の保存先（Firestore）。記録の書き出し・取り込み |
 | `src/account.js` | 右上の「アカウント」の窓 |
 | `src/crypto.js` | 暗号化した問題データを読み込んで復号する |
-| `tools/encrypt.mjs` | 問題データを暗号化して `public/enc/` に置く |
+| `src/data-sites.js` | 別のサイトに置いた重いデータ（今は英語リスニングの音声）の置き場 |
+| `tools/encrypt.mjs` | 問題データを暗号化して `public/enc/` に置く（別のサイトに置くものは、そのリポジトリへ） |
+
+## 重いデータは別のサイトに置く
+
+GitHub Pages は1つのサイトが 1GB までです。そこで、大きなデータは別のリポジトリ（別のサイト）に置き、本体の画面からそのサイトのファイルを読みます。見た目と使い方は1つのサイトのままです。
+
+| データ | 置き場 | サイトでの場所 |
+|---|---|---|
+| 英語リスニングの音声（`audio/`） | [kyotsu-kakomon-data](https://github.com/HeyHeyHello4103/kyotsu-kakomon-data) | `/kyotsu-kakomon-data/enc/audio/<回>.mp3.bin` |
+
+- どのサイトも `heyheyhello4103.github.io` の下（本体と同じオリジン）なので、ログイン・端末に残る記録・書き込みはそのまま共通です
+- どれをどのサイトから読むかは `src/data-sites.js` に書きます。`npm run dev`・`npm run preview` では、`vite.config.js` が同じパス（`/kyotsu-kakomon-data/…`）を本体の隣のフォルダのクローンから出します（場所は環境変数 `KAKOMON_DATA_ROOT` でも変えられる）
+- 置き場のリポジトリは、`enc/` を GitHub Actions で公開するだけです（Settings → Pages の Source は GitHub Actions）
+- 置き場を足すときは、リポジトリを作って同じように公開し、`src/data-sites.js` に1行足します。**置き場のサイトが公開されてから**、本体の変更をマージします（先にマージすると、その間そのデータが読めません）
 
 Firestore のデータの置き方（`users/{uid}` の下は本人だけが読み書きでき、管理者は読むだけ）：
 
@@ -71,6 +85,8 @@ npm run encrypt -- raw --prune
 
 # 4. public/enc/ をコミットして push
 ```
+
+音声（`raw/audio/`）は本体ではなく置き場のリポジトリに書きます。本体の隣のフォルダに `kyotsu-kakomon-data` をクローンしておくと、`npm run encrypt` がその `enc/audio/` に書きます（別の場所なら環境変数 `KAKOMON_DATA_ROOT` に、クローンを入れたフォルダを書く）。そちらもコミットして push します。`--prune` は本体の `public/enc/` だけを片付け、置き場のファイルは消しません。
 
 同じ中身なら何度暗号化しても同じ結果になるので、変わったファイルだけが Git の差分に出ます。
 科目を足すときは、`index.html` の科目のボタンと `src/app.js` の科目の扱いも直します。

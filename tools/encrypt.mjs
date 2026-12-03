@@ -7,14 +7,20 @@
 // 鍵：環境変数 KAKOMON_KEY か、ファイル .kakomon-key（どちらも Git に入れない）。
 //     --new-key で、鍵がまだなければ作って .kakomon-key に書く。
 //     鍵はサイトの「管理 → 鍵」でも確認できる（ログインした管理者だけ）。
-// --prune：元のフォルダにないファイルを public/enc/ から消す。
+// --prune：元のフォルダにないファイルを public/enc/ から消す（本体の public/enc/ だけ。別のサイトのリポジトリは消さない）。
+//
+// 別のサイトに置くデータ（src/data-sites.js。今は audio/）は、本体ではなく、そのリポジトリのクローンの enc/ に書く。
+// クローンの場所は、本体の隣のフォルダ（../kyotsu-kakomon-data）。別の場所なら環境変数 KAKOMON_DATA_ROOT に、
+// クローンを入れたフォルダ（その下に kyotsu-kakomon-data/ がある）を書く。書いたら、そのリポジトリでもコミットして push する。
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { decryptFile, encryptFile, keyBytes, newKey } from './enc-lib.mjs';
+import { dataSiteOf } from '../src/data-sites.js';
 
 const args = process.argv.slice(2);
 const src = args.find((a) => !a.startsWith('--'));
 const OUT = 'public/enc';
+const DATA_ROOT = process.env.KAKOMON_DATA_ROOT || '..';
 const KEY_FILE = '.kakomon-key';
 if (!src) {
   console.error('使い方: node tools/encrypt.mjs <元のフォルダ> [--new-key] [--prune]');
@@ -51,16 +57,33 @@ if (!files.length) {
   process.exit(1);
 }
 
+// 別のサイトに置くデータがあれば、そのリポジトリのクローンがあるか先に確かめる
+const missing = [...new Set(files.map((rel) => dataSiteOf(rel)).filter(Boolean))].filter(
+  (site) => !existsSync(join(DATA_ROOT, site.repo, '.git')),
+);
+if (missing.length) {
+  for (const site of missing) {
+    console.error(
+      `${site.prefix} のファイルは別のリポジトリ ${site.repo} に置きます。` +
+        `${join(DATA_ROOT, site.repo)} にクローンしてください（場所が違うなら KAKOMON_DATA_ROOT）`,
+    );
+  }
+  process.exit(1);
+}
+
 let written = 0;
 let same = 0;
+let elsewhere = 0;
 const keep = new Set();
 for (const rel of files) {
   const plain = readFileSync(join(src, rel));
   const enc = encryptFile(key, rel, plain);
   // 念のため、復号して元に戻ることを確かめてから書く
   if (!decryptFile(key, enc).equals(plain)) throw new Error(`復号して元に戻りません: ${rel}`);
-  const out = join(OUT, rel + '.bin');
-  keep.add(out.split(sep).join('/'));
+  const site = dataSiteOf(rel);
+  if (site) elsewhere++;
+  const out = site ? join(DATA_ROOT, site.repo, 'enc', rel + '.bin') : join(OUT, rel + '.bin');
+  if (!site) keep.add(out.split(sep).join('/'));
   if (existsSync(out) && readFileSync(out).equals(enc)) {
     same++;
     continue;
@@ -80,3 +103,4 @@ if (args.includes('--prune') && existsSync(OUT)) {
   }
 }
 console.log(`暗号化: ${files.length} ファイル（書き換え ${written}、変わらず ${same}${removed ? `、削除 ${removed}` : ''}）`);
+if (elsewhere) console.log(`うち ${elsewhere} ファイルは別のサイトのリポジトリ（${DATA_ROOT}/…/enc/）に書いた。そちらもコミットして push する`);
