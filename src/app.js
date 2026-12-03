@@ -46,6 +46,8 @@
   地理（科目 chiri、回の id は g<年><m|s>。2021〜2024年は地理B、2025年から地理総合，地理探究）：共通テスト12回をすべて設問別（mode "d"）。
         通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の12回の中で、別の回の問）。
+  英語リスニング（科目 listen、回の id は l<年><m|s>）：音声は audio/<回>.mp3（暗号化して public/enc/audio/ に置く）。回の au:1 で音声あり。
+    2021年以前は大問別（mode "b"）で、大問の at:[始め, 終わり]（秒）の部分だけ流す。2022年以降は通し（mode "t"）で最初から流す。判断の根拠はまだない（放送文がないため）。
   数学（科目 math1＝数学ⅠA、回の id は x<年><m|s|p>／math2＝数学ⅡB・ⅡBC、y…）と情報（科目 joho、回の id は j<年><m|s|p>）：
         p は 2025年の試作問題（ses "試作問題"）。回に kana:1 があり、解答番号は空欄の片仮名（rows の k は「大問-何番目の空欄」、ア＝1。keyLabel で片仮名にする）。
         マークの記号は回の mk（数学は −・±・0〜9、ⅡBなどは a〜d も。情報は 0〜9・a〜f）。記録の "-" はマイナス。
@@ -101,7 +103,7 @@ export function startApp(env){
   function exLabel(e){ return e.y + " " + e.ses; }
   function exFull(e){ return e.y + "年 " + e.ses + "　" + e.course + (e.kind === "センター試験" ? "（センター）" : ""); }
   function keyLabel(e, k){ var n = k.split("-")[1]; return e.kana ? KANA.charAt(+n - 1) : n; }   /* センター試験の古い回は大問ごとに 1 から振り直し。どの画面でも大問が見えているので番号だけ出す。数学・情報（kana）は空欄の片仮名 */
-  function bSubj(s){ return s === "koku" || s === "eigo" || s === "math1" || s === "math2" || s === "joho"; }   /* 大問別で解く科目（国語・英語・数学・情報） */
+  function bSubj(s){ return s === "koku" || s === "eigo" || s === "listen" || s === "math1" || s === "math2" || s === "joho"; }   /* 大問別で解く科目（国語・英語・リスニング・数学・情報） */
   function perSubj(s){ return s === "koku" || s === "eigo"; }   /* 2022〜2026年を大問ごとに時間を測る科目（国語・英語） */
   function marksOf(e){ return e.mk ? e.mk.split("") : e.ab ? DIGX : DIG; }   /* マークの欄の記号。数学は −・±・0〜9（ⅡBなどは a〜d も）、情報は 0〜9・a〜f */
   function symLab(c){ return c === "-" ? "−" : c; }
@@ -934,7 +936,7 @@ export function startApp(env){
     setView("y", true);
     renderBHead();
     var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, x:x.x, est:x.est, t:qLab(x) }; });
-    buildPaper(eid, d.pages, marks); loadInk("b-" + eid + "-" + n);
+    buildPaper(eid, d.pages, marks); loadInk("b-" + eid + "-" + n); auUpdate();
     renderDrawer(true); $("drBody").scrollTop = 0;
     setHash("b-" + eid + "-" + n);
     requestAnimationFrame(function(){ if (qid) bFocus(qid, false); else if (!S.hz) window.scrollTo(0, 0); });
@@ -1092,7 +1094,7 @@ export function startApp(env){
     setView("x", true);
     var pis = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) >= 0) d.pages.forEach(function(p){ if (pis.indexOf(p) < 0) pis.push(p); }); });
     var marks = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) < 0) return; d.qs.forEach(function(id){ var x = S.Q[id]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
-    renderXHead(); buildPaper(eid, pis, marks); loadInk(inkKeyT(e, dais), !!again && dr.el === 0 && !Object.keys(dr.picks).length);
+    renderXHead(); buildPaper(eid, pis, marks); loadInk(inkKeyT(e, dais), !!again && dr.el === 0 && !Object.keys(dr.picks).length); auUpdate();
     S.drOpen = true; renderDrawer(true); setDrawer(true);
     timerShow(); setHash("x-" + key);
     window.scrollTo(0, 0);
@@ -1105,7 +1107,7 @@ export function startApp(env){
     setView("x", true);
     var pis = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) >= 0) d.pages.forEach(function(p){ if (pis.indexOf(p) < 0) pis.push(p); }); });
     var marks = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) < 0) return; d.qs.forEach(function(qid){ var x = S.Q[qid]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
-    renderXHead(); buildPaper(a.e, pis, marks); loadInk(inkKeyT(e, a.dais));
+    renderXHead(); buildPaper(a.e, pis, marks); loadInk(inkKeyT(e, a.dais)); auUpdate();
     S.drOpen = true; renderDrawer(true); setDrawer(true);
     timerShow(); setHash("a-" + id); window.scrollTo(0, 0);
   }
@@ -1140,13 +1142,63 @@ export function startApp(env){
     if (now - (dr.saved || 0) > 15000) saveDraft();
   }
   tick = setInterval(tickFn, 1000);
-  $("tmPause").addEventListener("click", function(){ var s = S.sess; if (!s) return; tickFn(); s.run = !s.run; s.last = Date.now(); timerShow(); saveDraft(); });
+  $("tmPause").addEventListener("click", function(){ var s = S.sess; if (!s) return; tickFn(); s.run = !s.run; s.last = Date.now(); timerShow(); saveDraft(); if (!s.run) AU.el.pause(); });
+  /* リスニングの音声：回の au があれば、暗号化した audio/<回>.mp3 を復号して再生する。
+     大問別は大問の at:[始め, 終わり]（秒）の部分だけ、通しは最初から最後まで。通しでタイマーを止めると音声も止まり、再生するとタイマーも進む */
+  var AU = { el:new Audio(), eid:null, url:null, a:0, b:0, tok:0 };
+  AU.el.preload = "auto";
+  function auRange(){
+    var s = S.sess, e = s && S.EX[s.eid]; if (!e || !e.au) return null;
+    var ds = s.type === "b" ? [daiOf(s.eid, s.d)] : e.dai.filter(function(d){ return (s.dais || []).indexOf(d.n) >= 0; });
+    var at = ds.filter(function(d){ return d && d.at; });
+    if (s.type === "b" && at.length) return { eid:e.id, a:at[0].at[0], b:at[0].at[1] };
+    if (s.type === "t" && at.length && at.length === ds.length && ds.length < e.dai.length) return { eid:e.id, a:Math.min.apply(null, at.map(function(d){ return d.at[0]; })), b:Math.max.apply(null, at.map(function(d){ return d.at[1]; })) };
+    return { eid:e.id, a:0, b:0 };   /* b:0 は最後まで */
+  }
+  function auEnd(){ return AU.b || (isFinite(AU.el.duration) ? AU.el.duration : 0); }
+  function auShow(){
+    var bar = $("auBar"); if (bar.hidden) return;
+    var ready = AU.url && AU.el.src === AU.url && AU.el.readyState >= 1, len = Math.max(0, auEnd() - AU.a), t = Math.max(0, Math.min(len, AU.el.currentTime - AU.a));
+    ["auPlay", "auBack", "auFwd", "auSeek"].forEach(function(id){ $(id).disabled = !ready; });
+    if (!ready) return;
+    $("auPlay").textContent = AU.el.paused ? "▶ 再生" : "⏸ 止める";
+    var sk = $("auSeek"); sk.max = String(len.toFixed(1)); if (!AU.drag) sk.value = String(t.toFixed(1));
+    $("auTime").textContent = fmtT(t * 1000) + "／" + fmtT(len * 1000);
+  }
+  function auUpdate(){
+    var r = auRange(), bar = $("auBar");
+    AU.el.pause();
+    if (!r) { bar.hidden = true; return; }
+    var same = AU.eid === r.eid && AU.a === r.a && AU.b === r.b;
+    bar.hidden = false; AU.a = r.a; AU.b = r.b;
+    if (AU.eid === r.eid && AU.url) { if (AU.el.readyState >= 1 && !same) AU.el.currentTime = AU.a; auShow(); return; }   /* 同じ回・同じ部分に戻ったときは続きから */
+    var tok = ++AU.tok; AU.eid = r.eid;
+    if (AU.url) { AU.el.removeAttribute("src"); AU.el.load(); URL.revokeObjectURL(AU.url); AU.url = null; }
+    $("auTime").textContent = "音声を読み込んでいます…"; auShow();
+    env.fetchPlain("audio/" + r.eid + ".mp3", { cache:"no-cache" }).then(function(res){ if (!res.ok) throw new Error(res.status); return res.arrayBuffer(); }).then(function(buf){
+      if (tok !== AU.tok) return;
+      AU.url = URL.createObjectURL(new Blob([buf], { type:"audio/mpeg" })); AU.el.src = AU.url; AU.el.load();
+    }).catch(function(){ if (tok !== AU.tok) return; AU.eid = null; $("auTime").textContent = "音声を読み込めませんでした（開き直してください）"; });
+  }
+  AU.el.addEventListener("loadedmetadata", function(){ AU.el.currentTime = AU.a; auShow(); });
+  AU.el.addEventListener("timeupdate", function(){ if (AU.b && AU.el.currentTime >= AU.b) { AU.el.pause(); AU.el.currentTime = AU.b; } auShow(); });
+  ["play", "pause", "ended", "seeked"].forEach(function(ev){ AU.el.addEventListener(ev, auShow); });
+  $("auPlay").addEventListener("click", function(){
+    if (!AU.el.paused) { AU.el.pause(); return; }
+    var end = auEnd(); if (AU.el.currentTime < AU.a || (end && AU.el.currentTime >= end - 0.05)) AU.el.currentTime = AU.a;
+    AU.el.play().catch(function(){});
+    var s = S.sess; if (s && s.type === "t" && !s.att && !s.run) { tickFn(); s.run = true; s.last = Date.now(); timerShow(); saveDraft(); }
+  });
+  $("auBack").addEventListener("click", function(){ AU.el.currentTime = Math.max(AU.a, AU.el.currentTime - 10); });
+  $("auFwd").addEventListener("click", function(){ var end = auEnd(); AU.el.currentTime = end ? Math.min(end, AU.el.currentTime + 10) : AU.el.currentTime + 10; });
+  $("auSeek").addEventListener("input", function(){ AU.drag = true; var t = Number(this.value) || 0; $("auTime").textContent = fmtT(t * 1000) + "／" + fmtT(Math.max(0, auEnd() - AU.a) * 1000); });
+  $("auSeek").addEventListener("change", function(){ AU.drag = false; AU.el.currentTime = AU.a + (Number(this.value) || 0); });
   function saveDraft(){ var dr = curDraft(); if (!dr) return; dr.upd = Date.now(); dr.saved = Date.now(); var body = { key:dr.key, e:dr.e, dais:dr.dais, picks:dr.picks, el:dr.el, tgt:dr.tgt, upd:dr.upd }; dbSet("dr", dr.key, body); }
   function leaveSession(){
     var s = S.sess; if (!s) return;
     if (s.type === "t" && !s.att) { tickFn(); saveDraft(); }
     if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
-    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate();
+    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); auUpdate();
     timerShow();
   }
   function submitTimed(){
@@ -1256,7 +1308,7 @@ export function startApp(env){
     var sf = S.sess && S.sess.type === "b" ? "-" + q.id : "";   /* 大問別では1画面に設問がいくつも並ぶので id を分ける */
     var G = kkOf(q.id), h = '<section class="blk" id="gblk' + sf + '"><h3>判断の根拠';
     if (G === undefined) return h + '</h3><p class="ghelp">読み込んでいます…</p></section>';
-    if (!G) return h + '</h3><p class="ghelp">この問の根拠はまだ準備中です。</p></section>';
+    if (!G) return h + '</h3><p class="ghelp">' + (S.EX[q.e] && S.EX[q.e].s === "listen" ? "リスニングの根拠は、放送文（スクリプト）が手に入ったら足します。" : "この問の根拠はまだ準備中です。") + '</p></section>';
     var c = oxCount(r);
     var st = qState(q.id);
     h += '<span class="gcnt" id="gcnt' + sf + '">印 ' + (c.o + c.x) + " / " + G.g.length + '</span><span class="gres s-' + st + '" id="gres' + sf + '">この問 ' + esc(QST[st]) + "</span></h3>";
@@ -1503,7 +1555,7 @@ export function startApp(env){
     /* 数学・情報は年の範囲と時間を回から作る（試作問題があれば足す） */
     var tRange = tys.length ? Math.min.apply(null, tys) + "〜" + Math.max.apply(null, tys) + "年" + (tx.some(function(e){ return e.ses === "試作問題"; }) ? "・試作問題" : "") : "2022〜2026年";
     var dRange = ys.length ? Math.min.apply(null, ys) + "〜" + Math.max.apply(null, ys) + "年" : "";
-    var newS = S.subj === "math1" || S.subj === "math2" || S.subj === "joho";
+    var newS = S.subj === "math1" || S.subj === "math2" || S.subj === "joho" || S.subj === "listen";
     $("tFoldT").textContent = k ? "2022〜2026年（大問ごとに時間を測る）" : newS ? tRange + "（" + mins.join("・") + "分通し）" : "2022〜2026年（60分通し）";
     $("dH").textContent = newS ? (S.subj === "joho" ? "大問別（判断の根拠つき）" : dRange + "（大問別）") : b ? "2021年以前（大問別）" : hasT || !ys.length ? "2021年以前（設問別）" : dRange + "（設問別）";
     $("tHistH").textContent = k ? "時間を測った結果" : "通しの結果";
@@ -1712,10 +1764,10 @@ export function startApp(env){
     S.revOnly = !!lsGet("ktx:revonly", false);
     S.noOld = !!lsGet("ktx:noold", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "koku");   /* まだ選んだことがなければ、並びの先頭の国語 */
-    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "phys", "chem", "bio", "chiri", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
+    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "listen", "phys", "chem", "bio", "chiri", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
     S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
-    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json", "data/rev_l.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
     env.fetchPlain("data/dh.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
       S.DH = j && typeof j === "object" ? j : {};
       if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "t") renderXHead();
