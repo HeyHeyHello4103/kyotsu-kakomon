@@ -5,7 +5,7 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { setupAccount } from './account.js';
 import { startApp } from './app.js';
 import { decrypt, encUrl, fetchPlain, importKey, setKey } from './crypto.js';
-import { auth, db } from './firebase.js';
+import { adoptHomeLogin, auth, db } from './firebase.js';
 import { showError, showLoading, showLogin, showNeedKey, showNotMember, showVerify } from './gate.js';
 import { CODE_RE, defaultName, joinWithCode, normalizeCode } from './invite.js';
 import { createDb } from './store.js';
@@ -149,6 +149,7 @@ async function evaluate(user, my) {
   begin(user, member, opened);
 }
 
+let triedHome = false; // 勉強ホームのログインを写すのは、開いたときの1回だけ（ここでログアウトしたあとは写さない）
 onAuthStateChanged(auth, (user) => {
   // 本体が動いたあとにログアウト・別の人に変わったら、最初から開き直す（前の人の記録を画面に残さない）
   if (started) {
@@ -156,5 +157,15 @@ onAuthStateChanged(auth, (user) => {
     return;
   }
   gen++;
+  // こちらでログインしていなければ、まず勉強ホームのログインを写せるか見る（写せたら、その人でもう一度ここに来る）
+  if (!user && !triedHome) {
+    triedHome = true;
+    const g = gen;
+    const fallback = () => {
+      if (g === gen) evaluate(null, g);
+    };
+    adoptHomeLogin().then((ok) => ok || fallback(), fallback);
+    return;
+  }
   evaluate(user, gen);
 });
