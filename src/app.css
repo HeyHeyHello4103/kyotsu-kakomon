@@ -363,8 +363,22 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .keyval{display:block;padding:8px 10px;border:1px dashed var(--rule);border-radius:8px;background:var(--soft);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all;-webkit-user-select:all}
 /* 狭い画面では、アカウントのボタンをタイトルの横に置く */
 @media (max-width:719px){ .top > h1{order:-2} .top > .acct-btn{order:-1} }
-/* 科目が増えたので、狭い画面では科目の切り替えを横にずらして見る（ページ全体は横にずれない） */
-@media (max-width:560px){ #subj{max-width:100%;overflow-x:auto;scrollbar-width:none} #subj::-webkit-scrollbar{display:none} #subj button{flex:none;padding:5px 7px} }
+/* 教科と科目：上の段で教科（国語・英語・数学・理科・社会・情報）を選び、科目が2つ以上ある教科は下の段で科目を選ぶ。
+   下の段は、その教科の科目だけを出す（app.js の showSubjRow）。下の段が出ても、タイトル・演習の切り替えの位置は動かない */
+.top{align-items:flex-start}
+.top > h1{min-height:38px;display:flex;align-items:center}
+.subjw{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:none;max-width:100%}
+.seg.subrow{border-radius:999px}
+.seg.subrow button{min-height:30px;padding:3px 14px;font-size:13px}
+.seg.subrow button[hidden]{display:none!important}
+/* 下の段の先頭のボタンには左の区切り線を出さない（前に隠れたボタンがあっても） */
+.seg.subrow button.first{border-left:0}
+/* 狭い画面では、教科・科目の切り替えを横にずらして見る（ページ全体は横にずれない） */
+@media (max-width:560px){
+  #cat,#subj{max-width:100%;overflow-x:auto;scrollbar-width:none} #cat::-webkit-scrollbar,#subj::-webkit-scrollbar{display:none}
+  #cat button{flex:none;padding:5px 9px} #subj button{flex:none;padding:3px 10px}
+  .top > h1{min-height:34px}
+}
 .acct-sec .seg{justify-self:start}
 /* 招待コード（管理者） */
 .invlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}

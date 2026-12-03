@@ -45,17 +45,28 @@
 <div class="wrap" id="app" hidden>
   <header class="top">
     <h1>共通テスト過去問演習</h1>
-    <div class="seg" id="subj" role="group" aria-label="科目">
-      <button type="button" data-s="koku" aria-pressed="true">国語</button>
-      <button type="button" data-s="math1" aria-pressed="false">数ⅠA</button>
-      <button type="button" data-s="math2" aria-pressed="false">数ⅡBC</button>
-      <button type="button" data-s="eigo" aria-pressed="false" title="英語リーディング">英R</button>
-      <button type="button" data-s="listen" aria-pressed="false" title="英語リスニング">英L</button>
-      <button type="button" data-s="phys" aria-pressed="false">物理</button>
-      <button type="button" data-s="chem" aria-pressed="false">化学</button>
-      <button type="button" data-s="bio" aria-pressed="false">生物</button>
-      <button type="button" data-s="chiri" aria-pressed="false">地理</button>
-      <button type="button" data-s="joho" aria-pressed="false">情報</button>
+    <!-- 教科（上の段）と、その教科の科目（下の段。科目が2つ以上ある教科だけ出す）。科目の id（data-s）は保存のキーに使うので変えない -->
+    <div class="subjw">
+      <div class="seg" id="cat" role="group" aria-label="教科">
+        <button type="button" data-c="koku" aria-pressed="true">国語</button>
+        <button type="button" data-c="eng" aria-pressed="false">英語</button>
+        <button type="button" data-c="math" aria-pressed="false">数学</button>
+        <button type="button" data-c="sci" aria-pressed="false">理科</button>
+        <button type="button" data-c="soc" aria-pressed="false">社会</button>
+        <button type="button" data-c="info" aria-pressed="false">情報</button>
+      </div>
+      <div class="seg subrow" id="subj" role="group" aria-label="科目">
+        <button type="button" data-s="koku" data-c="koku" aria-pressed="true">国語</button>
+        <button type="button" data-s="eigo" data-c="eng" aria-pressed="false">リーディング</button>
+        <button type="button" data-s="listen" data-c="eng" aria-pressed="false">リスニング</button>
+        <button type="button" data-s="math1" data-c="math" aria-pressed="false">数学ⅠA</button>
+        <button type="button" data-s="math2" data-c="math" aria-pressed="false">数学ⅡBC</button>
+        <button type="button" data-s="phys" data-c="sci" aria-pressed="false">物理</button>
+        <button type="button" data-s="chem" data-c="sci" aria-pressed="false">化学</button>
+        <button type="button" data-s="bio" data-c="sci" aria-pressed="false">生物</button>
+        <button type="button" data-s="chiri" data-c="soc" aria-pressed="false">地理</button>
+        <button type="button" data-s="joho" data-c="info" aria-pressed="false">情報</button>
+      </div>
     </div>
     <nav class="seg" id="nav" aria-label="画面の切り替え">
       <button type="button" data-v="t" aria-pressed="true">演習</button>

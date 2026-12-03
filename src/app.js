@@ -1677,11 +1677,36 @@ export function startApp(env){
     if (S.subj === s && quiet) return;
     S.subj = s; lsSet("ktx:subj", s); setHeads();
     document.querySelectorAll("#subj button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.s === s)); });
+    showSubjRow(s);
     var sg = $("subj"), cb = sg.querySelector('button[aria-pressed="true"]');   /* 狭い画面で横にずらしているとき、選んだ科目が見えるように */
     if (cb && sg.scrollWidth > sg.clientWidth) { var l = cb.offsetLeft - sg.offsetLeft; if (l < sg.scrollLeft || l + cb.offsetWidth > sg.scrollLeft + sg.clientWidth) sg.scrollLeft = Math.max(0, l - 24); }
     S.filt = lsGet("ktx:filt:" + s, []).filter(function(id){ return S.F[id]; });
     if (!quiet) { leaveSession(); setView(S.view === "x" || S.view === "y" ? "t" : S.view); }
   }
+  /* 教科（上の段 #cat、data-c）と科目（下の段 #subj、data-s）。下の段には、選んだ教科の科目だけを出し、
+     科目が1つしかない教科（国語・情報）では下の段を出さない。教科ごとに最後に選んだ科目は ktx:catlast に覚えておき、
+     教科を押したときはその科目を開く（まだなければ、その教科の最初の科目） */
+  function catOf(s){ var b = document.querySelector('#subj button[data-s="' + s + '"]'); return b ? b.dataset.c : ""; }
+  function catLast(){ var o = lsGet("ktx:catlast", {}); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; }
+  function showSubjRow(s){
+    var c = catOf(s), n = 0;
+    document.querySelectorAll("#cat button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.c === c)); });
+    document.querySelectorAll("#subj button").forEach(function(b){
+      var on = b.dataset.c === c;
+      b.hidden = !on; b.classList.toggle("first", on && n === 0);
+      if (on) n++;
+    });
+    $("subj").hidden = n < 2;
+    var last = catLast();
+    if (c && last[c] !== s) { last[c] = s; lsSet("ktx:catlast", last); }
+  }
+  $("cat").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if (!b || !S.data) return;
+    var c = b.dataset.c; if (!c || catOf(S.subj) === c) return;
+    var s = catLast()[c];
+    if (!s || catOf(s) !== c) { var f = document.querySelector('#subj button[data-c="' + c + '"]'); s = f ? f.dataset.s : ""; }
+    if (s) setSubj(s);
+  });
   /* t：一覧（直近5年の通し＋2021年以前の大問別）、x：通しを解く、y：大問を解く、r：復習、l：記録 */
   function setView(v, keep){
     if (!keep) leaveSession();
