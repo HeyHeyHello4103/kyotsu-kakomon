@@ -676,7 +676,7 @@ export function startApp(env){
   function isB(e){ return !!e && (e.mode === "b" || !!e.bd); }   /* 大問別で解ける回：b（国語・英語・数学の2021年以前）と、通しの回で bd:1 のもの（情報） */
   function isDrill(e){ return !!e && (e.mode === "d" || isB(e)); }   /* d：物理・化学の設問別、b：国語などの大問別 */
   function drillExams(){ return S.data.exams.filter(function(e){ return e.s === S.subj && isDrill(e); }); }
-  function hitQ(id){ return (!S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; })) && (!revOn() || !!RQ()[id] || !!(S.sess && S.sess.qid === id)); }
+  function hitQ(id){ return !(S.noOld && dhOf(id) && dhOf(id).k && !(S.sess && S.sess.qid === id)) && (!S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; })) && (!revOn() || !!RQ()[id] || !!(S.sess && S.sess.qid === id)); }
 
   /* ---------- 類題で復習（物理・化学）：点数は中だけで使い、画面には「復習」の印だけを出す ---------- */
   var REVP = [3, 2, 2, 1, 1, 1], REV_PTS = 4, REV_N = 2;
@@ -792,14 +792,34 @@ export function startApp(env){
       }).join("") + "</div>";
     }).join("") + '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span>' + '<span><i class="rv"></i>類題で復習</span>' + "</div></div>";
   }
+  /* ---------- 新課程の書き方での読み替え（化学の旧課程の熱化学方程式・旧用語） ----------
+     data/dh.json：設問id → { eq:[{o:冊子の式, n:新課程の式}], w:[用語・量の読み替え], a:答えの対応, k:旧課程の形式の問 }。
+     冊子の画像と正解はそのまま。a（答えの対応）は答え合わせ・採点のあとにだけ出す */
+  S.DH = {};
+  function dhOf(id){ return (S.DH && S.DH[id]) || null; }
+  function dhHtml(ids, showA, label){
+    var xs = ids.filter(dhOf); if (!xs.length) return "";
+    var body = xs.map(function(id){
+      var x = dhOf(id), h = '<div class="dhitem">';
+      if (label) h += '<div class="dhq">' + esc(label(S.Q[id])) + (x.k ? '<span class="dhk">旧課程の形式</span>' : "") + "</div>";
+      (x.eq || []).forEach(function(p){ h += '<div class="dheq"><div><span class="dhl">冊子</span><span class="dhf">' + esc(p.o) + '</span></div><div><span class="dhl nw">新課程</span><span class="dhf">' + esc(p.n) + "</span></div></div>"; });
+      if ((x.w || []).length) h += '<ul class="dhw">' + x.w.map(function(t){ return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
+      if (showA && x.a) h += '<p class="dha"><b>答えの対応</b>' + esc(x.a) + "</p>";
+      return h + "</div>";
+    }).join("");
+    return '<details class="dhbox" id="dhbox"' + (lsGet("ktx:dhopen", true) ? " open" : "") + '><summary>新課程の書き方での読み替え' + (xs.length > 1 ? '<small>' + xs.length + "問</small>" : "") + "</summary>" + body + "</details>";
+  }
+  function dhBind(){ var b = $("dhbox"); if (b) b.addEventListener("toggle", function(){ lsSet("ktx:dhopen", b.open); }); }
   function renderQHead(){
     var q = S.Q[S.sess.qid], e = S.EX[q.e], d = daiOf(q.e, q.d), sm = qScore(q, {});
     var h = '<div class="eyebrow">' + esc(exFull(e)) + "</div>";
     h += "<h2>第" + d.n + "問 問" + q.q + (d.sel ? "（選択）" : "") + '<span class="mline">　' + sm.max + "点</span></h2>";
-    h += '<div class="tags">' + q.t.map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + "</div>";
+    var dx = dhOf(q.id), rq = S.rec[q.id];
+    h += '<div class="tags">' + q.t.map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + (dx && dx.k ? '<span class="tag dhk">旧課程の形式</span>' : "") + "</div>";
     S.RQ = null; var rv = rqOf(q.id); if (rv) h += '<div class="rvline">復習：' + esc(fromText(rv.from)) + " の類題</div>";
+    h += dhHtml([q.id], !!(rq && rq.done));
     h += chipsHtml(q);
-    $("qhead").innerHTML = h;
+    $("qhead").innerHTML = h; dhBind();
     $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問</button>';
   }
   /* 一覧・前の問・次の問・得点表へは、画面を下に動かしてもついてくる道具の帯に置く */
@@ -1018,7 +1038,7 @@ export function startApp(env){
     S.RQ = null;
     /* 選んだ分野はパネルの黒いチップで分かるので、ボタンの文字は変えない（絞り込み中は枠だけ太くする） */
     $("fToggle").textContent = "分野で絞り込む";
-    $("fToggle").setAttribute("aria-pressed", String(!!(S.filt.length || revOn())));
+    $("fToggle").setAttribute("aria-pressed", String(!!(S.filt.length || revOn() || (S.noOld && nOld()))));
     $("fToggle").setAttribute("aria-expanded", String(S.fOpen));
     $("fPanel").hidden = !S.fOpen;
     if (!S.fOpen) return;
@@ -1029,20 +1049,25 @@ export function startApp(env){
       return '<div class="fgrp"><button type="button" class="fchip big" data-fb="' + esc(g.big) + '" aria-pressed="' + all + '">' + esc(g.big) + "<small>" + n + "</small></button>" +
         g.items.map(function(x){ return '<button type="button" class="fchip" data-f="' + x.id + '" aria-pressed="' + (S.filt.indexOf(x.id) >= 0) + '">' + esc(x.name) + "<small>" + (c[x.id] || 0) + "</small></button>"; }).join("") + "</div>";
     }).join("");
-    h = '<div class="fgrp"><button type="button" class="fchip big" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印が付いた問だけ<small>' + Object.keys(RQ()).length + "</small></button></div>" + h;
+    var no = nOld();
+    h = '<div class="fgrp"><button type="button" class="fchip big" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印が付いた問だけ<small>' + Object.keys(RQ()).length + "</small></button>" +
+      (no ? '<button type="button" class="fchip big" data-noold="1" aria-pressed="' + !!S.noOld + '" title="熱化学方程式の書き方や Q の符号など、旧課程の表記そのものを問う問">旧課程の形式の問を除く<small>' + no + "</small></button>" : "") + "</div>" + h;
     h += '<div class="acts"><span class="sp"></span><button type="button" class="tb" id="fClear">外す</button></div>';
     $("fPanel").innerHTML = h;
   }
+  /* 今の科目で「旧課程の形式」の印が付いた問の数 */
+  function nOld(){ return Object.keys(S.DH || {}).filter(function(id){ var q = S.Q[id]; return S.DH[id].k && q && S.EX[q.e].s === S.subj; }).length; }
   $("fToggle").addEventListener("click", function(){ S.fOpen = !S.fOpen; renderFilter(); });
   $("fPanel").addEventListener("click", function(e){
     var b = e.target.closest("button"); if (!b) return;
     if (b.dataset.rvonly) { S.revOnly = !S.revOnly; lsSet("ktx:revonly", S.revOnly); renderFilter(); renderDGrid(); return; }
+    if (b.dataset.noold) { S.noOld = !S.noOld; lsSet("ktx:noold", S.noOld); renderFilter(); renderDGrid(); return; }
     if (b.dataset.f) { var i = S.filt.indexOf(b.dataset.f); if (i >= 0) S.filt.splice(i, 1); else S.filt.push(b.dataset.f); }
     else if (b.dataset.fb) {
       var g = S.data.subjects[S.subj].fields.filter(function(x){ return x.big === b.dataset.fb; })[0], ids = g.items.map(function(x){ return x.id; });
       var all = ids.every(function(id){ return S.filt.indexOf(id) >= 0; });
       S.filt = S.filt.filter(function(id){ return ids.indexOf(id) < 0; }); if (!all) S.filt = S.filt.concat(ids);
-    } else if (b.id === "fClear") { S.filt = []; S.revOnly = false; lsSet("ktx:revonly", false); }
+    } else if (b.id === "fClear") { S.filt = []; S.revOnly = false; lsSet("ktx:revonly", false); S.noOld = false; lsSet("ktx:noold", false); }
     else return;
     lsSet("ktx:filt:" + S.subj, S.filt);
     renderFilter(); renderDGrid();
@@ -1089,7 +1114,9 @@ export function startApp(env){
     var scope = s.dais.length === e.dai.length && !e.per ? "通し（全大問）" : s.dais.map(function(n){ return daiName(e, n); }).join("・");
     var h = '<div class="eyebrow">' + esc(exFull(e) + "　" + scope) + "</div>";
     h += "<h2>" + esc(s.att ? "結果" : "演習中") + "</h2>";
-    $("xhead").innerHTML = h;
+    var ids = []; e.dai.forEach(function(d){ if (s.dais.indexOf(d.n) >= 0) ids = ids.concat(d.qs); });
+    h += dhHtml(ids, !!s.att, function(x){ return (e.per ? "" : "第" + x.d + "問 ") + qLab(x); });
+    $("xhead").innerHTML = h; dhBind();
     $("navg").innerHTML = '<button type="button" class="tb" id="xBack">' + (e.per ? "← 一覧" : "← 得点表") + "</button>";
   }
   /* タイマー：開いているあいだだけ進む。画面を離れたら止める */
@@ -1683,11 +1710,17 @@ export function startApp(env){
     bkRestore();
     loadLocal();
     S.revOnly = !!lsGet("ktx:revonly", false);
+    S.noOld = !!lsGet("ktx:noold", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "koku");   /* まだ選んだことがなければ、並びの先頭の国語 */
     S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "phys", "chem", "bio", "chiri", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
     S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
     Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    env.fetchPlain("data/dh.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
+      S.DH = j && typeof j === "object" ? j : {};
+      if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "t") renderXHead();
+      if (S.view === "t") { renderFilter(); renderDGrid(); }
+    });
     connect();
   }).catch(function(){ $("saveInfo").hidden = false; $("saveInfo").textContent = "問題を読み込めませんでした。開き直してください。"; });
 

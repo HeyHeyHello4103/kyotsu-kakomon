@@ -372,3 +372,22 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .invnew input{min-width:0;padding:6px 9px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);font-size:14px;min-height:38px}
 #invCode{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 @media (max-width:520px){ .invnew{grid-template-columns:1fr} }
+
+/* 新課程の書き方での読み替え（化学の旧課程の熱化学） */
+.dhbox{margin-top:6px;border:1px solid var(--accent);border-radius:10px;background:var(--accentbg);padding:0 12px}
+.dhbox>summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);min-height:36px;display:flex;align-items:center;gap:8px}
+.dhbox>summary small{font-weight:400;color:var(--muted)}
+.dhbox[open]>summary{border-bottom:1px solid var(--rule)}
+.dhitem{padding:8px 0;display:grid;gap:6px}
+.dhitem+.dhitem{border-top:1px dashed var(--rule)}
+.dhq{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.dheq{display:grid;gap:2px;font-size:14px;line-height:1.6}
+.dheq>div{display:flex;gap:8px;align-items:baseline}
+.dhl{flex:none;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;background:var(--tool);border:1px solid var(--rule);color:var(--muted)}
+.dhl.nw{background:var(--accent);border-color:var(--accent);color:#fff}
+.dhf{font-family:var(--f-jp);overflow-wrap:anywhere}
+.dhw{margin:0;padding-left:1.2em;font-size:13px;color:var(--ink)}
+.dha{margin:0;font-size:13px;padding:5px 9px;border-left:3px solid var(--ok);background:var(--paper)}
+.dha b{margin-right:6px}
+.dhk{font-size:11px;font-weight:700;color:var(--warn);background:var(--warnbg);border:1px solid var(--warn);border-radius:999px;padding:0 7px}
+.tag.dhk{line-height:1.7}
