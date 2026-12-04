@@ -1178,12 +1178,11 @@ export function startApp(env){
     if (s && s.tm && (s.type === "d" || s.type === "b")) {
       var dn = tmDone();
       $("timer").hidden = false; $("tmPause").hidden = dn;
-      var why = s.type === "d" && tmOf(s.qid) ? tmOf(s.qid)[1] : "";
-      $("tmv").textContent = dn && !s.tm.el ? "—" : fmtT(s.tm.el); $("tmt").textContent = "／目安 " + fmtT(s.tm.tgt) + (why ? "・" + why : "");
+      $("tmv").textContent = dn && !s.tm.el ? "—" : fmtT(s.tm.el); $("tmt").textContent = "／目安 " + fmtT(s.tm.tgt);
       $("timer").classList.toggle("over", s.tm.el > s.tm.tgt);
       $("timer").classList.toggle("paused", !dn && !s.tm.run);
       $("timer").title = (dn ? "答え合わせまでにかかった時間" : "この" + (s.type === "d" ? "問" : "大問") + "を開いているあいだの時間") +
-        (s.type === "d" && tmOf(s.qid) ? "。目安は問の重さ（" + tmOf(s.qid)[1] + "）から見積もり、回の合計を試験時間にそろえた時間" : "。目安は試験時間を配点で割り振った時間");
+        (s.type === "d" && tmOf(s.qid) ? "。目安は問の重さ（計算・資料の読み取りの量など）から見積もり、回の合計を試験時間にそろえた時間" : "。目安は試験時間を配点で割り振った時間");
       $("tmPause").textContent = s.tm.run ? "一時停止" : "再開";
       return;
     }
@@ -1406,7 +1405,7 @@ export function startApp(env){
     else {
       var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
       h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + (r.rs ? '<span class="rsflag">解き直し ' + md(r.rs.due) + "〜</span>" : "") + "</div>";
-      var lh = r.hist[r.hist.length - 1], tw = tmOf(q.id); if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q)) + (tw ? "　目安の見立て：" + tw[1] : "")) + "</p>";
+      var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">次の問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (r.rs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
