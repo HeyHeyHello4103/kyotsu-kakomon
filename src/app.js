@@ -1141,7 +1141,10 @@ export function startApp(env){
     sel.sort(function(a, b){ return b - a; }); sel.slice(0, e.seln || 1).forEach(function(x){ t += x; });
     return t || 100;
   }
-  function tgtQ(q){ var e = S.EX[q.e]; return Math.round(e.min * 60000 * qScore(q, {}).max / fullPts(e) / 1000) * 1000; }
+  /* 設問別の目安：data/tm.json（問の重さ＝計算・資料の量などから見積もり、回の合計を試験時間にそろえた秒数）があればそれ。なければ配点で割り振る */
+  S.TM = {};
+  function tmOf(id){ var x = S.TM && S.TM[id]; return Array.isArray(x) && x[0] > 0 ? x : null; }   /* [秒, 目安の理由] */
+  function tgtQ(q){ var x = tmOf(q.id); if (x) return x[0] * 1000; var e = S.EX[q.e]; return Math.round(e.min * 60000 * qScore(q, {}).max / fullPts(e) / 1000) * 1000; }
   function tgtD(e, d){ return Math.round((d.min || e.min * d.pts / fullPts(e)) * 60) * 1000; }
   function tmHolder(){ var s = S.sess; return !s ? null : s.type === "d" ? s.qid : s.type === "b" ? daiOf(s.eid, s.d).qs[0] : null; }
   function tmDone(){
@@ -1175,10 +1178,12 @@ export function startApp(env){
     if (s && s.tm && (s.type === "d" || s.type === "b")) {
       var dn = tmDone();
       $("timer").hidden = false; $("tmPause").hidden = dn;
-      $("tmv").textContent = dn && !s.tm.el ? "—" : fmtT(s.tm.el); $("tmt").textContent = "／目安 " + fmtT(s.tm.tgt);
+      var why = s.type === "d" && tmOf(s.qid) ? tmOf(s.qid)[1] : "";
+      $("tmv").textContent = dn && !s.tm.el ? "—" : fmtT(s.tm.el); $("tmt").textContent = "／目安 " + fmtT(s.tm.tgt) + (why ? "・" + why : "");
       $("timer").classList.toggle("over", s.tm.el > s.tm.tgt);
       $("timer").classList.toggle("paused", !dn && !s.tm.run);
-      $("timer").title = dn ? "答え合わせまでにかかった時間" : "この" + (s.type === "d" ? "問" : "大問") + "を開いているあいだの時間";
+      $("timer").title = (dn ? "答え合わせまでにかかった時間" : "この" + (s.type === "d" ? "問" : "大問") + "を開いているあいだの時間") +
+        (s.type === "d" && tmOf(s.qid) ? "。目安は問の重さ（" + tmOf(s.qid)[1] + "）から見積もり、回の合計を試験時間にそろえた時間" : "。目安は試験時間を配点で割り振った時間");
       $("tmPause").textContent = s.tm.run ? "一時停止" : "再開";
       return;
     }
@@ -1401,7 +1406,7 @@ export function startApp(env){
     else {
       var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
       h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + (r.rs ? '<span class="rsflag">解き直し ' + md(r.rs.due) + "〜</span>" : "") + "</div>";
-      var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
+      var lh = r.hist[r.hist.length - 1], tw = tmOf(q.id); if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q)) + (tw ? "　目安の見立て：" + tw[1] : "")) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">次の問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (r.rs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
@@ -1864,6 +1869,10 @@ export function startApp(env){
     S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
     Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json", "data/rev_l.json", "data/rev_h.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
+    env.fetchPlain("data/tm.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
+      S.TM = j && typeof j === "object" ? j : {};
+      var s0 = S.sess; if (s0 && s0.tm && s0.type === "d") { s0.tm.tgt = tgtQ(S.Q[s0.qid]); timerShow(); if (tmDone()) renderDrawer(true); }
+    });
     env.fetchPlain("data/dh.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
       S.DH = j && typeof j === "object" ? j : {};
       if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "t") renderXHead();
