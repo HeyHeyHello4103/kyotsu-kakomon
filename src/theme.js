@@ -1,7 +1,7 @@
 // 表示の明るさ：light（はじめ）・dark・auto（端末の設定に合わせる）。この端末に覚えておく。
 // ページを開いた直後の切り替えは index.html の先頭で同じことをしている（白黒がちらつかないように）。
 const KEY = 'kk:theme';
-const COLORS = { light: '#EDEFEE', dark: '#121416' };
+const COLORS = { light: '#F6F5F2', dark: '#121211' };
 
 export function getTheme() {
   try {

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#EDEFEE" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121416" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6F5F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121211" media="(prefers-color-scheme: dark)">
 <script>
   // 表示の明るさ。はじめはライト（アカウントの窓で ライト・ダーク・端末に合わせる を選べる。src/theme.js）
   (function () {
@@ -14,7 +14,7 @@
     if (t !== 'light' && t !== 'dark') return;
     document.documentElement.setAttribute('data-theme', t);
     var ms = document.querySelectorAll('meta[name="theme-color"]');
-    for (var i = 0; i < ms.length; i++) ms[i].content = t === 'dark' ? '#121416' : '#EDEFEE';
+    for (var i = 0; i < ms.length; i++) ms[i].content = t === 'dark' ? '#121211' : '#F6F5F2';
   })();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
