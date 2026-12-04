@@ -1141,11 +1141,12 @@ export function startApp(env){
     sel.sort(function(a, b){ return b - a; }); sel.slice(0, e.seln || 1).forEach(function(x){ t += x; });
     return t || 100;
   }
-  /* 設問別の目安：data/tm.json（問の重さ＝計算・資料の量などから見積もり、回の合計を試験時間にそろえた秒数）があればそれ。なければ配点で割り振る */
+  /* 設問別の目安：data/tm.json（問の重さ＝計算・資料の量などから見積もり、回の合計を試験時間にそろえた秒数）があればそれ。なければ配点で割り振る。
+     どちらも、選択問題をいちばん重い組み合わせで選んでも、回の目安の合計が試験時間に収まる */
   S.TM = {};
   function tmOf(id){ var x = S.TM && S.TM[id]; return Array.isArray(x) && x[0] > 0 ? x : null; }   /* [秒, 目安の理由] */
-  function tgtQ(q){ var x = tmOf(q.id); if (x) return x[0] * 1000; var e = S.EX[q.e]; return Math.round(e.min * 60000 * qScore(q, {}).max / fullPts(e) / 1000) * 1000; }
-  function tgtD(e, d){ return Math.round((d.min || e.min * d.pts / fullPts(e)) * 60) * 1000; }
+  function tgtQ(q){ var x = tmOf(q.id); if (x) return x[0] * 1000; var e = S.EX[q.e]; return Math.floor(e.min * 60 * qScore(q, {}).max / fullPts(e)) * 1000; }   /* 秒は切り捨て（合計が試験時間を超えないように） */
+  function tgtD(e, d){ return Math.floor((d.min || e.min * d.pts / fullPts(e)) * 60) * 1000; }
   function tmHolder(){ var s = S.sess; return !s ? null : s.type === "d" ? s.qid : s.type === "b" ? daiOf(s.eid, s.d).qs[0] : null; }
   function tmDone(){
     var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b")) return false;
