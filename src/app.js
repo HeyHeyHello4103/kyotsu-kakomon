@@ -196,7 +196,7 @@ export function startApp(env){
 
   /* ---------- 記録 ---------- */
   /* 大問別の記録（キーは「回-大問」）。lp は最後に採点したときのマーク（分野ごとの正答率に使う） */
-  function newRec(){ return { a:1, pick:{}, lp:null, done:false, sc:null, hist:[], rs:null, rsm:false, memo:"", ox:{}, upd:0 }; }
+  function newRec(){ return { a:1, pick:{}, lp:null, done:false, sc:null, hist:[], rs:null, rsm:false, memo:"", ox:{}, el:0, upd:0 }; }
   function cleanRec(d){
     if (!d || typeof d !== "object") return null;
     var r = newRec();
@@ -205,9 +205,9 @@ export function startApp(env){
     if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIGV.indexOf(v) >= 0) r.lp[k] = v; }); }
     r.done = !!d.done;
     r.sc = (d.sc && typeof d.sc === "object") ? { got:+d.sc.got || 0, max:+d.sc.max || 0 } : null;
-    if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ return { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; });
+    if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ var o = { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; if (+h.el > 0) o.el = Math.round(+h.el); return o; });
     r.rs = (d.rs && typeof d.rs.due === "string") ? { due:d.rs.due } : null;
-    r.rsm = !!d.rsm; r.memo = typeof d.memo === "string" ? d.memo : ""; r.upd = +d.upd || 0;
+    r.rsm = !!d.rsm; r.memo = typeof d.memo === "string" ? d.memo : ""; r.upd = +d.upd || 0; r.el = +d.el > 0 ? Math.round(+d.el) : 0;
     if (d.ox && typeof d.ox === "object") Object.keys(d.ox).forEach(function(k){ var v = d.ox[k]; if (v === "t") v = "x";   /* 以前の根拠ごとの△は×（怪しい根拠）として扱う */
       if ((v === "o" || v === "x") && /^\d+$/.test(k)) r.ox[k] = v; });
     return r;
@@ -228,6 +228,7 @@ export function startApp(env){
   function delRecs(ids){
     ids.forEach(function(id){ clearTimeout(saveT[id]); saveT[id] = null; delete S.pending[id]; delete S.rec[id]; dbDel("q", id); });
     S.RQ = null; refreshAll(); renderBadge();
+    if (S.sess && S.sess.tm && ids.indexOf(S.sess.tm.hid) >= 0) tmStart();   /* 消した問はタイマーも 0 から */
     if (S.sess && S.sess.type === "d") { renderQHead(); renderDrawer(true); }
     else if (S.sess && S.sess.type === "b") { renderBHead(); renderDrawer(true); }
     toast(ids.length + "問の記録を消しました");
@@ -755,6 +756,7 @@ export function startApp(env){
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
     S.sess = { type:"d", eid:e.id, d:d.n, qid:qid };
+    tmStart();
     kkLoad(e.id);
     setView("y", true);
     renderQHead();
@@ -936,6 +938,7 @@ export function startApp(env){
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
     S.sess = { type:"b", eid:eid, d:n, qid:qid || null };
+    tmStart();
     kkLoad(eid);
     setView("y", true);
     renderBHead();
@@ -994,6 +997,8 @@ export function startApp(env){
     if (done) {
       var t = bTotal(d), rs = d.qs.map(function(id){ return S.rec[id].rs; }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
       h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + (rs ? '<span class="rsflag">解き直し ' + md(rs.due) + "〜</span>" : "") + "</div>";
+      var hr = S.rec[d.qs[0]], hl0 = hr && hr.hist.length ? hr.hist[hr.hist.length - 1] : null, tg0 = tgtD(e, d);
+      if (hl0 && hl0.el) h += '<p class="mline tmres' + (hl0.el > tg0 ? " over" : "") + '">' + esc(tmLine(hl0.el, tg0)) + "</p>";
       h += '<p class="ghelp">設問ごとの判断の根拠に、自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×をつけてください。</p>';
     }
     d.qs.forEach(function(id, i){
@@ -1021,15 +1026,17 @@ export function startApp(env){
     $("drBody").querySelectorAll("textarea[data-memo]").forEach(function(t){ var r = S.rec[t.dataset.memo]; t.value = r ? r.memo : ""; });
   }
   function bGrade(){
-    var s = S.sess, d = daiOf(s.eid, s.d), tot = 0, mx = 0;
-    d.qs.forEach(function(id){
+    var s = S.sess; if (!s || s.type !== "b" || !daiOf(s.eid, s.d)) return;   /* 確かめの窓を開いたまま別の画面へ移ったとき */
+    var d = daiOf(s.eid, s.d), tot = 0, mx = 0, el3 = tmFinish();
+    d.qs.forEach(function(id, i){
       var q = S.Q[id], rr = ensureRec(id), sc2 = qScore(q, rr.pick);
       rr.done = true; rr.sc = sc2; tot += sc2.got; mx += sc2.max;
-      rr.hist.push({ a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
+      var hh = { a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }; if (i === 0 && el3) hh.el = el3;
+      rr.hist.push(hh); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
       if (!rr.rsm) rr.rs = sc2.got < sc2.max ? { due:addDays(today(), RS_DAYS) } : (rr.rs && rr.rs.due <= today() ? null : rr.rs);
       queueSave(id);
     });
-    renderDrawer(true); renderBadge(); renderBHead(); $("drBody").scrollTop = 0;
+    renderDrawer(true); renderBadge(); renderBHead(); $("drBody").scrollTop = 0; timerShow();
     toast("答え合わせ　" + tot + "／" + mx + "点");
   }
   document.addEventListener("click", function(ev){ var b = ev.target.closest("[data-q]"); if (b) openQ(b.dataset.q); });
@@ -1125,11 +1132,56 @@ export function startApp(env){
     $("xhead").innerHTML = h; dhBind();
     $("navg").innerHTML = '<button type="button" class="tb" id="xBack">' + (e.per ? "← 一覧" : "← 得点表") + "</button>";
   }
+  /* ---------- 設問別・大問別のタイマー ----------
+     目安：試験時間（e.min 分）を配点で割り振る（化学 60分・100点なら 4点の問は 2分24秒）。大問別で大問に min があればそれ。
+     かかった時間は、問を開いているあいだだけ進み（画面を離れる・一時停止で止まる）、記録の el に入れる
+     （設問別はその問、大問別は大問の最初の問の記録）。答え合わせで止まり、hist の el にも残す。解き直すと 0 から */
+  function fullPts(e){
+    var t = 0, sel = []; e.dai.forEach(function(d){ if (d.sel) sel.push(d.pts); else t += d.pts; });
+    sel.sort(function(a, b){ return b - a; }); sel.slice(0, e.seln || 1).forEach(function(x){ t += x; });
+    return t || 100;
+  }
+  function tgtQ(q){ var e = S.EX[q.e]; return Math.round(e.min * 60000 * qScore(q, {}).max / fullPts(e) / 1000) * 1000; }
+  function tgtD(e, d){ return Math.round((d.min || e.min * d.pts / fullPts(e)) * 60) * 1000; }
+  function tmHolder(){ var s = S.sess; return !s ? null : s.type === "d" ? s.qid : s.type === "b" ? daiOf(s.eid, s.d).qs[0] : null; }
+  function tmDone(){
+    var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b")) return false;
+    var ids = s.type === "d" ? [s.qid] : daiOf(s.eid, s.d).qs;
+    return ids.every(function(id){ var r = S.rec[id]; return !!(r && r.done); });
+  }
+  function tmStart(){
+    var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b")) return;
+    var hid = tmHolder(), r = S.rec[hid], done = tmDone(), h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
+    var tgt = s.type === "d" ? tgtQ(S.Q[s.qid]) : tgtD(S.EX[s.eid], daiOf(s.eid, s.d));
+    s.tm = { hid:hid, tgt:tgt, el:done ? ((h && h.el) || 0) : ((r && r.el) || 0), run:!done, last:Date.now(), saved:Date.now(), kept:0 };
+    s.tm.kept = s.tm.el;
+    timerShow();
+  }
+  /* かかった時間を記録に書く（変わったときだけ。答え合わせのあとは書かない） */
+  function tmSave(){
+    var s = S.sess; if (!s || !s.tm || tmDone() || s.tm.el === s.tm.kept || s.tm.el <= 0) return;
+    var r = ensureRec(s.tm.hid); r.el = s.tm.el; s.tm.kept = s.tm.el; s.tm.saved = Date.now(); queueSave(s.tm.hid);
+  }
+  /* 答え合わせ・解き直しのとき */
+  function tmFinish(){ var s = S.sess; if (!s || !s.tm) return 0; tickFn(); s.tm.run = false; var r = ensureRec(s.tm.hid); r.el = s.tm.el; s.tm.kept = s.tm.el; return s.tm.el; }
+  function tmReset(){ var s = S.sess; if (!s || !s.tm) return; var r = ensureRec(s.tm.hid); r.el = 0; s.tm.el = 0; s.tm.kept = 0; s.tm.run = true; s.tm.last = Date.now(); timerShow(); }
+  function tmLine(el, tgt){ return el ? "かかった時間 " + fmtT(el) + "（目安 " + fmtT(tgt) + (el > tgt ? "、+" + fmtT(el - tgt) : "") + "）" : ""; }
+
   /* タイマー：開いているあいだだけ進む。画面を離れたら止める */
   var tick = null;
   function curDraft(){ var s = S.sess; return s && s.type === "t" && !s.att ? S.dr[s.key] : null; }
   function timerShow(){
     var dr = curDraft(), s = S.sess;
+    if (s && s.tm && (s.type === "d" || s.type === "b")) {
+      var dn = tmDone();
+      $("timer").hidden = false; $("tmPause").hidden = dn;
+      $("tmv").textContent = dn && !s.tm.el ? "—" : fmtT(s.tm.el); $("tmt").textContent = "／目安 " + fmtT(s.tm.tgt);
+      $("timer").classList.toggle("over", s.tm.el > s.tm.tgt);
+      $("timer").classList.toggle("paused", !dn && !s.tm.run);
+      $("timer").title = dn ? "答え合わせまでにかかった時間" : "この" + (s.type === "d" ? "問" : "大問") + "を開いているあいだの時間";
+      $("tmPause").textContent = s.tm.run ? "一時停止" : "再開";
+      return;
+    }
     $("timer").hidden = !s || s.type !== "t"; $("tmPause").hidden = !dr;
     if (!s || s.type !== "t") return;
     var el = dr ? dr.el : (S.att[s.att] ? S.att[s.att].el : 0), tgt = dr ? dr.tgt : 0;
@@ -1139,14 +1191,23 @@ export function startApp(env){
     $("tmPause").textContent = s.run ? "一時停止" : "再開";
   }
   function tickFn(){
-    var s = S.sess, dr = curDraft(); if (!dr) return;
+    var s = S.sess, now0 = Date.now();
+    if (s && s.tm && (s.type === "d" || s.type === "b")) {
+      if (s.tm.run && !document.hidden && !tmDone()) s.tm.el += Math.min(5000, now0 - s.tm.last);
+      s.tm.last = now0; timerShow();
+      if (now0 - s.tm.saved > 30000) tmSave();
+      return;
+    }
+    var dr = curDraft(); if (!dr) return;
     var now = Date.now();
     if (s.run && !document.hidden) { dr.el += Math.min(5000, now - s.last); }
     s.last = now; timerShow();
     if (now - (dr.saved || 0) > 15000) saveDraft();
   }
   tick = setInterval(tickFn, 1000);
-  $("tmPause").addEventListener("click", function(){ var s = S.sess; if (!s) return; tickFn(); s.run = !s.run; s.last = Date.now(); timerShow(); saveDraft(); if (!s.run) AU.el.pause(); });
+  $("tmPause").addEventListener("click", function(){ var s = S.sess; if (!s) return;
+    if (s.tm && (s.type === "d" || s.type === "b")) { tickFn(); s.tm.run = !s.tm.run; s.tm.last = Date.now(); tmSave(); timerShow(); if (!s.tm.run) AU.el.pause(); return; }
+    tickFn(); s.run = !s.run; s.last = Date.now(); timerShow(); saveDraft(); if (!s.run) AU.el.pause(); });
   /* リスニングの音声：回の au があれば、暗号化した audio/<回>.mp3 を復号して再生する。
      大問別は大問の at:[始め, 終わり]（秒）の部分だけ、通しは最初から最後まで。通しでタイマーを止めると音声も止まり、再生するとタイマーも進む */
   var AU = { el:new Audio(), eid:null, url:null, a:0, b:0, tok:0 };
@@ -1201,6 +1262,7 @@ export function startApp(env){
   function leaveSession(){
     var s = S.sess; if (!s) return;
     if (s.type === "t" && !s.att) { tickFn(); saveDraft(); }
+    if (s.tm) { tickFn(); tmSave(); }
     if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
     S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); auUpdate();
     timerShow();
@@ -1339,6 +1401,7 @@ export function startApp(env){
     else {
       var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
       h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + (r.rs ? '<span class="rsflag">解き直し ' + md(r.rs.due) + "〜</span>" : "") + "</div>";
+      var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">次の問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (r.rs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
@@ -1409,10 +1472,11 @@ export function startApp(env){
     if (b.id === "dCheck") {
       var q = S.Q[s.qid], rr = ensureRec(s.qid);
       if (!Object.keys(rr.pick).length) { toast("マークしてから押してください"); return; }
-      var sc2 = qScore(q, rr.pick); rr.done = true; rr.sc = sc2;
-      rr.hist.push({ a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
+      var el2 = tmFinish(), sc2 = qScore(q, rr.pick); rr.done = true; rr.sc = sc2;
+      var hh = { a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }; if (el2) hh.el = el2;
+      rr.hist.push(hh); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
       if (!rr.rsm) rr.rs = sc2.got < sc2.max ? { due:addDays(today(), RS_DAYS) } : (rr.rs && rr.rs.due <= today() ? null : rr.rs);
-      queueSave(s.qid); renderDrawer(true); renderBadge(); renderQHead(); return;
+      queueSave(s.qid); renderDrawer(true); renderBadge(); renderQHead(); timerShow(); return;
     }
     if (b.id === "goNext") { stepQ(1); return; }
     if (b.id === "bCheck") {
@@ -1436,6 +1500,7 @@ export function startApp(env){
     if (b.id === "bRedo") {
       if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すとマークと書き込みを消す"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
       daiOf(s.eid, s.d).qs.forEach(function(id){ var r = ensureRec(id); r.a += 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });
+      tmReset();
       if (inkCount(S.ink)) { pushUndo(); S.ink = {}; drawAll(false); inkDirty(); }
       renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); return;
     }
@@ -1458,7 +1523,7 @@ export function startApp(env){
     }
     if (b.id === "redoQ") {
       if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すとマークと書き込みを消す"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
-      var r4 = ensureRec(s.qid); r4.a += 1; r4.pick = {}; r4.done = false; r4.sc = null; r4.ox = {}; queueSave(s.qid); renderQHead();
+      var r4 = ensureRec(s.qid); r4.a += 1; r4.pick = {}; r4.done = false; r4.sc = null; r4.ox = {}; tmReset(); queueSave(s.qid); renderQHead();
       if (inkCount(S.ink)) { pushUndo(); S.ink = {}; drawAll(false); inkDirty(); }
       renderDrawer(true); scrollToQ(s.qid, true); return;
     }
@@ -1780,8 +1845,8 @@ export function startApp(env){
   }); }
   var lastW = -1;
   if (window.ResizeObserver) new ResizeObserver(function(){ var w = sc.clientWidth; if (w !== lastW && !pinch && !zg) { lastW = w; layout(); } }).observe(sc);
-  window.addEventListener("pagehide", function(){ tickFn(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); });
-  document.addEventListener("visibilitychange", function(){ if (document.hidden) { tickFn(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); } else if (S.sess) S.sess.last = Date.now(); });
+  window.addEventListener("pagehide", function(){ tickFn(); tmSave(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); });
+  document.addEventListener("visibilitychange", function(){ if (document.hidden) { tickFn(); tmSave(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); } else if (S.sess) { S.sess.last = Date.now(); if (S.sess.tm) S.sess.tm.last = Date.now(); } });
 
   env.fetchPlain("data/q.json", { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).then(function(data){
     /* 回の一覧は、どの科目も上から新しい年→古い年に並べる（同じ年の中は、データの並び＝本試・追試などの順のまま） */

@@ -415,3 +415,5 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .dha b{margin-right:6px}
 .dhk{font-size:11px;font-weight:700;color:var(--warn);background:var(--warnbg);border:1px solid var(--warn);border-radius:999px;padding:0 7px}
 .tag.dhk{line-height:1.7}
+.tmres{margin:-4px 0 0;font-variant-numeric:tabular-nums}
+.tmres.over{color:var(--ng)}
