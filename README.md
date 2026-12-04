@@ -94,6 +94,8 @@ npm run encrypt -- raw --prune
 同じ中身なら何度暗号化しても同じ結果になるので、変わったファイルだけが Git の差分に出ます。
 科目を足すときは、`index.html` の科目のボタンと `src/app.js` の科目の扱いも直します。
 
+`main` へのプルリクエストは、ログイン・記録の保存・鍵などのファイルを含まず、テストとビルドが通れば自動でマージされて公開されます（[docs/AUTOMERGE.md](docs/AUTOMERGE.md)）。
+
 ## 開発
 
 ```bash
