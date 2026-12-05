@@ -484,6 +484,101 @@ export function startApp(env){
   }
   function clearInkDoc(key){ lsDel("ktx:ink:" + key); lsDel("ktxbk:ink:" + key); if (S.mode === "db" && S.db) S.db.collection("ink").doc(key).delete().catch(function(){}); }
 
+  /* ---------- 解き直すときの書き込み（2026-12-05 本人の希望） ----------
+     前回の書き込みは消さずに「今のキー~しるし」へ写してから白紙にする（今のキーそのものは変えない）。
+     しるし：設問別・大問別は前回の回数（1回目なら 1）、通しは前回の結果の id。結果の欄の「前の書き込み」から読むだけで開ける */
+  function archKey(key, tag){ return key + "~" + tag; }
+  function readInk(key){
+    var local = lsGet("ktx:ink:" + key, null), bk = lsGet("ktxbk:ink:" + key, null);
+    if (bk && (!local || (+bk.upd || 0) > (+local.upd || 0))) local = bk;
+    if (S.mode !== "db" || !S.db) return Promise.resolve(local);
+    return S.db.collection("ink").doc(key).get().then(function(snap){
+      var remote = snap.exists ? snap.data() : null;
+      return remote && (!local || (+remote.upd || 0) >= (+local.upd || 0)) ? remote : local;
+    }, function(){ return local; });
+  }
+  function writeInk(key, body){
+    if (S.mode !== "db" || !S.db) return Promise.resolve(inkLocal(key, body));
+    return S.db.collection("ink").doc(key).set(body).then(function(){ return true; }, function(e){ if (refused(e)) { goLocal(); return inkLocal(key, body); } return false; });
+  }
+  /* key の書き込みを archKey(key, tag) へ写す。写せた（または書き込みがなかった）ら true。写せなければ false で、そのときは消さない */
+  function stashInk(key, tag){
+    var p = S.inkKey === key && S.inkDirty ? flushInk() : Promise.resolve();
+    return p.then(function(){ return readInk(key); }).then(function(body){
+      var pages = body ? cleanInk(body) : {};
+      if (!inkCount(pages) && S.inkKey === key && inkCount(S.ink)) pages = S.ink;
+      if (!inkCount(pages)) return true;
+      var out = { pages:pages, upd:Date.now() };
+      if (JSON.stringify(out).length > 240000) return false;
+      return writeInk(archKey(key, tag), out);
+    }).catch(function(){ return false; });
+  }
+  /* 白紙にする（stashInk で写せたあとだけ呼ぶ）。このあと書いたものは key に保存される */
+  function clearInkNow(key){
+    clearTimeout(inkT); S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
+    clearInkDoc(key);
+  }
+  /* 書き込みを出さずに冊子だけ見せる（選ぶ画面・前の書き込みを見るとき）。書き途中の分は先に保存する */
+  function noInk(){
+    if (S.inkDirty) flushInk();
+    clearTimeout(inkT); S.inkKey = null; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
+    S.archTok = (S.archTok || 0) + 1;
+  }
+  /* しまった書き込みを読むだけで出す。あれば true */
+  function showArch(key){
+    noInk(); var tok = S.archTok;
+    return readInk(key).then(function(body){
+      if (tok !== S.archTok || S.inkKey !== null) return false;
+      S.ink = body ? cleanInk(body) : {}; drawAll(false); return inkCount(S.ink) > 0;
+    });
+  }
+  /* 設問別・大問別の今の書き込みのキー */
+  function inkKeyOf(s){ return s.type === "d" ? "q-" + s.qid : "b-" + s.eid + "-" + s.d; }
+  /* 答え合わせ済みの問・大問を開いたときの選ぶ画面（マーク・結果・書き込みは隠しておく） */
+  function gateHtml(what, h){
+    return '<section class="blk opengate"><p>' + what + "は答え合わせ済みです" + (h && h.d ? "（前回 " + md(h.d) + "）" : "") + "。前回のマークと結果、書き込みは隠してあります。</p>" +
+      '<div class="acts"><button type="button" class="btn" id="gRedo">白紙から解き直す</button><button type="button" class="btn sub2" id="gSee">前回の結果を見る</button></div>' +
+      '<p class="mline">解き直しても前回の書き込みは消さずにしまっておき、結果の欄の「前の書き込み」から見られます。</p></section><p class="status" id="status" aria-live="polite"></p>';
+  }
+  /* 前の回の回数（今の回より前で、答え合わせをしたもの。新しい順に6つまで） */
+  function prevTries(as, cur){
+    var o = []; as.forEach(function(a){ if (a < cur && o.indexOf(a) < 0) o.push(a); });
+    return o.sort(function(x, y){ return y - x; }).slice(0, 6);
+  }
+  /* 結果の欄：前の回の書き込みを開くボタン */
+  function archBtns(tags){
+    if (!tags.length) return "";
+    return '<p class="mline archl">前の書き込み：' + tags.map(function(t){ return '<button type="button" class="tb" data-arch="' + t + '">' + t + "回目</button>"; }).join("") + "</p>";
+  }
+  function archBar(s){
+    return s.arch ? '<div class="archbar"><span>' + s.arch + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="tb" id="archBack">今の書き込みに戻る</button></div>' : "";
+  }
+  /* 白紙から解き直す（設問別・大問別）。前回の書き込みをしまえたときだけ、マークと書き込みを消す */
+  function redoNow(){
+    var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b") || s.busy) return;
+    var d = daiOf(s.eid, s.d), key = inkKeyOf(s), ids = s.type === "d" ? [s.qid] : d.qs;
+    var tag = s.type === "d" ? ensureRec(s.qid).a : bTry(d);
+    s.busy = true; setStatus("前回の書き込みをしまっています");
+    stashInk(key, tag).then(function(ok){
+      s.busy = false;
+      if (S.sess !== s) return;
+      if (!ok) { setStatus(""); toast("前回の書き込みをしまえませんでした。電波のある場所でもう一度押してください"); return; }
+      ids.forEach(function(id){ var r = ensureRec(id); r.a += 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });
+      tmReset();
+      s.gate = false; s.locked = false; s.arch = null;
+      clearInkNow(key);
+      if (s.type === "d") { renderQHead(); renderDrawer(true); scrollToQ(s.qid, true); }
+      else { renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); }
+      setStatus("前回（" + tag + "回目）の書き込みはしまいました");
+    });
+  }
+  /* 通し：その範囲のいちばん新しい結果 */
+  function latestAtt(eid, dais){
+    var k = scopeKey(eid, dais), best = null;
+    Object.keys(S.att).forEach(function(id){ var a = S.att[id]; if (a.e === eid && scopeKey(a.e, a.dais) === k && (!best || a.ts > best.ts)) best = a; });
+    return best;
+  }
+
   /* ---------- 道具・表示の大きさ（地理 設問別演習と同じ動き） ---------- */
   function setMode(m){
     S.pmode = m; $("m-read").setAttribute("aria-pressed", String(m === "read")); $("m-write").setAttribute("aria-pressed", String(m === "write"));
@@ -756,13 +851,14 @@ export function startApp(env){
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
     S.sess = { type:"d", eid:e.id, d:d.n, qid:qid };
+    var r0 = S.rec[qid]; if (r0 && r0.done) { S.sess.gate = true; S.sess.locked = true; }   /* 答え合わせ済み：まず選ぶ画面 */
     tmStart();
     kkLoad(e.id);
     setView("y", true);
     renderQHead();
     var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, est:x.est, t:"問" + x.q + (x.est ? "（目安）" : "") }; });
-    buildPaper(e.id, d.pages, marks); loadInk("q-" + qid);
-    renderDrawer(true); $("drBody").scrollTop = 0;
+    buildPaper(e.id, d.pages, marks); if (S.sess.gate) noInk(); else loadInk("q-" + qid);
+    renderDrawer(true); $("drBody").scrollTop = 0; if (S.sess.gate) setDrawer(true);
     setHash("q-" + qid);
     requestAnimationFrame(function(){ scrollToQ(qid, false); });
   }
@@ -825,7 +921,7 @@ export function startApp(env){
     var dx = dhOf(q.id), rq = S.rec[q.id];
     h += '<div class="tags">' + q.t.map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + (dx && dx.k ? '<span class="tag dhk">旧課程の形式</span>' : "") + "</div>";
     S.RQ = null; var rv = rqOf(q.id); if (rv) h += '<div class="rvline">復習：' + esc(fromText(rv.from)) + " の類題</div>";
-    h += dhHtml([q.id], !!(rq && rq.done));
+    h += dhHtml([q.id], !!(rq && rq.done) && !S.sess.gate);
     h += chipsHtml(q);
     $("qhead").innerHTML = h; dhBind();
     $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問</button>';
@@ -938,13 +1034,14 @@ export function startApp(env){
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
     S.sess = { type:"b", eid:eid, d:n, qid:qid || null };
+    if (bDone(d)) { S.sess.gate = true; S.sess.locked = true; }   /* 答え合わせ済み：まず選ぶ画面 */
     tmStart();
     kkLoad(eid);
     setView("y", true);
     renderBHead();
     var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, x:x.x, est:x.est, t:qLab(x) }; });
-    buildPaper(eid, d.pages, marks); loadInk("b-" + eid + "-" + n); auUpdate();
-    renderDrawer(true); $("drBody").scrollTop = 0;
+    buildPaper(eid, d.pages, marks); if (S.sess.gate) noInk(); else loadInk("b-" + eid + "-" + n); auUpdate();
+    renderDrawer(true); $("drBody").scrollTop = 0; if (S.sess.gate) setDrawer(true);
     setHash("b-" + eid + "-" + n);
     requestAnimationFrame(function(){ if (qid) bFocus(qid, false); else if (!S.hz) window.scrollTo(0, 0); });
   }
@@ -993,7 +1090,8 @@ export function startApp(env){
     $("dr-title").textContent = daiName(e, d.n);
     $("drSub").textContent = exLabel(e) + (a > 1 ? "　" + a + "回目" : "");
     fab.textContent = "◀"; fab.title = (done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
-    var h = "";
+    if (s.gate) { var gr = S.rec[d.qs[0]]; $("drBody").innerHTML = gateHtml("この大問", gr && gr.hist.length ? gr.hist[gr.hist.length - 1] : null); return; }
+    var h = archBar(s);
     if (done) {
       var t = bTotal(d), rs = d.qs.map(function(id){ return S.rec[id].rs; }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
       h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + (rs ? '<span class="rsflag">解き直し ' + md(rs.due) + "〜</span>" : "") + "</div>";
@@ -1020,6 +1118,8 @@ export function startApp(env){
       h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">次の大問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
     }
     var hl = bHistLine(d); if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";
+    var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
+    h += archBtns(prevTries(bt, a));
     if (d.qs.some(function(id){ return !!S.rec[id]; })) h += '<div class="acts"><button type="button" class="tb" id="bDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
@@ -1098,6 +1198,8 @@ export function startApp(env){
     leaveSession();
     var dais = e.per ? dz.slice() : e.dai.map(function(d){ return d.n; });
     var key = scopeKey(eid, dais), dr = S.dr[key];
+    /* 新しく解き始めるとき（途中の記録がない）、前の結果の書き込みは消さずにしまってから白紙にする */
+    var fresh = !dr || (dr.el === 0 && !Object.keys(dr.picks).length), prev = fresh ? latestAtt(eid, dais) : null;
     var target = tgtMin(e, dais) * 60000;
     if (!dr) dr = S.dr[key] = { key:key, e:eid, dais:dais, picks:{}, el:0, tgt:target, upd:Date.now() };
     S.sess = { type:"t", eid:eid, dais:dais, key:key, run:true, last:Date.now(), att:null };
@@ -1105,7 +1207,16 @@ export function startApp(env){
     setView("x", true);
     var pis = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) >= 0) d.pages.forEach(function(p){ if (pis.indexOf(p) < 0) pis.push(p); }); });
     var marks = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) < 0) return; d.qs.forEach(function(id){ var x = S.Q[id]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
-    renderXHead(); buildPaper(eid, pis, marks); loadInk(inkKeyT(e, dais), !!again && dr.el === 0 && !Object.keys(dr.picks).length); auUpdate();
+    renderXHead(); buildPaper(eid, pis, marks); auUpdate();
+    var ik = inkKeyT(e, dais), ss = S.sess;
+    if (prev) {
+      noInk(); ss.locked = true;
+      stashInk(ik, prev.id).then(function(ok){
+        if (S.sess !== ss) return;
+        ss.locked = false;
+        if (ok) clearInkNow(ik); else { loadInk(ik); toast("前回の書き込みをしまえなかったので、そのまま出しています"); }
+      });
+    } else loadInk(ik);
     S.drOpen = true; renderDrawer(true); setDrawer(true);
     timerShow(); setHash("x-" + key);
     window.scrollTo(0, 0);
@@ -1118,7 +1229,18 @@ export function startApp(env){
     setView("x", true);
     var pis = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) >= 0) d.pages.forEach(function(p){ if (pis.indexOf(p) < 0) pis.push(p); }); });
     var marks = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) < 0) return; d.qs.forEach(function(qid){ var x = S.Q[qid]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
-    renderXHead(); buildPaper(a.e, pis, marks); loadInk(inkKeyT(e, a.dais)); auUpdate();
+    renderXHead(); buildPaper(a.e, pis, marks); auUpdate();
+    /* その結果のときの書き込み：しまってあればそれを読むだけで出す。なければ、いちばん新しい結果で途中の記録もないときだけ今の書き込み */
+    var ik = inkKeyT(e, a.dais), ss = S.sess, lat = latestAtt(a.e, a.dais), live = !!lat && lat.id === id && !S.dr[ss.key];
+    noInk(); ss.locked = true;
+    readInk(archKey(ik, id)).then(function(body){
+      if (S.sess !== ss || S.inkKey !== null) return;
+      var pg = body ? cleanInk(body) : {};
+      if (inkCount(pg)) { S.ink = pg; drawAll(false); ss.inkNote = "この結果のときの書き込みを出しています（読むだけ）"; }
+      else if (live) { ss.locked = false; loadInk(ik); ss.inkNote = ""; }
+      else ss.inkNote = "この結果のときの書き込みは残っていません";
+      var st = $("inkNote"); if (st) st.textContent = ss.inkNote;
+    });
     S.drOpen = true; renderDrawer(true); setDrawer(true);
     timerShow(); setHash("a-" + id); window.scrollTo(0, 0);
   }
@@ -1372,6 +1494,7 @@ export function startApp(env){
     if (!done) h += '<div class="acts"><button type="button" class="btn" id="tSubmit">採点する</button></div>';   /* 中断は上の「← 得点表」で（途中の記録は残る） */
     else h += '<div class="acts"><button type="button" class="btn" id="tAgain">' + (e.per ? "この大問をもう一度、時間を測って解く" : "この回をもう一度、通しで解く") + '</button><button type="button" class="btn sub2" id="tDel">この結果を消す</button></div>';
     if ((e.note || []).length) h += '<p class="mline">' + esc(e.note.join("。")) + "</p>";
+    if (done) h += '<p class="mline" id="inkNote">' + esc(s.inkNote || "") + "</p>";
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
   }
@@ -1398,7 +1521,8 @@ export function startApp(env){
     $("dr-title").textContent = "問" + q.q;
     $("drSub").textContent = exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + "　第" + q.d + "問" + (r.a > 1 ? "　" + r.a + "回目" : "");
     fab.textContent = "◀"; fab.title = (r.done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
-    var h = '<section class="blk">';
+    if (S.sess.gate) { $("drBody").innerHTML = gateHtml("この問", r.hist[r.hist.length - 1]); return; }
+    var h = archBar(S.sess) + '<section class="blk">';
     q.k.forEach(function(k){ h += keyRow(e, k, r.pick, r.done); });
     var nt = noteOf(e, q.k); if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
     h += "</section>";
@@ -1412,6 +1536,7 @@ export function startApp(env){
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">次の問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (r.rs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
     }
     if (r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + " " + x.got + "/" + x.max; }).join("　")) + "</p>";
+    h += archBtns(prevTries(r.hist.map(function(x){ return x.a; }), r.a));
     if (recIds(q.e).length) h += '<div class="acts"><button type="button" class="tb" id="dDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
@@ -1421,6 +1546,18 @@ export function startApp(env){
     var b = ev.target.closest("button"); if (!b) return;
     var s = S.sess; if (!s) return;
     if (b.dataset.goq) { scrollToQ(b.dataset.goq, true); return; }
+    if (b.id === "gRedo") { redoNow(); return; }
+    if (b.id === "gSee") {
+      s.gate = false; s.locked = false; loadInk(inkKeyOf(s));
+      if (s.type === "d") renderQHead(); else renderBHead();
+      renderDrawer(true); return;
+    }
+    if (b.dataset.arch && (s.type === "d" || s.type === "b")) {
+      var tag = +b.dataset.arch; s.arch = tag; s.locked = true; renderDrawer(true); $("drBody").scrollTop = 0;
+      showArch(archKey(inkKeyOf(s), tag)).then(function(found){ if (!found && S.sess === s && s.arch === tag) toast(tag + "回目の書き込みは残っていません"); });
+      return;
+    }
+    if (b.id === "archBack") { s.arch = null; s.locked = false; noInk(); loadInk(inkKeyOf(s)); renderDrawer(true); return; }
     if (b.dataset.oxm && s.type === "b") {
       var oq = b.dataset.oxq, rb = ensureRec(oq); if (!rb.done) return;
       var ib = b.dataset.oxi, mb = b.dataset.oxm;
@@ -1472,7 +1609,7 @@ export function startApp(env){
       return;
     }
     if (b.id === "tSubmit") { submitTimed(); return; }
-    if (b.id === "tAgain") { var a = S.att[s.att], ea = S.EX[a.e]; confirmBox("もう一度" + tgtMin(ea, a.dais) + "分で解きますか？（前回の書き込みは消えます）", [{ t:"始める", f:function(){ startTimed(a.e, true, ea.per ? a.dais : null); } }, { t:"やめる", sub:true }]); return; }
+    if (b.id === "tAgain") { var a = S.att[s.att], ea = S.EX[a.e]; confirmBox("もう一度" + tgtMin(ea, a.dais) + "分で解きますか？（前回の書き込みは消さずにしまっておきます）", [{ t:"始める", f:function(){ startTimed(a.e, true, ea.per ? a.dais : null); } }, { t:"やめる", sub:true }]); return; }
     if (b.id === "tDel") { var id = s.att; confirmBox("この結果を消しますか？元に戻せません。", [{ t:"消す", ng:true, f:function(){ delete S.att[id]; dbDel("t", id); leaveSession(); setView("t"); toast("消しました"); } }, { t:"やめる", sub:true }]); return; }
     if (b.id === "dCheck") {
       var q = S.Q[s.qid], rr = ensureRec(s.qid);
@@ -1503,11 +1640,8 @@ export function startApp(env){
       renderDrawer(true); renderBadge(); return;
     }
     if (b.id === "bRedo") {
-      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すとマークと書き込みを消す"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
-      daiOf(s.eid, s.d).qs.forEach(function(id){ var r = ensureRec(id); r.a += 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });
-      tmReset();
-      if (inkCount(S.ink)) { pushUndo(); S.ink = {}; drawAll(false); inkDirty(); }
-      renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); return;
+      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すと白紙から（書き込みはしまう）"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
+      redoNow(); return;
     }
     if (b.id === "bDel") {
       var e6 = S.EX[s.eid], d6 = daiOf(s.eid, s.d), sets6 = [], seen6 = {};
@@ -1527,10 +1661,8 @@ export function startApp(env){
       return;
     }
     if (b.id === "redoQ") {
-      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すとマークと書き込みを消す"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
-      var r4 = ensureRec(s.qid); r4.a += 1; r4.pick = {}; r4.done = false; r4.sc = null; r4.ox = {}; tmReset(); queueSave(s.qid); renderQHead();
-      if (inkCount(S.ink)) { pushUndo(); S.ink = {}; drawAll(false); inkDirty(); }
-      renderDrawer(true); scrollToQ(s.qid, true); return;
+      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すと白紙から（書き込みはしまう）"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
+      redoNow(); return;
     }
   });
   $("drBody").addEventListener("input", function(e){ if (e.target.id === "memo" && S.sess && S.sess.type === "d") { var r = ensureRec(S.sess.qid); r.memo = e.target.value; queueSave(S.sess.qid); }
