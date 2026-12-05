@@ -1,0 +1,31 @@
+# 自動ではマージせず、持ち主が中身を見てマージするファイル（docs/AUTOMERGE.md）。
+# 1行に1つ。/ で終わるものはその中すべて、* は / を含まない任意の文字列。# から後ろはコメント。
+# この一覧も .github/ の中なので、変えるときは手でマージする。
+
+# 自動マージ・公開の仕組み
+.github/
+
+# 依存するパッケージ
+package.json
+package-lock.json
+.npmrc
+
+# ログイン・Firebase の設定、利用登録・招待コード
+src/firebaseConfig.js
+src/firebase.js
+src/main.js
+src/gate.js
+src/invite.js
+src/account.js
+
+# 記録の保存先（Firestore の置き場所と形）
+src/store.js
+
+# 鍵と暗号、データの置き場
+src/crypto.js
+src/data-sites.js
+tools/enc-lib.mjs
+tools/encrypt.mjs
+
+# 記録のキーを守るテスト（src/app.js の中の保存のキー・書き込みのキー・PW を見張る）
+tests/guard.test.js
