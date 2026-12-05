@@ -6,9 +6,8 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signOut,
 } from 'firebase/auth';
-import { auth } from './firebase.js';
+import { auth, signOutAll } from './firebase.js';
 
 const MESSAGES = {
   'auth/invalid-credential': 'メールアドレスかパスワードが違います',
@@ -162,7 +161,7 @@ export function showVerify(user, recheck) {
       msg(authMessage(e) || '');
     }
   });
-  $('gOut').addEventListener('click', () => signOut(auth));
+  $('gOut').addEventListener('click', () => signOutAll());
 }
 
 /** 名簿にまだいない人。招待コードがあればここで自分を登録できる（join）。なければ管理者に頼む */
@@ -179,7 +178,7 @@ export function showNotMember(user, recheck, join, name0) {
     <p class="note">招待コードがない場合は、管理者にこのメールアドレスを伝えて登録してもらい、「登録されたので再確認」を押してください。</p>
     <div class="acts"><button type="button" class="tb" id="gRe">登録されたので再確認</button><span class="sp"></span><button type="button" class="tb" id="gOut">別のアカウントでログイン</button></div>`;
   document.getElementById('gRe').addEventListener('click', () => recheck());
-  document.getElementById('gOut').addEventListener('click', () => signOut(auth));
+  document.getElementById('gOut').addEventListener('click', () => signOutAll());
   document.getElementById('gInvF').addEventListener('submit', (e) => {
     e.preventDefault();
     busy([document.getElementById('gInvB')], async () => {
@@ -199,7 +198,7 @@ export function showError(text, retry) {
     <p class="gmsg ng">${esc(text)}</p>
     <div class="acts"><button type="button" class="btn" id="gRe">もう一度</button><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>`;
   document.getElementById('gRe').addEventListener('click', () => retry());
-  document.getElementById('gOut').addEventListener('click', () => signOut(auth));
+  document.getElementById('gOut').addEventListener('click', () => signOutAll());
 }
 
 /** 問題データの鍵がまだ登録されていないとき。管理者は鍵を入れる、利用者は待つ */
@@ -210,7 +209,7 @@ export function showNeedKey(isAdmin, save) {
       <p>問題データの準備がまだ終わっていません。管理者が準備を終えたら使えるようになります。</p>
       <div class="acts"><button type="button" class="btn" id="gRe">もう一度確かめる</button><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>`;
     document.getElementById('gRe').addEventListener('click', () => location.reload());
-    document.getElementById('gOut').addEventListener('click', () => signOut(auth));
+    document.getElementById('gOut').addEventListener('click', () => signOutAll());
     return;
   }
   body().innerHTML = `
@@ -222,7 +221,7 @@ export function showNeedKey(isAdmin, save) {
     </form>
     <p class="gmsg" id="gMsg" role="alert" hidden></p>
     <div class="acts"><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>`;
-  document.getElementById('gOut').addEventListener('click', () => signOut(auth));
+  document.getElementById('gOut').addEventListener('click', () => signOutAll());
   document.getElementById('gKeyF').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = document.getElementById('gKey').value.replace(/\s+/g, '');

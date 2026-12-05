@@ -39,6 +39,52 @@ function saveGate(uid, v) {
   }
 }
 
+/*
+ * 勉強ホームで確かめたログイン（暗記カードのサイトの src/lib/homeLogin.ts が書く。同じオリジン）。
+ *   anki-home … { uid, email, name, isAdmin }。勉強ホームで利用登録まで確かめたときに書かれ、ログアウトで消える。
+ * これと、前回この端末で確かめた鍵（kk-gate:{uid}）がそろっていれば、ログインの確認（開くたびにネットワークで
+ * 利用者を確かめるので、スマホでは数秒かかることがある）も待たずに本体を動かす
+ * （本人の希望・2026-12-05「勉強ホームで一度認証したら一切の認証なしで進むように」）。
+ * 確認は後ろで続ける。こちらのログインが勉強ホームの人と違えば（まだ写していない・別の人）勉強ホームのログインを写す。
+ * 写せなければ（勉強ホームでもログアウトされていた・別の人だった）anki-home を消して開き直す（次は今までどおり確かめる）。
+ */
+const HOME_LOGIN = 'anki-home';
+function homeLogin() {
+  const v = readJson(HOME_LOGIN);
+  return v && typeof v.uid === 'string' && v.uid && typeof v.email === 'string' ? v : null;
+}
+
+/*
+ * こちら（過去問演習）のログインが最後に誰だったか（kk-login に uid）。ログインの状態が変わるたびに書き直す。
+ * 勉強ホームの人と同じときだけ確認を待たずに始める（違うと、確かめたあとで写し直して開き直すことになるので、今までどおり確かめる）
+ */
+const LOGIN_MARK = 'kk-login';
+function markLogin(uid) {
+  try {
+    if (uid) localStorage.setItem(LOGIN_MARK, uid);
+    else localStorage.removeItem(LOGIN_MARK);
+  } catch {
+    // 覚えておけなければ、毎回確かめるだけ
+  }
+}
+function markedLogin() {
+  try {
+    return localStorage.getItem(LOGIN_MARK);
+  } catch {
+    return null;
+  }
+}
+
+/** ログインの確認を待たずに始められるなら、その人・利用登録・鍵を返す */
+function quickPlan() {
+  const h = homeLogin();
+  if (!h || markedLogin() !== h.uid) return null;
+  const saved = readJson(gateKey(h.uid));
+  const member = (saved && saved.member) || readJson('anki-member:' + h.uid);
+  if (!saved || !saved.key || !member) return null;
+  return { uid: h.uid, email: h.email, member, key: saved.key };
+}
+
 /** 本体を動かしたあとで、利用登録と鍵を確かめ直す。外れていたり鍵が変わっていたら開き直す */
 async function recheckGate(user, used) {
   try {
@@ -225,7 +271,68 @@ async function evaluate(user, my) {
 }
 
 let triedHome = false; // 勉強ホームのログインを写すのは、開いたときの1回だけ（ここでログアウトしたあとは写さない）
+
+// 勉強ホームのログインで、ログインの確認を待たずに始める（上の anki-home の説明）。確かめ終わったら null
+let quick = quickPlan();
+let adopting = false; // 確かめている途中で、勉強ホームのログインを写した
+function quickFail() {
+  try {
+    localStorage.removeItem(HOME_LOGIN);
+  } catch {
+    // 消せなくても、勉強ホームで確かめ直したときに書き直される
+  }
+  location.reload();
+}
+
+/** 確認を待たずに始めた人と、こちらのログインを突き合わせる */
+function checkQuick(user) {
+  const q = quick;
+  if (user && user.uid === q.uid) {
+    quick = null;
+    // 写して合わせたとき（こちらのログインが消えていた・別の人だった。まれ）は、保存先（Firestore）が写す前の状態で
+    // 記録を読みはじめていて端末保存に切り替わっているので、開き直す（次からはこちらにもログインが残っているので、写さずに始まる）
+    if (adopting && started) {
+      location.reload();
+      return;
+    }
+    if (started) void recheckGate(user, q);
+    return;
+  }
+  // こちらのログインが勉強ホームの人と違う：勉強ホームのログインを写す（写せたら、その人でもう一度ここに来る）
+  if (adopting) return;
+  adopting = true;
+  adoptHomeLogin(true).then((uid) => {
+    if (uid !== q.uid) quickFail();
+    else if (quick && auth.currentUser && auth.currentUser.uid === q.uid) checkQuick(auth.currentUser);
+  }, quickFail);
+}
+
+/** 確認を待たずに、覚えた鍵で問題データを開いて本体を動かす */
+function startQuick(q) {
+  showLoading('問題データを読み込んでいます…');
+  tryKey(q.key).then(
+    (opened) => {
+      begin({ uid: q.uid, email: q.email }, q.member, opened);
+      // ログインの確認が先に終わっていたら、利用登録と鍵を確かめ直す
+      if (!quick && auth.currentUser && auth.currentUser.uid === q.uid) void recheckGate(auth.currentUser, q);
+    },
+    (e) => {
+      // 鍵が合わない（暗号化し直した）：覚えた鍵を消して、今の鍵を読む今までの手順で開き直す
+      if (/鍵/.test(e.message)) {
+        saveGate(q.uid, null);
+        location.reload();
+        return;
+      }
+      // 問題データを読めない（電波がないなど）：やり直しのボタンを出す
+      showError(e.message, () => startQuick(q));
+    },
+  );
+}
+if (quick) startQuick(quick);
+
 onAuthStateChanged(auth, (user) => {
+  markLogin(user ? user.uid : null);
+  if (quick) return checkQuick(user);
   // 本体が動いたあとにログアウト・別の人に変わったら、最初から開き直す（前の人の記録を画面に残さない）
   if (started) {
     if (!user || user.uid !== started) location.reload();
@@ -239,7 +346,7 @@ onAuthStateChanged(auth, (user) => {
     const fallback = () => {
       if (g === gen) evaluate(null, g);
     };
-    adoptHomeLogin().then((ok) => ok || fallback(), fallback);
+    adoptHomeLogin().then((uid) => uid || fallback(), fallback);
     return;
   }
   evaluate(user, gen);
