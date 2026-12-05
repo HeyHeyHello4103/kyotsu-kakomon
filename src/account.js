@@ -1,7 +1,6 @@
 // 右上の「アカウント」の窓：表示、記録の取り込み・書き出し、招待コードと鍵（管理者）、ログアウト
-import { signOut } from 'firebase/auth';
 import { getDoc, waitForPendingWrites } from 'firebase/firestore';
-import { auth, db } from './firebase.js';
+import { db, signOutAll } from './firebase.js';
 import { esc } from './gate.js';
 import { createInvite, listInvites, normalizeCode, randomCode, stopInvite } from './invite.js';
 import { exportAll, importAll, readExport } from './store.js';
@@ -199,11 +198,11 @@ export function setupAccount({ user, member, keyDoc }) {
     });
   }
 
-  // ログアウト：解いている途中の記録を保存してから
+  // ログアウト：解いている途中の記録を保存してから。勉強ホームからもログアウトする（src/firebase.js の signOutAll）
   $('logout').addEventListener('click', async () => {
     $('logout').disabled = true;
     window.dispatchEvent(new Event('pagehide'));
     await Promise.race([waitForPendingWrites(db), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
-    await signOut(auth);
+    await signOutAll();
   });
 }
