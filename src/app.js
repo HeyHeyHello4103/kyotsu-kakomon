@@ -27,6 +27,7 @@
         印の付いた設問を、つながる間違いのうちいちばん新しい日以降に解くと、その設問の印は消える。
   判断の根拠（物理・化学の設問別）：data/kk/<回のid>.json（設問id → { g:[根拠…], p:要点 }）。答え合わせのあと根拠ごとに ○（同じ根拠で判断できた）・×（できなかった・怪しかった）をつける。
         記録は q の各問の ox（根拠の番号 → "o"/"x"。以前の "t"＝△ は読み込み時に "x" とみなす）。×がある問（△）は解き直しには入れないが、類題で復習の点数では半分の間違いとして数える。
+  解き直しの予定（q の各問の rs）：間違えたら3日後から。正解すると、日が来ていれば外れる。決まりは src/redo.js（2026-12-06 に、手で入れた・外した問が正解しても外れなかったのを直した）。
         設問全体の印：○＝正解で根拠も全部○、△＝正解だが根拠が怪しい（×あり）、×＝答えが違う。
         開いた問の上に、その回の問を大問ごとに色で並べる：緑（○）＝正解で根拠も全部○、黄（△）＝正解だが根拠が怪しい、藍（×）＝答えが違う、点線＝途中。
   英語（科目 eigo、回の id は e<年><m|s>。センター試験は筆記、共通テストはリーディング）：国語と同じく 2021年以前は大問別（mode "b"）、2022〜2026年は大問ごとに時間を測る（mode "t"・per:1）。
@@ -62,6 +63,8 @@
         情報は通し（mode "t"）で、bd:1 があるので大問別（判断の根拠つき）でも解ける（isB）。冊子に空欄の枠があるので、設問の印は冊子に重ねない。
         分野の id は数学ⅠAが ma-、ⅡBCが mb-、情報が jo-。類題は data/rev_x.json・rev_y.json・rev_j.json。
 */
+import { nextRedo, redoNote } from "./redo.js";
+
 export function startApp(env){
   "use strict";
   var $ = function(id){ return document.getElementById(id); };
@@ -72,7 +75,6 @@ export function startApp(env){
   var DIGX = DIG.concat(["a","b","c","d"]);   /* 共通テストのマークシートの a〜d（回に ab:1 があるときだけ出す） */
   var DIGV = DIGX.concat(["-", "±", "e", "f"]);   /* 記録として受け付ける記号（数学の −・±、情報の a〜f も） */
   var KANA = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
-  var RS_DAYS = 3;
 
   var S = {
     data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"koku", view:"t",
@@ -1095,6 +1097,7 @@ export function startApp(env){
     if (done) {
       var t = bTotal(d), rs = d.qs.map(function(id){ return S.rec[id].rs; }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
       h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + (rs ? '<span class="rsflag">解き直し ' + md(rs.due) + "〜</span>" : "") + "</div>";
+      var rnB = redoNote(rs, t.got, t.max, today(), md, "全問正解"); if (rnB) h += '<p class="mline">' + esc(rnB) + "</p>";
       var hr = S.rec[d.qs[0]], hl0 = hr && hr.hist.length ? hr.hist[hr.hist.length - 1] : null, tg0 = tgtD(e, d);
       if (hl0 && hl0.el) h += '<p class="mline tmres' + (hl0.el > tg0 ? " over" : "") + '">' + esc(tmLine(hl0.el, tg0)) + "</p>";
       h += '<p class="ghelp">設問ごとの判断の根拠に、自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×をつけてください。</p>';
@@ -1133,7 +1136,7 @@ export function startApp(env){
       rr.done = true; rr.sc = sc2; tot += sc2.got; mx += sc2.max;
       var hh = { a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }; if (i === 0 && el3) hh.el = el3;
       rr.hist.push(hh); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
-      if (!rr.rsm) rr.rs = sc2.got < sc2.max ? { due:addDays(today(), RS_DAYS) } : (rr.rs && rr.rs.due <= today() ? null : rr.rs);
+      rr.rs = nextRedo(rr.rs, sc2.got, sc2.max, today(), addDays); rr.rsm = false;   /* 解き直しの決まりは src/redo.js */
       queueSave(id);
     });
     renderDrawer(true); renderBadge(); renderBHead(); $("drBody").scrollTop = 0; timerShow();
@@ -1530,6 +1533,7 @@ export function startApp(env){
     else {
       var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
       h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + (r.rs ? '<span class="rsflag">解き直し ' + md(r.rs.due) + "〜</span>" : "") + "</div>";
+      var rn = redoNote(r.rs, r.sc.got, r.sc.max, today(), md); if (rn) h += '<p class="mline">' + esc(rn) + "</p>";
       var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
@@ -1617,7 +1621,7 @@ export function startApp(env){
       var el2 = tmFinish(), sc2 = qScore(q, rr.pick); rr.done = true; rr.sc = sc2;
       var hh = { a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }; if (el2) hh.el = el2;
       rr.hist.push(hh); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
-      if (!rr.rsm) rr.rs = sc2.got < sc2.max ? { due:addDays(today(), RS_DAYS) } : (rr.rs && rr.rs.due <= today() ? null : rr.rs);
+      rr.rs = nextRedo(rr.rs, sc2.got, sc2.max, today(), addDays); rr.rsm = false;   /* 解き直しの決まりは src/redo.js */
       queueSave(s.qid); renderDrawer(true); renderBadge(); renderQHead(); timerShow(); return;
     }
     if (b.id === "goNext") { stepQ(1); return; }
