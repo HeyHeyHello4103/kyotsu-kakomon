@@ -48,6 +48,8 @@
         センター試験の回（2015〜2020年）は解答番号が1回分で通し（restart なし）。2015年の「各2点で順序を問わない」2つの解答番号は groups の set。
         通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の24回の中で、別の回の問）。
+        資料：いくつかの問で使う図・表を、道具の列の下（画面についてくる）に切り出して出す。位置は src/shiryo.js（2021〜2026年）。
+              ほかの図・表やセンター試験の回は「範囲を切り取る」で各自が足せる（この端末だけに ktx:sz:<回>-<大問> で保存）。
   日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
         2022〜2026年は通し演習（mode "t"、60分）。解答番号は1回分で通し（restart なし）。分野の id は h- で始まる（時代ごと＋歴史総合・資料の読み取り）。
         判断の根拠は data/kk/h*.json。類題は data/rev_h.json（2021年以前の設問別の回の問）。
@@ -64,6 +66,7 @@
         分野の id は数学ⅠAが ma-、ⅡBCが mb-、情報が jo-。類題は data/rev_x.json・rev_y.json・rev_j.json。
 */
 import { nextRedo } from "./redo.js";
+import { SHIRYO } from "./shiryo.js";
 
 export function startApp(env){
   "use strict";
@@ -735,6 +738,136 @@ export function startApp(env){
   }
   $("awBtn").addEventListener("click", function(){ S.awOn = !S.awOn; lsSet("ktx:aw", S.awOn); awUpdate(); });
 
+  /* ---------- 資料（地理：いくつかの問で使う図・表を、道具の列の下に切り出して出す。化学の原子量と同じく画面についてくる） ---------- */
+  /* 決まった資料は src/shiryo.js。自分で切り取った範囲はこの端末だけに ktx:sz:<回>-<大問>（[{ pi, r:[左,上,右,下] }]）。
+     表示のオン・オフは ktx:sz（はじめはオン）、大きさは ktx:szz（s・m・l）。資料の無い大問は、ボタンを押したときだけ開く。 */
+  var SZH = { s:20, m:30, l:48 }, SZMAX = 6;   /* 資料の高さ（画面の高さに対する %） */
+  S.szOn = lsGet("ktx:sz", true) !== false;
+  S.szZ = (function(z){ return SZH[z] ? z : "m"; })(lsGet("ktx:szz", "m"));
+  S.szAsk = false; S.szCut = false; S.szKey = "";
+  function szCtx(){
+    var s = S.sess, e = s && S.EX[s.eid];
+    if (!e || s.type !== "d" || e.s !== "chiri") return null;
+    return { e:e, d:s.d, key:"ktx:sz:" + e.id + "-" + s.d };
+  }
+  function szFixed(c){
+    var e = c.e;
+    return (SHIRYO[e.id] || []).filter(function(x){ return x.d === c.d; }).map(function(x){
+      var pi = x.pi;
+      if (!e.pages[pi] || e.pages[pi][1] !== x.b) { pi = -1; e.pages.some(function(p, i){ if (p[1] === x.b) { pi = i; return true; } return false; }); }
+      return pi < 0 ? null : { pi:pi, r:x.r, n:x.n, q:x.q };
+    }).filter(Boolean);
+  }
+  function szMine(c){
+    var a = lsGet(c.key, []);
+    return (Array.isArray(a) ? a : []).filter(function(x){
+      return x && c.e.pages[x.pi] && Array.isArray(x.r) && x.r.length === 4 && x.r.every(function(v){ return typeof v === "number" && v >= 0 && v <= 1; }) && x.r[2] > x.r[0] && x.r[3] > x.r[1];
+    }).slice(0, SZMAX);
+  }
+  function szItems(c){ return szFixed(c).concat(szMine(c).map(function(x, i){ return { pi:x.pi, r:x.r, n:"切り取り" + (i + 1), mine:i }; })); }
+  function szHint(t){ var h = $("szHint"); h.textContent = t || ""; h.hidden = !t; }
+  function szUpdate(){
+    var c = szCtx(), btn = $("szBtn"), box = $("szBox"), key = c ? c.key : "";
+    if (key !== S.szKey) { S.szKey = key; S.szAsk = false; szCutOff(); }
+    if (!c) { btn.hidden = true; box.hidden = true; box.dataset.sig = ""; $("szRow").innerHTML = ""; return; }
+    var items = szItems(c), on = items.length ? S.szOn : S.szAsk;
+    btn.hidden = false; btn.textContent = items.length ? "資料（" + items.length + "）" : "資料";
+    btn.setAttribute("aria-pressed", String(on)); box.hidden = !on;
+    if (!on) { szCutOff(); return; }
+    document.querySelectorAll("[data-szz]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.szz === S.szZ)); });
+    if (!S.szCut) szHint(items.length ? "" : "この大問には、いくつかの問で使う資料の登録がありません。「範囲を切り取る」で、ページの一部をここに出せます（この端末だけに保存）。");
+    var sig = c.e.id + "|" + c.d + "|" + S.szZ + "|" + JSON.stringify(items);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    var h = SZH[S.szZ];
+    $("szRow").innerHTML = items.map(function(x, i){
+      var r = x.r, w = r[2] - r[0], hh = r[3] - r[1], ar = c.e.pages[x.pi][2] || 1.414, A = w / (hh * ar);
+      var cap = esc(x.n) + (x.q && x.q.length ? "<small>（" + x.q.map(function(n){ return "問" + n; }).join("・") + "）</small>" : "");
+      return '<figure class="szfig" data-i="' + i + '" style="width:min(100%,' + (h * A).toFixed(2) + 'vh)"><figcaption><span class="szn">' + cap + "</span>" +
+        '<button type="button" class="szgo" data-szgo="' + i + '" title="冊子のこの資料の所へ移る">元の場所</button>' +
+        (x.mine != null ? '<button type="button" class="szdel" data-szdel="' + x.mine + '" title="この切り取りを消す">×</button>' : "") + "</figcaption>" +
+        '<div class="szimg" style="aspect-ratio:' + A.toFixed(4) + '"><img alt="' + esc(x.n) + '" decoding="async" draggable="false" style="width:' + (100 / w).toFixed(3) + "%;left:" + (-r[0] / w * 100).toFixed(3) + "%;top:" + (-r[1] / hh * 100).toFixed(3) + '%"></div></figure>';
+    }).join("");
+    var eid = c.e.id, tok = sig;
+    items.forEach(function(x, i){
+      var p = c.e.pages[x.pi];
+      pack(eid, pgSf(p)).then(function(buf){
+        if (box.dataset.sig !== tok) return;
+        var img = $("szRow").querySelector('.szfig[data-i="' + i + '"] img'); if (img) img.src = pageURL(eid, x.pi, buf);
+      }).catch(function(){ if (box.dataset.sig === tok) szHint("資料の画像を読み込めませんでした。開き直してください。"); });
+    });
+    S.szList = items;
+  }
+  $("szBtn").addEventListener("click", function(){
+    var c = szCtx(); if (!c) return;
+    if (szItems(c).length) { S.szOn = !S.szOn; lsSet("ktx:sz", S.szOn); } else S.szAsk = !S.szAsk;
+    szUpdate();
+  });
+  document.querySelectorAll("[data-szz]").forEach(function(b){ b.addEventListener("click", function(){ S.szZ = b.dataset.szz; lsSet("ktx:szz", S.szZ); szUpdate(); }); });
+  $("szRow").addEventListener("click", function(ev){
+    var g = ev.target.closest("[data-szgo]"), d = ev.target.closest("[data-szdel]");
+    if (g) { var x = (S.szList || [])[+g.dataset.szgo]; if (x && pageEl(x.pi)) scrollToPos(x.pi, Math.max(0, x.r[1] - 0.02), true); else if (x) szHint("この資料のページは、今開いている冊子の中にありません。"); return; }
+    if (d) {
+      if (!d.dataset.arm) { d.dataset.arm = "1"; d.textContent = "消す？"; d.classList.add("warn"); setTimeout(function(){ if (d.isConnected) { delete d.dataset.arm; d.textContent = "×"; d.classList.remove("warn"); } }, 3000); return; }
+      var c = szCtx(); if (!c) return;
+      var a = szMine(c); a.splice(+d.dataset.szdel, 1);
+      if (a.length) lsSet(c.key, a); else lsDel(c.key);
+      szUpdate();
+    }
+  });
+  /* 範囲を切り取る：オンの間は、ページの上のドラッグを書き込みではなく範囲の選択にする */
+  var szDrag = null;
+  function szCutOff(){
+    if (szDrag) { szDrag.el.remove(); szDrag = null; }
+    if (!S.szCut) return;
+    S.szCut = false; document.body.classList.remove("sz-cut");
+    var b = $("szCut"); b.setAttribute("aria-pressed", "false"); b.textContent = "範囲を切り取る"; szHint("");
+  }
+  $("szCut").addEventListener("click", function(){
+    if (S.szCut) { szCutOff(); szUpdate(); return; }
+    var c = szCtx(); if (!c) return;
+    if (szMine(c).length >= SZMAX) { szHint("切り取りは1つの大問に " + SZMAX + " つまでです。いらないものを × で消してください。"); return; }
+    S.szCut = true; document.body.classList.add("sz-cut");
+    var b = $("szCut"); b.setAttribute("aria-pressed", "true"); b.textContent = "切り取りをやめる";
+    szHint("ここに出したい範囲を、ページの上で斜めにドラッグして囲んでください。");
+  });
+  function szPt(e, pg){ var r = pg.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
+  function szBoxOf(g){ return [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1]), Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])]; }
+  function szDraw(){ var q = szBoxOf(szDrag), st = szDrag.el.style; st.left = q[0] * 100 + "%"; st.top = q[1] * 100 + "%"; st.width = (q[2] - q[0]) * 100 + "%"; st.height = (q[3] - q[1]) * 100 + "%"; }
+  stack.addEventListener("pointerdown", function(e){
+    if (!S.szCut) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    var pg = e.target.closest(".pg"); if (!pg || szDrag || pinch || zg) return;
+    try { pg.setPointerCapture(e.pointerId); } catch (_) {}
+    var el = document.createElement("div"); el.className = "szsel"; pg.appendChild(el);
+    var p = szPt(e, pg); szDrag = { id:e.pointerId, pg:pg, k:+pg.dataset.k, a:p, b:p, el:el }; szDraw();
+  }, true);
+  stack.addEventListener("pointermove", function(e){
+    if (!S.szCut) return;
+    e.stopImmediatePropagation();
+    if (!szDrag || e.pointerId !== szDrag.id) return;
+    e.preventDefault();
+    if (pinch || zg) { szDrag.el.remove(); szDrag = null; return; }
+    szDrag.b = szPt(e, szDrag.pg); szDraw();
+  }, true);
+  function szEnd(e){
+    if (!S.szCut) return;
+    e.stopImmediatePropagation();
+    if (!szDrag || e.pointerId !== szDrag.id) return;
+    var g = szDrag; szDrag = null; g.el.remove();
+    if (e.type === "pointercancel") return;
+    g.b = szPt(e, g.pg); var q = szBoxOf(g).map(function(v){ return Math.round(v * 10000) / 10000; });
+    if (q[2] - q[0] < 0.04 || q[3] - q[1] < 0.03) { szHint("範囲が小さすぎます。もう少し大きく囲んでください。"); return; }
+    var c = szCtx(); if (!c) return;
+    var a = szMine(c).map(function(x){ return { pi:x.pi, r:x.r }; }); a.push({ pi:g.k, r:q });
+    if (!lsSet(c.key, a)) { szHint("保存できませんでした。"); return; }
+    S.szOn = true; lsSet("ktx:sz", true);
+    szCutOff(); szUpdate();
+  }
+  stack.addEventListener("pointerup", szEnd, true);
+  stack.addEventListener("pointercancel", szEnd, true);
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape" && S.szCut) { szCutOff(); szUpdate(); } });
+
   /* ---------- 冊子を並べる ---------- */
   function buildPaper(eid, pis, marks){
     var e = S.EX[eid]; setHz(e.s === "koku");
@@ -745,7 +878,7 @@ export function startApp(env){
       return '<div class="pg" data-k="' + pi + '" data-ar="' + ar + '"><img alt="' + esc(exFull(e) + " 問題冊子 " + (i + 1) + "ページ目") + '" decoding="async" draggable="false">' + mk + '<span class="pnum">' + (i + 1) + "/" + pis.length + "</span></div>";
     }).join("");
     $("empty").hidden = true; sc.hidden = false;
-    awUpdate();
+    awUpdate(); szUpdate();
     layout();
     if (S.hz) {   /* 1ページ目（右端）から。冊子がまるごと見えるように、はじめに一度だけ下へ合わせる */
       hzT = null; sc.scrollLeft = sc.scrollWidth;
@@ -1393,7 +1526,7 @@ export function startApp(env){
     if (s.type === "t" && !s.att) { tickFn(); saveDraft(); }
     if (s.tm) { tickFn(); tmSave(); }
     if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
-    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); auUpdate();
+    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); szUpdate(); auUpdate();
     timerShow();
   }
   function submitTimed(){
