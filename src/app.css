@@ -198,6 +198,23 @@ details.bmemo>summary{font-size:12.5px;color:var(--muted);cursor:pointer;min-hei
 .szimg{position:relative;width:100%;overflow:hidden;background:#fff;border-radius:4px;box-shadow:0 0 0 1px var(--rule)}
 .szimg img{position:absolute;display:block;max-width:none;height:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
 body.sz-cut .pg{touch-action:none;cursor:crosshair}
+/* 数学の数表（正規分布表・三角比の表・常用対数表・平方根の表）：原子量と同じく道具の列の下に出す */
+.ntbox{flex:1 0 100%;border-top:1px solid var(--rule);padding-top:6px;margin-top:2px;min-width:0}
+.ntwrap{overflow:auto;overscroll-behavior:contain;background:var(--paper);border-radius:6px;box-shadow:0 0 0 1px var(--rule);padding:6px 8px 8px}
+.ntttl{margin:0 0 4px;font-weight:700;font-size:14px;text-align:center}
+.ntnote{margin:0 0 6px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.ntfig{width:84px;flex:none;color:var(--ink)}
+.ntblks{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.ntt{border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;line-height:1.35}
+.ntt th,.ntt td{border:1px solid var(--rule);padding:1px 6px;text-align:right;white-space:nowrap}
+.ntt thead th{position:sticky;top:-6px;background:var(--soft);font-weight:600;text-align:center;z-index:1}
+.ntt tbody th{background:var(--soft);font-weight:600;text-align:center}
+.ntt tr:nth-child(5n) td,.ntt tr:nth-child(5n) th{border-bottom-color:var(--muted)}
+.ntt td{cursor:pointer}
+.ntt tr.on td,.ntt tr.on th{background:rgba(211,84,0,.13)}
+.ntt td.on{outline:2px solid #d35400;outline-offset:-2px;font-weight:700}
+.ntt th.on{background:#d35400;color:#fff}
+.ntov{border-top:1px solid currentColor;padding:0 1px}
 .szsel{position:absolute;border:2px dashed #d35400;background:rgba(211,84,0,.12);pointer-events:none;z-index:3}
 
 /* 設問の見出し */
@@ -239,11 +256,11 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 }
 /* 解くあいだは帯をたたんで小さくしておける（タイマーとひらくボタンだけ残す） */
 .tools.mini{width:max-content;max-width:100%;padding:4px 6px;gap:6px}
-.tools.mini > :not(#tCol):not(#timer):not(#auBar):not(#szBox){display:none}
-/* 道具をたたんでも、地理の資料は出したまま（そのときは帯の幅を元に戻す） */
-.tools.mini:has(> #szBox:not([hidden])){width:auto}
-.tools.mini > #szBox{max-width:calc(100vw - 24px)}
-.tools.mini #szBox .szbar{display:none}
+.tools.mini > :not(#tCol):not(#timer):not(#auBar):not(#szBox):not(#ntBox){display:none}
+/* 道具をたたんでも、地理の資料と数学の数表は出したまま（そのときは帯の幅を元に戻す） */
+.tools.mini:has(> #szBox:not([hidden])),.tools.mini:has(> #ntBox:not([hidden])){width:auto}
+.tools.mini > #szBox,.tools.mini > #ntBox{max-width:calc(100vw - 24px)}
+.tools.mini #szBox .szbar,.tools.mini #ntBox .szbar{display:none}
 .zpct{font-size:12px;color:var(--muted);min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
 .timer{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:15px;font-weight:700;padding:2px 10px;border-radius:7px;background:var(--soft)}
 .timer.over{color:var(--ng);background:var(--ngbg)}
