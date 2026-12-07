@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F5F2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121211" media="(prefers-color-scheme: dark)">
 <script>
-  // 表示の明るさ。はじめはライト（アカウントの窓で ライト・ダーク・端末に合わせる を選べる。src/theme.js）
+  // 表示の明るさ。はじめはライト（アカウントの窓で ライト・ダーク・端末に合わせる を選べる。勉強ホームと共通の設定。src/theme.js）
   (function () {
     var t = 'light';
     try { t = localStorage.getItem('kk:theme') || 'light'; } catch (_) {}
@@ -212,6 +212,7 @@
     <p class="note" id="acctWho"></p>
     <section class="acct-sec">
       <h3>表示</h3>
+      <p class="note">勉強ホーム・暗記カード・受験の羅針盤と共通です。</p>
       <div class="seg" id="themeSeg" role="group" aria-label="表示の明るさ">
         <button type="button" data-t="light" aria-pressed="false">ライト</button>
         <button type="button" data-t="dark" aria-pressed="false">ダーク</button>
