@@ -140,6 +140,7 @@
       </div>
       <button type="button" class="tb r2" id="awBtn" aria-pressed="false" aria-controls="awBox" hidden>原子量</button>
       <button type="button" class="tb r2" id="szBtn" aria-pressed="false" aria-controls="szBox" hidden title="いくつかの問で使う図・表を、この下に出す">資料</button>
+      <button type="button" class="tb r2" id="ntBtn" aria-pressed="false" aria-controls="ntBox" hidden title="冊子についている数表を、この下に出す">数表</button>
       <span class="sp r2"></span>
       <button type="button" class="tb r2" id="toQ">先頭へ</button>
       <div class="seg r2" role="group" aria-label="表示の大きさ">
@@ -163,6 +164,19 @@
         </div>
         <p class="szhint" id="szHint" hidden></p>
         <div class="szrow" id="szRow"></div>
+      </div>
+      <!-- 数学：冊子についている数表（正規分布表・三角比の表・常用対数表・平方根の表）。道具の列といっしょに画面についてくる -->
+      <div class="ntbox r2" id="ntBox" hidden>
+        <div class="szbar">
+          <div class="seg" role="group" aria-label="数表の種類" id="ntTabs"></div>
+          <span class="sp"></span>
+          <div class="seg" role="group" aria-label="数表の大きさ">
+            <button type="button" data-ntz="s" aria-pressed="false">小</button>
+            <button type="button" data-ntz="m" aria-pressed="true">中</button>
+            <button type="button" data-ntz="l" aria-pressed="false">大</button>
+          </div>
+        </div>
+        <div class="ntwrap" id="ntWrap"></div>
       </div>
     </div>
     <div class="paper-scroll" id="scroll"><div class="stack" id="stack"></div></div>

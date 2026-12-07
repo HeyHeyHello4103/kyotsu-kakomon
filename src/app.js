@@ -50,6 +50,8 @@
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の24回の中で、別の回の問）。
         資料：いくつかの問で使う図・表を、道具の列の下（画面についてくる）に切り出して出す。位置は src/shiryo.js（2021〜2026年）。
               ほかの図・表やセンター試験の回は「範囲を切り取る」で各自が足せる（この端末だけに ktx:sz:<回>-<大問> で保存）。
+        数表：数学の冊子についている正規分布表・三角比の表・常用対数表・平方根の表を、原子量と同じく道具の列の下に出す。
+              値と、どの回にどの表があるかは src/suhyo.js。表示のオン・オフは ktx:nt、選んだ表は ktx:ntk、大きさは ktx:ntz。
   日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
         2022〜2026年は通し演習（mode "t"、60分）。解答番号は1回分で通し（restart なし）。分野の id は h- で始まる（時代ごと＋歴史総合・資料の読み取り）。
         判断の根拠は data/kk/h*.json。類題は data/rev_h.json（2021年以前の設問別の回の問）。
@@ -67,6 +69,7 @@
 */
 import { nextRedo } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
+import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 
 export function startApp(env){
   "use strict";
@@ -868,6 +871,76 @@ export function startApp(env){
   stack.addEventListener("pointercancel", szEnd, true);
   document.addEventListener("keydown", function(e){ if (e.key === "Escape" && S.szCut) { szCutOff(); szUpdate(); } });
 
+  /* ---------- 数表（数学：冊子についている正規分布表・三角比の表・常用対数表・平方根の表。原子量と同じく道具の列の下に出す） ---------- */
+  /* 冊子の画像は切り抜けないので、src/suhyo.js の計算した値で冊子と同じ形の表を作る。どの回にどの表があるかも src/suhyo.js。
+     表示のオン・オフは ktx:nt（はじめはオフ。原子量と同じ）、最後に選んだ表は ktx:ntk、大きさは ktx:ntz（s・m・l）。 */
+  var NTH = { s:26, m:40, l:62 };   /* 表の高さの上限（画面の高さに対する %） */
+  S.ntOn = !!lsGet("ktx:nt", false);
+  S.ntK = String(lsGet("ktx:ntk", "") || "");
+  S.ntZ = (function(z){ return NTH[z] ? z : "m"; })(lsGet("ktx:ntz", "m"));
+  function ntList(){ var e = S.sess && S.EX[S.sess.eid]; return e ? suhyoFor(e.id) : []; }
+  function ntHtml(t){
+    var h = "", i, j, r, blk;
+    function tbl(head, rows){ return '<table class="ntt"><thead><tr>' + head.map(function(x){ return "<th>" + x + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>"; }
+    function tr(th, tds){ return "<tr><th>" + th + "</th>" + tds.map(function(x){ return "<td>" + x + "</td>"; }).join("") + "</tr>"; }
+    if (t.k === "norm") {
+      var cols = ["0.00", "0.01", "0.02", "0.03", "0.04", "0.05", "0.06", "0.07", "0.08", "0.09"], rows = [];
+      for (i = 0; i < t.rows; i++) rows.push(tr((i / 10).toFixed(1), NORM.slice(i * 10, i * 10 + 10)));
+      h += '<p class="ntnote"><svg class="ntfig" viewBox="0 0 120 54" aria-hidden="true"><path d="M60 8 C 72 8 78 30 92 42 C 100 48 108 49 116 50 L 116 50 L 4 50 C 12 49 20 48 28 42 C 42 30 48 8 60 8 Z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M60 8 C 66 8 70 16 74 24 L 74 50 L 60 50 Z" fill="currentColor" opacity=".35"/><line x1="2" y1="50" x2="118" y2="50" stroke="currentColor" stroke-width="1"/><text x="57" y="53.5" font-size="5">0</text><text x="71" y="53.5" font-size="5">' + t.v + "</text></svg>" +
+        "次の表は，標準正規分布の分布曲線における右図の灰色部分の面積の値をまとめたものである。</p>" + tbl([t.v].concat(cols), rows);
+    } else if (t.k === "sankaku") {
+      blk = [[0, 44], [45, 90]];
+      h += '<div class="ntblks">' + blk.map(function(b){
+        var rows = [];
+        for (i = b[0]; i <= b[1]; i++) rows.push(tr(i + "°", TRIG.slice(i * 3, i * 3 + 3)));
+        return tbl(["角", "正弦<br>（sin）", "余弦<br>（cos）", "正接<br>（tan）"], rows);
+      }).join("") + "</div>";
+    } else if (t.k === "log") {
+      blk = [[10, 54], [55, 99]];
+      h += '<div class="ntblks">' + blk.map(function(b){
+        var rows = [];
+        for (r = b[0]; r <= b[1]; r++) { j = (r - 10) * 10; rows.push(tr((r / 10).toFixed(1), LOG.slice(j, j + 10))); }
+        return tbl(["数", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], rows);
+      }).join("") + "</div>";
+    } else if (t.k === "heiho") {
+      blk = [[1, 25], [26, 50]];
+      h += '<div class="ntblks">' + blk.map(function(b){
+        var rows = [];
+        for (i = b[0]; i <= b[1]; i++) rows.push(tr(String(i), [SQRT[i - 1]]));
+        return tbl(["<i>n</i>", "√<span class=\"ntov\"><i>n</i></span>"], rows);
+      }).join("") + "</div>";
+    }
+    return h;
+  }
+  function ntUpdate(){
+    var list = ntList(), btn = $("ntBtn"), box = $("ntBox"), e = S.sess && S.EX[S.sess.eid];
+    if (!list.length) { btn.hidden = true; box.hidden = true; box.dataset.sig = ""; return; }
+    var cur = list.filter(function(t){ return t.k === S.ntK; })[0] || list[0];
+    btn.hidden = false; btn.textContent = list.length === 1 ? SUHYO_NAME[list[0].k] : "数表";
+    btn.title = list.map(function(t){ return SUHYO_NAME[t.k]; }).join("・") + "を、この下に出す";
+    btn.setAttribute("aria-pressed", String(S.ntOn)); box.hidden = !S.ntOn;
+    if (!S.ntOn) return;
+    $("ntTabs").hidden = list.length < 2;
+    $("ntTabs").innerHTML = list.map(function(t){ return '<button type="button" data-ntk="' + t.k + '" aria-pressed="' + (t === cur) + '">' + SUHYO_NAME[t.k] + "</button>"; }).join("");
+    document.querySelectorAll("[data-ntz]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.ntz === S.ntZ)); });
+    var w = $("ntWrap"); w.style.maxHeight = NTH[S.ntZ] + "vh";
+    var sig = e.id + "|" + cur.k + "|" + (cur.rows || "") + (cur.v || "");
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig; w.innerHTML = '<p class="ntttl">' + SUHYO_NAME[cur.k] + "</p>" + ntHtml(cur); w.scrollTop = 0;
+  }
+  $("ntBtn").addEventListener("click", function(){ S.ntOn = !S.ntOn; lsSet("ktx:nt", S.ntOn); ntUpdate(); });
+  $("ntTabs").addEventListener("click", function(ev){ var b = ev.target.closest("[data-ntk]"); if (!b) return; S.ntK = b.dataset.ntk; lsSet("ktx:ntk", S.ntK); ntUpdate(); });
+  document.querySelectorAll("[data-ntz]").forEach(function(b){ b.addEventListener("click", function(){ S.ntZ = b.dataset.ntz; lsSet("ktx:ntz", S.ntZ); ntUpdate(); }); });
+  /* 値をタップすると、その行と列の見出しに色をつける（読み違えを防ぐ） */
+  $("ntWrap").addEventListener("click", function(ev){
+    var td = ev.target.closest("td"), w = $("ntWrap");
+    w.querySelectorAll(".on").forEach(function(x){ x.classList.remove("on"); });
+    if (!td) return;
+    var tr = td.parentNode, ci = Array.prototype.indexOf.call(tr.children, td), tb = td.closest("table");
+    td.classList.add("on"); tr.classList.add("on");
+    var th = tb.tHead && tb.tHead.rows[0].children[ci]; if (th) th.classList.add("on");
+  });
+
   /* ---------- 冊子を並べる ---------- */
   function buildPaper(eid, pis, marks){
     var e = S.EX[eid]; setHz(e.s === "koku");
@@ -878,7 +951,7 @@ export function startApp(env){
       return '<div class="pg" data-k="' + pi + '" data-ar="' + ar + '"><img alt="' + esc(exFull(e) + " 問題冊子 " + (i + 1) + "ページ目") + '" decoding="async" draggable="false">' + mk + '<span class="pnum">' + (i + 1) + "/" + pis.length + "</span></div>";
     }).join("");
     $("empty").hidden = true; sc.hidden = false;
-    awUpdate(); szUpdate();
+    awUpdate(); szUpdate(); ntUpdate();
     layout();
     if (S.hz) {   /* 1ページ目（右端）から。冊子がまるごと見えるように、はじめに一度だけ下へ合わせる */
       hzT = null; sc.scrollLeft = sc.scrollWidth;
@@ -1526,7 +1599,7 @@ export function startApp(env){
     if (s.type === "t" && !s.att) { tickFn(); saveDraft(); }
     if (s.tm) { tickFn(); tmSave(); }
     if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
-    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); szUpdate(); auUpdate();
+    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); szUpdate(); ntUpdate(); auUpdate();
     timerShow();
   }
   function submitTimed(){
