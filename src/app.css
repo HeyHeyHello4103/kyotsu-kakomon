@@ -208,7 +208,8 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 .ntt{border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;line-height:1.35}
 .ntt th,.ntt td{border:1px solid var(--rule);padding:1px 6px;text-align:right;white-space:nowrap}
 .ntt thead th{position:sticky;top:-6px;background:var(--soft);font-weight:600;text-align:center;z-index:1}
-.ntt tbody th{background:var(--soft);font-weight:600;text-align:center}
+.ntt tbody th{background:var(--soft);font-weight:600;text-align:center;position:sticky;left:-8px}
+.ntt thead th:first-child{left:-8px;z-index:2}
 .ntt tr:nth-child(5n) td,.ntt tr:nth-child(5n) th{border-bottom-color:var(--muted)}
 .ntt td{cursor:pointer}
 .ntt tr.on td,.ntt tr.on th{background:rgba(211,84,0,.13)}

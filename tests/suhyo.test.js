@@ -1,6 +1,6 @@
 // 数学の数表（src/suhyo.js）が冊子の表と同じ値・同じ形か、どの回にどの表を出すかを確かめる。
 import { describe, expect, it } from 'vitest';
-import { NORM, TRIG, LOG, SQRT, suhyoFor } from '../src/suhyo.js';
+import { NORM, TRIG, LOG, SQRT, suhyoFor, suhyoBooklet } from '../src/suhyo.js';
 
 const norm = (z) => NORM[Math.round(z * 100)];           // 行 z の小数第1位まで・列 小数第2位
 const trig = (deg, k) => TRIG[deg * 3 + { sin: 0, cos: 1, tan: 2 }[k]];
@@ -59,30 +59,46 @@ describe('冊子・解説で確かめた値と一致する', () => {
   });
 });
 
-describe('どの回にどの表を出すか', () => {
+describe('冊子についている表（記録）', () => {
+  it('数学ⅡB・ⅡBC はどの回も正規分布表、常用対数表は 2023追試・2025本試（冊子の順に常用対数表が先）', () => {
+    expect(suhyoBooklet('y2015m')).toEqual(['norm']);
+    expect(suhyoBooklet('y2023s')).toEqual(['log', 'norm']);
+    expect(suhyoBooklet('y2025m')).toEqual(['log', 'norm']);
+    expect(suhyoBooklet('y2025s')).toEqual(['norm']);
+  });
+  it('数学ⅠA は 2022本・2022追・2024本・2025追に三角比の表（2025追試は平方根の表も）', () => {
+    expect(suhyoBooklet('x2022m')).toEqual(['sankaku']);
+    expect(suhyoBooklet('x2022s')).toEqual(['sankaku']);
+    expect(suhyoBooklet('x2024m')).toEqual(['sankaku']);
+    expect(suhyoBooklet('x2025s')).toEqual(['sankaku', 'heiho']);
+    expect(suhyoBooklet('x2023m')).toEqual([]);
+  });
+});
+
+describe('どの回にどの表を出すか（数学はどの回も4つすべて）', () => {
   const ks = (id) => suhyoFor(id).map((t) => t.k);
-  it('数学ⅡB・ⅡBC はどの回も正規分布表（センターは u₀・3.0 まで、2021〜2024 は z₀・3.0 まで、2025〜 は 3.5 まで）', () => {
-    expect(suhyoFor('y2015m')).toEqual([{ k: 'norm', rows: 31, v: 'u₀' }]);
-    expect(suhyoFor('y2020s')).toEqual([{ k: 'norm', rows: 31, v: 'u₀' }]);
-    expect(suhyoFor('y2021m')).toEqual([{ k: 'norm', rows: 31, v: 'z₀' }]);
-    expect(suhyoFor('y2024s')).toEqual([{ k: 'norm', rows: 31, v: 'z₀' }]);
-    expect(suhyoFor('y2026m')).toEqual([{ k: 'norm', rows: 36, v: 'z₀' }]);
-    expect(suhyoFor('y2025p')).toEqual([{ k: 'norm', rows: 36, v: 'z₀' }]);
+  it('冊子についている表が先、ほかは 三角比・常用対数・正規分布・平方根 の順', () => {
+    expect(ks('y2025m')).toEqual(['log', 'norm', 'sankaku', 'heiho']);
+    expect(ks('y2015m')).toEqual(['norm', 'sankaku', 'log', 'heiho']);
+    expect(ks('x2025s')).toEqual(['sankaku', 'heiho', 'log', 'norm']);
+    expect(ks('x2023m')).toEqual(['sankaku', 'log', 'norm', 'heiho']);
+    expect(ks('x2025p')).toEqual(['sankaku', 'log', 'norm', 'heiho']);
+    for (const id of ['x2015m', 'x2020s', 'x2021m', 'x2026s', 'y2021s', 'y2026s', 'y2025p']) expect(ks(id)).toHaveLength(4);
   });
-  it('常用対数表は 2023追試・2025本試だけ（冊子の順に、常用対数表が先）', () => {
-    expect(ks('y2023s')).toEqual(['log', 'norm']);
-    expect(ks('y2025m')).toEqual(['log', 'norm']);
-    expect(ks('y2023m')).toEqual(['norm']);
-    expect(ks('y2025s')).toEqual(['norm']);
+  it('冊子についている表には b が付く', () => {
+    expect(suhyoFor('y2025m').filter((t) => t.b).map((t) => t.k)).toEqual(['log', 'norm']);
+    expect(suhyoFor('x2023m').filter((t) => t.b)).toEqual([]);
   });
-  it('数学ⅠA は三角比の表がある回だけ（2025追試は平方根の表も）', () => {
-    expect(ks('x2022m')).toEqual(['sankaku']);
-    expect(ks('x2022s')).toEqual(['sankaku']);
-    expect(ks('x2024m')).toEqual(['sankaku']);
-    expect(ks('x2025s')).toEqual(['sankaku', 'heiho']);
-    for (const id of ['x2015m', 'x2021m', 'x2021s', 'x2023m', 'x2023s', 'x2024s', 'x2025m', 'x2025p', 'x2026m', 'x2026s']) expect(ks(id)).toEqual([]);
+  it('正規分布表の行と見出し（センターは u₀・3.0 まで、2021〜2024 は z₀・3.0 まで、2025〜 は 3.5 まで。ⅠA の回も同じ決まり）', () => {
+    const norm = (id) => suhyoFor(id).find((t) => t.k === 'norm');
+    expect(norm('y2015m')).toEqual({ k: 'norm', rows: 31, v: 'u₀', b: true });
+    expect(norm('y2024s')).toEqual({ k: 'norm', rows: 31, v: 'z₀', b: true });
+    expect(norm('y2026m')).toEqual({ k: 'norm', rows: 36, v: 'z₀', b: true });
+    expect(norm('y2025p')).toEqual({ k: 'norm', rows: 36, v: 'z₀', b: true });
+    expect(norm('x2019m')).toEqual({ k: 'norm', rows: 31, v: 'u₀' });
+    expect(norm('x2025m')).toEqual({ k: 'norm', rows: 36, v: 'z₀' });
   });
   it('数学以外の回には出さない', () => {
-    for (const id of ['c2021m', 'p2015m', 'g2023s', 'k2021m', '', null, undefined]) expect(suhyoFor(id)).toEqual([]);
+    for (const id of ['c2021m', 'p2015m', 'g2023s', 'k2021m', 'j2025m', '', null, undefined]) expect(suhyoFor(id)).toEqual([]);
   });
 });
