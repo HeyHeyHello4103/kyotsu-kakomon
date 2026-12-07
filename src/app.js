@@ -51,7 +51,7 @@
         資料：いくつかの問で使う図・表を、道具の列の下（画面についてくる）に切り出して出す。位置は src/shiryo.js（2021〜2026年）。
               ほかの図・表やセンター試験の回は「範囲を切り取る」で各自が足せる（この端末だけに ktx:sz:<回>-<大問> で保存）。
         数表：数学の冊子についている正規分布表・三角比の表・常用対数表・平方根の表を、原子量と同じく道具の列の下に出す。
-              値と、どの回にどの表があるかは src/suhyo.js。表示のオン・オフは ktx:nt、選んだ表は ktx:ntk、大きさは ktx:ntz。
+              数学はどの回にも4つすべて出す（冊子についている表が先。値と記録は src/suhyo.js）。表示のオン・オフは ktx:nt、選んだ表は ktx:ntk（ⅠA・ⅡBC ごと）、大きさは ktx:ntz。
   日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
         2022〜2026年は通し演習（mode "t"、60分）。解答番号は1回分で通し（restart なし）。分野の id は h- で始まる（時代ごと＋歴史総合・資料の読み取り）。
         判断の根拠は data/kk/h*.json。類題は data/rev_h.json（2021年以前の設問別の回の問）。
@@ -873,10 +873,11 @@ export function startApp(env){
 
   /* ---------- 数表（数学：冊子についている正規分布表・三角比の表・常用対数表・平方根の表。原子量と同じく道具の列の下に出す） ---------- */
   /* 冊子の画像は切り抜けないので、src/suhyo.js の計算した値で冊子と同じ形の表を作る。どの回にどの表があるかも src/suhyo.js。
-     表示のオン・オフは ktx:nt（はじめはオフ。原子量と同じ）、最後に選んだ表は ktx:ntk、大きさは ktx:ntz（s・m・l）。 */
+     表示のオン・オフは ktx:nt（はじめはオフ。原子量と同じ）、最後に選んだ表は ktx:ntk（{ x, y }：ⅠA・ⅡBC ごと）、大きさは ktx:ntz（s・m・l）。 */
   var NTH = { s:26, m:40, l:62 };   /* 表の高さの上限（画面の高さに対する %） */
+  var NT_SHORT = { sankaku:"三角比", log:"常用対数", norm:"正規分布", heiho:"平方根" };   /* 切り替えのボタンの短い名前 */
   S.ntOn = !!lsGet("ktx:nt", false);
-  S.ntK = String(lsGet("ktx:ntk", "") || "");
+  S.ntK = (function(o){ return o && typeof o === "object" && !Array.isArray(o) ? o : {}; })(lsGet("ktx:ntk", {}));   /* 数学ⅠA（x）・数学ⅡBC（y）ごとに最後に選んだ表 */
   S.ntZ = (function(z){ return NTH[z] ? z : "m"; })(lsGet("ktx:ntz", "m"));
   function ntList(){ var e = S.sess && S.EX[S.sess.eid]; return e ? suhyoFor(e.id) : []; }
   function ntHtml(t){
@@ -915,13 +916,13 @@ export function startApp(env){
   function ntUpdate(){
     var list = ntList(), btn = $("ntBtn"), box = $("ntBox"), e = S.sess && S.EX[S.sess.eid];
     if (!list.length) { btn.hidden = true; box.hidden = true; box.dataset.sig = ""; return; }
-    var cur = list.filter(function(t){ return t.k === S.ntK; })[0] || list[0];
+    var sk = e.id.charAt(0), cur = list.filter(function(t){ return t.k === S.ntK[sk]; })[0] || list[0];
     btn.hidden = false; btn.textContent = list.length === 1 ? SUHYO_NAME[list[0].k] : "数表";
     btn.title = list.map(function(t){ return SUHYO_NAME[t.k]; }).join("・") + "を、この下に出す";
     btn.setAttribute("aria-pressed", String(S.ntOn)); box.hidden = !S.ntOn;
     if (!S.ntOn) return;
     $("ntTabs").hidden = list.length < 2;
-    $("ntTabs").innerHTML = list.map(function(t){ return '<button type="button" data-ntk="' + t.k + '" aria-pressed="' + (t === cur) + '">' + SUHYO_NAME[t.k] + "</button>"; }).join("");
+    $("ntTabs").innerHTML = list.map(function(t){ return '<button type="button" data-ntk="' + t.k + '" aria-pressed="' + (t === cur) + '" title="' + SUHYO_NAME[t.k] + '">' + NT_SHORT[t.k] + "</button>"; }).join("");
     document.querySelectorAll("[data-ntz]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.ntz === S.ntZ)); });
     var w = $("ntWrap"); w.style.maxHeight = NTH[S.ntZ] + "vh";
     var sig = e.id + "|" + cur.k + "|" + (cur.rows || "") + (cur.v || "");
@@ -929,7 +930,7 @@ export function startApp(env){
     box.dataset.sig = sig; w.innerHTML = '<p class="ntttl">' + SUHYO_NAME[cur.k] + "</p>" + ntHtml(cur); w.scrollTop = 0;
   }
   $("ntBtn").addEventListener("click", function(){ S.ntOn = !S.ntOn; lsSet("ktx:nt", S.ntOn); ntUpdate(); });
-  $("ntTabs").addEventListener("click", function(ev){ var b = ev.target.closest("[data-ntk]"); if (!b) return; S.ntK = b.dataset.ntk; lsSet("ktx:ntk", S.ntK); ntUpdate(); });
+  $("ntTabs").addEventListener("click", function(ev){ var b = ev.target.closest("[data-ntk]"), e = S.sess && S.EX[S.sess.eid]; if (!b || !e) return; S.ntK[e.id.charAt(0)] = b.dataset.ntk; lsSet("ktx:ntk", S.ntK); ntUpdate(); });
   document.querySelectorAll("[data-ntz]").forEach(function(b){ b.addEventListener("click", function(){ S.ntZ = b.dataset.ntz; lsSet("ktx:ntz", S.ntZ); ntUpdate(); }); });
   /* 値をタップすると、その行と列の見出しに色をつける（読み違えを防ぐ） */
   $("ntWrap").addEventListener("click", function(ev){

@@ -10,6 +10,7 @@
     平方根の表 … 数学Ⅰ・A 2025追試（13ページ）
     常用対数表 … 数学Ⅱ・B 2023追試（38・39ページ）、数学Ⅱ・B・C 2025本試（12・13ページ）
   回の id は x<年><m|s|p>（数学ⅠA）・y<年><m|s|p>（数学ⅡBC）。
+  画面では、ユーザーの希望（12/07）で数学のどの回にも4つの表をすべて出す（上は冊子についている表の記録。出す順に使う）。
 */
 
 /* 正規分布表：P(0 ≦ Z ≦ z₀)。行 0.0〜3.5（36行）× 列 0.00〜0.09。3.0 までしか使わない回は前の31行だけ出す */
@@ -257,11 +258,24 @@ const EXTRA = {
 };
 export const SUHYO_NAME = { norm: "正規分布表", sankaku: "三角比の表", log: "常用対数表", heiho: "平方根の表" };
 
-/* 回の id → その回の冊子についている表（冊子に出てくる順）。[{ k, rows?, v? }] */
-export function suhyoFor(id){
+/* 回の id → その回で出す表。[{ k, rows?, v?, b? }]
+   ユーザーの希望（12/07）で、数学の回にはどの回も4つの表をすべて出す（冊子についているものとして扱う）。
+   並びは、その回の冊子についている表（b:true、冊子に出てくる順）が先、ほかは 三角比・常用対数・正規分布・平方根 の順。 */
+export function suhyoBooklet(id){
   var m = /^([xy])(\d{4})[msp]$/.exec(String(id || "")), out = [];
   if (!m) return out;
-  (EXTRA[id] || []).forEach(function(k){ out.push({ k: k }); });
-  if (m[1] === "y") { var y = +m[2]; out.push({ k: "norm", rows: y >= 2025 ? 36 : 31, v: y >= 2021 ? "z₀" : "u₀" }); }
+  (EXTRA[id] || []).forEach(function(k){ out.push(k); });
+  if (m[1] === "y") out.push("norm");
   return out;
+}
+export function suhyoFor(id){
+  var m = /^([xy])(\d{4})[msp]$/.exec(String(id || ""));
+  if (!m) return [];
+  var y = +m[2], bk = suhyoBooklet(id), ks = bk.concat(["sankaku", "log", "norm", "heiho"].filter(function(k){ return bk.indexOf(k) < 0; }));
+  return ks.map(function(k){
+    var t = { k: k };
+    if (k === "norm") { t.rows = y >= 2025 ? 36 : 31; t.v = y >= 2021 ? "z₀" : "u₀"; }
+    if (bk.indexOf(k) >= 0) t.b = true;
+    return t;
+  });
 }
