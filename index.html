@@ -139,7 +139,7 @@
         <span class="autime" id="auTime" aria-live="off">読み込んでいます…</span>
       </div>
       <button type="button" class="tb r2" id="awBtn" aria-pressed="false" aria-controls="awBox" hidden>原子量</button>
-      <button type="button" class="tb r2" id="szBtn" aria-pressed="false" aria-controls="szBox" hidden title="いくつかの問で使う図・表を、この下に出す">資料</button>
+      <button type="button" class="tb r2" id="szBtn" aria-pressed="false" aria-controls="szWin" hidden title="いくつかの問で使う図・表を、動かせる小窓に出す">資料</button>
       <button type="button" class="tb r2" id="ntBtn" aria-pressed="false" aria-controls="ntBox" hidden title="冊子についている数表を、この下に出す">数表</button>
       <span class="sp r2"></span>
       <button type="button" class="tb r2" id="toQ">先頭へ</button>
@@ -150,21 +150,6 @@
       </div>
       <span class="zpct r2" id="zpct" aria-live="polite"></span>
       <div class="awbox r2" id="awBox" hidden><img id="awImg" alt="この回の表紙にある原子量" decoding="async"></div>
-      <!-- 地理：いくつかの問で使う資料（図・表）。道具の列といっしょに画面についてくる -->
-      <div class="szbox r2" id="szBox" hidden>
-        <div class="szbar">
-          <span class="szttl">この大問の資料</span>
-          <button type="button" class="tb" id="szCut" aria-pressed="false">範囲を切り取る</button>
-          <span class="sp"></span>
-          <div class="seg" role="group" aria-label="資料の大きさ">
-            <button type="button" data-szz="s" aria-pressed="false">小</button>
-            <button type="button" data-szz="m" aria-pressed="true">中</button>
-            <button type="button" data-szz="l" aria-pressed="false">大</button>
-          </div>
-        </div>
-        <p class="szhint" id="szHint" hidden></p>
-        <div class="szrow" id="szRow"></div>
-      </div>
       <!-- 数学：冊子についている数表（正規分布表・三角比の表・常用対数表・平方根の表）。道具の列といっしょに画面についてくる -->
       <div class="ntbox r2" id="ntBox" hidden>
         <div class="szbar">
@@ -206,6 +191,21 @@
 </div>
 
 <button type="button" class="fab" id="openAns" hidden aria-label="マークの欄をひらく" title="マークの欄をひらく">◀</button>
+<!-- 地理：いくつかの問で使う資料（図・表）を出す小窓。上の帯をつかんで動かし、右下の角で大きさを変える。「－」でたたむと「資料」のつまみだけ残る -->
+<section class="szwin" id="szWin" hidden aria-label="この大問の資料">
+  <div class="szhead" id="szHead">
+    <span class="szgrip" aria-hidden="true"></span>
+    <div class="sztabs" id="szTabs"></div>
+    <button type="button" class="szb" id="szGo" title="冊子のこの資料の所へ移る">元の場所</button>
+    <button type="button" class="szb" id="szDel" hidden title="この切り取りを消す">消す</button>
+    <button type="button" class="szb" id="szCut" aria-pressed="false" title="ページの一部を切り取って、この小窓に足す">切り取る</button>
+    <button type="button" class="szb szhide" id="szHide" title="小窓をたたむ（「資料」のつまみだけ残る）" aria-label="小窓をたたむ">－</button>
+  </div>
+  <p class="szhint" id="szHint" hidden></p>
+  <div class="szbody" id="szRow"></div>
+  <div class="szrs" id="szRs" title="ドラッグで大きさを変える"></div>
+</section>
+<button type="button" class="sztab" id="szTab" hidden title="資料の小窓を開く（ドラッグで動かせる）">資料</button>
 <aside class="drawer" id="drawer" hidden aria-labelledby="dr-title">
   <div class="dr-head">
     <h2 id="dr-title">マーク</h2>
