@@ -48,8 +48,8 @@
         センター試験の回（2015〜2020年）は解答番号が1回分で通し（restart なし）。2015年の「各2点で順序を問わない」2つの解答番号は groups の set。
         通しの回はないので、一覧に通しの表は出さない（見出しの年は設問別の回から作る）。形は物理・化学の設問別と同じ（記録・判断の根拠・類題）。
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の24回の中で、別の回の問）。
-        資料：いくつかの問で使う図・表を、道具の列の下（画面についてくる）に切り出して出す。位置は src/shiryo.js（2021〜2026年）。
-              ほかの図・表やセンター試験の回は「範囲を切り取る」で各自が足せる（この端末だけに ktx:sz:<回>-<大問> で保存）。
+        資料：いくつかの問で使う図・表を、動かせる小窓（たためる）に切り出して出す。位置は src/shiryo.js（2021〜2026年）。
+              ほかの図・表やセンター試験の回は「切り取る」で各自が足せる（この端末だけに ktx:sz:<回>-<大問> で保存）。
         数表：数学の冊子についている正規分布表・三角比の表・常用対数表・平方根の表を、原子量と同じく道具の列の下に出す。
               数学はどの回にも4つすべて出す（冊子についている表が先。値と記録は src/suhyo.js）。表示のオン・オフは ktx:nt、選んだ表は ktx:ntk（ⅠA・ⅡBC ごと）、大きさは ktx:ntz。
   日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
@@ -741,13 +741,15 @@ export function startApp(env){
   }
   $("awBtn").addEventListener("click", function(){ S.awOn = !S.awOn; lsSet("ktx:aw", S.awOn); awUpdate(); });
 
-  /* ---------- 資料（地理：いくつかの問で使う図・表を、道具の列の下に切り出して出す。化学の原子量と同じく画面についてくる） ---------- */
+  /* ---------- 資料（地理：いくつかの問で使う図・表を、動かせる小窓に切り出して出す） ---------- */
   /* 決まった資料は src/shiryo.js。自分で切り取った範囲はこの端末だけに ktx:sz:<回>-<大問>（[{ pi, r:[左,上,右,下] }]）。
-     表示のオン・オフは ktx:sz（はじめはオン）、大きさは ktx:szz（s・m・l）。資料の無い大問は、ボタンを押したときだけ開く。 */
-  var SZH = { s:20, m:30, l:48 }, SZMAX = 6;   /* 資料の高さ（画面の高さに対する %） */
+     小窓を開いているか（たたんで「資料」のつまみだけにしているか）は ktx:sz（はじめは開く）。
+     小窓の位置と幅は ktx:szg（{ x, y：画面の幅・高さに対する左上の割合, w：幅 px }）。上の帯をつかんで動かし、右下の角で幅を変える（高さは図に合わせる）。
+     資料の無い大問は、ボタンを押したときだけ小窓を開く（つまみは出さない）。 */
+  var SZMAX = 6, SZMINW = 180;
   S.szOn = lsGet("ktx:sz", true) !== false;
-  S.szZ = (function(z){ return SZH[z] ? z : "m"; })(lsGet("ktx:szz", "m"));
-  S.szAsk = false; S.szCut = false; S.szKey = "";
+  S.szAsk = false; S.szCut = false; S.szKey = ""; S.szSel = 0;
+  S.szG = (function(g){ return g && typeof g === "object" && isFinite(g.x) && isFinite(g.y) && isFinite(g.w) ? g : null; })(lsGet("ktx:szg", null));
   function szCtx(){
     var s = S.sess, e = s && S.EX[s.eid];
     if (!e || s.type !== "d" || e.s !== "chiri") return null;
@@ -768,71 +770,133 @@ export function startApp(env){
     }).slice(0, SZMAX);
   }
   function szItems(c){ return szFixed(c).concat(szMine(c).map(function(x, i){ return { pi:x.pi, r:x.r, n:"切り取り" + (i + 1), mine:i }; })); }
-  function szHint(t){ var h = $("szHint"); h.textContent = t || ""; h.hidden = !t; }
+  function szHint(t){ var h = $("szHint"); h.textContent = t || ""; h.hidden = !t; if ($("szWin").hidden === false) szPlace(); }
+  function szAspect(c, x){ var r = x.r, ar = c.e.pages[x.pi][2] || 1.414; return (r[2] - r[0]) / ((r[3] - r[1]) * ar); }
+  /* 小窓の位置と幅を画面の中におさめる。高さが画面の 85% を超えるときは幅を縮める */
+  function szPlace(){
+    var w = $("szWin"), vw = window.innerWidth, vh = window.innerHeight, g = S.szG, img = $("szRow").firstElementChild;
+    var A = img && +img.dataset.a || 1.5, chrome = w.offsetHeight - $("szRow").offsetHeight;
+    var W = g ? g.w : Math.min(360, vw * 0.88);
+    W = Math.max(Math.min(SZMINW, vw - 16), Math.min(W, vw - 16, (vh * 0.85 - chrome) * A));
+    w.style.width = Math.round(W) + "px";
+    var H = w.offsetHeight, x = g ? g.x * vw : 12, y = g ? g.y * vh : vh - H - 12;
+    x = Math.max(4, Math.min(x, vw - W - 4)); y = Math.max(4, Math.min(y, vh - H - 4));
+    w.style.left = Math.round(x) + "px"; w.style.top = Math.round(y) + "px";
+    var t = $("szTab"); t.style.left = Math.round(x) + "px"; t.style.top = Math.round(Math.max(4, Math.min(y, vh - 40))) + "px";
+  }
+  function szSaveG(){
+    var w = $("szWin"), vw = window.innerWidth, vh = window.innerHeight, r = w.hidden ? $("szTab").getBoundingClientRect() : w.getBoundingClientRect();
+    S.szG = { x: Math.round(r.left / vw * 1e4) / 1e4, y: Math.round(r.top / vh * 1e4) / 1e4, w: Math.round(w.hidden ? (S.szG ? S.szG.w : 360) : r.width) };
+    lsSet("ktx:szg", S.szG);
+  }
   function szUpdate(){
-    var c = szCtx(), btn = $("szBtn"), box = $("szBox"), key = c ? c.key : "";
-    if (key !== S.szKey) { S.szKey = key; S.szAsk = false; szCutOff(); }
-    if (!c) { btn.hidden = true; box.hidden = true; box.dataset.sig = ""; $("szRow").innerHTML = ""; return; }
+    var c = szCtx(), btn = $("szBtn"), win = $("szWin"), tab = $("szTab"), key = c ? c.key : "";
+    if (key !== S.szKey) { S.szKey = key; S.szAsk = false; S.szSel = 0; szCutOff(); }
+    if (!c) { btn.hidden = true; win.hidden = true; tab.hidden = true; win.dataset.sig = ""; $("szRow").innerHTML = ""; return; }
     var items = szItems(c), on = items.length ? S.szOn : S.szAsk;
     btn.hidden = false; btn.textContent = items.length ? "資料（" + items.length + "）" : "資料";
-    btn.setAttribute("aria-pressed", String(on)); box.hidden = !on;
-    if (!on) { szCutOff(); return; }
-    document.querySelectorAll("[data-szz]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.szz === S.szZ)); });
-    if (!S.szCut) szHint(items.length ? "" : "この大問には、いくつかの問で使う資料の登録がありません。「範囲を切り取る」で、ページの一部をここに出せます（この端末だけに保存）。");
-    var sig = c.e.id + "|" + c.d + "|" + S.szZ + "|" + JSON.stringify(items);
-    if (box.dataset.sig === sig) return;
-    box.dataset.sig = sig;
-    var h = SZH[S.szZ];
-    $("szRow").innerHTML = items.map(function(x, i){
-      var r = x.r, w = r[2] - r[0], hh = r[3] - r[1], ar = c.e.pages[x.pi][2] || 1.414, A = w / (hh * ar);
-      var cap = esc(x.n) + (x.q && x.q.length ? "<small>（" + x.q.map(function(n){ return "問" + n; }).join("・") + "）</small>" : "");
-      return '<figure class="szfig" data-i="' + i + '" style="width:min(100%,' + (h * A).toFixed(2) + 'vh)"><figcaption><span class="szn">' + cap + "</span>" +
-        '<button type="button" class="szgo" data-szgo="' + i + '" title="冊子のこの資料の所へ移る">元の場所</button>' +
-        (x.mine != null ? '<button type="button" class="szdel" data-szdel="' + x.mine + '" title="この切り取りを消す">×</button>' : "") + "</figcaption>" +
-        '<div class="szimg" style="aspect-ratio:' + A.toFixed(4) + '"><img alt="' + esc(x.n) + '" decoding="async" draggable="false" style="width:' + (100 / w).toFixed(3) + "%;left:" + (-r[0] / w * 100).toFixed(3) + "%;top:" + (-r[1] / hh * 100).toFixed(3) + '%"></div></figure>';
+    btn.setAttribute("aria-pressed", String(on));
+    tab.hidden = on || !items.length; tab.textContent = "資料（" + items.length + "）";
+    win.hidden = !on;
+    if (!on) { szCutOff(); szPlace(); return; }
+    if (S.szSel >= items.length) S.szSel = Math.max(0, items.length - 1);
+    var cur = items[S.szSel];
+    if (!S.szCut) szHint(items.length ? "" : "この大問には、いくつかの問で使う資料の登録がありません。「切り取る」で、ページの一部をこの小窓に出せます（この端末だけに保存）。");
+    $("szTabs").innerHTML = items.map(function(x, i){
+      var q = x.q && x.q.length ? "<small>" + x.q.map(function(n){ return "問" + n; }).join("・") + "</small>" : "";
+      return '<button type="button" class="szt" data-szsel="' + i + '" aria-pressed="' + (i === S.szSel) + '">' + esc(x.n) + q + "</button>";
     }).join("");
-    var eid = c.e.id, tok = sig;
-    items.forEach(function(x, i){
-      var p = c.e.pages[x.pi];
-      pack(eid, pgSf(p)).then(function(buf){
-        if (box.dataset.sig !== tok) return;
-        var img = $("szRow").querySelector('.szfig[data-i="' + i + '"] img'); if (img) img.src = pageURL(eid, x.pi, buf);
-      }).catch(function(){ if (box.dataset.sig === tok) szHint("資料の画像を読み込めませんでした。開き直してください。"); });
-    });
-    S.szList = items;
-  }
-  $("szBtn").addEventListener("click", function(){
-    var c = szCtx(); if (!c) return;
-    if (szItems(c).length) { S.szOn = !S.szOn; lsSet("ktx:sz", S.szOn); } else S.szAsk = !S.szAsk;
-    szUpdate();
-  });
-  document.querySelectorAll("[data-szz]").forEach(function(b){ b.addEventListener("click", function(){ S.szZ = b.dataset.szz; lsSet("ktx:szz", S.szZ); szUpdate(); }); });
-  $("szRow").addEventListener("click", function(ev){
-    var g = ev.target.closest("[data-szgo]"), d = ev.target.closest("[data-szdel]");
-    if (g) { var x = (S.szList || [])[+g.dataset.szgo]; if (x && pageEl(x.pi)) scrollToPos(x.pi, Math.max(0, x.r[1] - 0.02), true); else if (x) szHint("この資料のページは、今開いている冊子の中にありません。"); return; }
-    if (d) {
-      if (!d.dataset.arm) { d.dataset.arm = "1"; d.textContent = "消す？"; d.classList.add("warn"); setTimeout(function(){ if (d.isConnected) { delete d.dataset.arm; d.textContent = "×"; d.classList.remove("warn"); } }, 3000); return; }
-      var c = szCtx(); if (!c) return;
-      var a = szMine(c); a.splice(+d.dataset.szdel, 1);
-      if (a.length) lsSet(c.key, a); else lsDel(c.key);
-      szUpdate();
+    $("szGo").hidden = !cur; $("szDel").hidden = !(cur && cur.mine != null);
+    var sig = c.e.id + "|" + c.d + "|" + S.szSel + "|" + JSON.stringify(items);
+    if (win.dataset.sig !== sig) {
+      win.dataset.sig = sig;
+      $("szDel").textContent = "消す"; $("szDel").classList.remove("warn"); delete $("szDel").dataset.arm;
+      if (!cur) $("szRow").innerHTML = "";
+      else {
+        var r = cur.r, w = r[2] - r[0], hh = r[3] - r[1], A = szAspect(c, cur);
+        $("szRow").innerHTML = '<div class="szimg" data-a="' + A.toFixed(4) + '" style="aspect-ratio:' + A.toFixed(4) + '"><img alt="' + esc(cur.n) + '" decoding="async" draggable="false" style="width:' + (100 / w).toFixed(3) + "%;left:" + (-r[0] / w * 100).toFixed(3) + "%;top:" + (-r[1] / hh * 100).toFixed(3) + '%"></div>';
+        var eid = c.e.id, tok = sig;
+        pack(eid, pgSf(c.e.pages[cur.pi])).then(function(buf){
+          if (win.dataset.sig !== tok) return;
+          var img = $("szRow").querySelector("img"); if (img) img.src = pageURL(eid, cur.pi, buf);
+        }).catch(function(){ if (win.dataset.sig === tok) szHint("資料の画像を読み込めませんでした。開き直してください。"); });
+      }
     }
+    S.szList = items;
+    szPlace();
+  }
+  function szSetOn(on){
+    var c = szCtx(); if (!c) return;
+    if (szItems(c).length) { S.szOn = on; lsSet("ktx:sz", S.szOn); } else S.szAsk = on;
+    szUpdate();
+  }
+  $("szBtn").addEventListener("click", function(){ szSetOn($("szWin").hidden); });
+  $("szHide").addEventListener("click", function(){ szSetOn(false); });
+  $("szTabs").addEventListener("click", function(ev){ var b = ev.target.closest("[data-szsel]"); if (!b) return; S.szSel = +b.dataset.szsel; szUpdate(); });
+  $("szGo").addEventListener("click", function(){
+    var x = (S.szList || [])[S.szSel];
+    if (x && pageEl(x.pi)) scrollToPos(x.pi, Math.max(0, x.r[1] - 0.02), true); else if (x) szHint("この資料のページは、今開いている冊子の中にありません。");
   });
+  $("szDel").addEventListener("click", function(){
+    var d = $("szDel"), x = (S.szList || [])[S.szSel];
+    if (!x || x.mine == null) return;
+    if (!d.dataset.arm) { d.dataset.arm = "1"; d.textContent = "消す？"; d.classList.add("warn"); setTimeout(function(){ if (d.dataset.arm) { delete d.dataset.arm; d.textContent = "消す"; d.classList.remove("warn"); } }, 3000); return; }
+    var c = szCtx(); if (!c) return;
+    var a = szMine(c); a.splice(x.mine, 1);
+    if (a.length) lsSet(c.key, a); else lsDel(c.key);
+    S.szSel = Math.max(0, S.szSel - 1); szUpdate();
+  });
+  /* 小窓を動かす（上の帯）・幅を変える（右下の角）・つまみを動かす（動かさずに離したら開く） */
+  function szDragger(el, onMove, onEnd){
+    el.addEventListener("pointerdown", function(e){
+      if (e.button > 0 || e.target.closest(".szb")) return;   /* 小窓の操作ボタンからは動かさない（資料の切り替えボタンからは動かせる） */
+      if (e.pointerType !== "mouse") e.preventDefault();
+      var st = { id:e.pointerId, x:e.clientX, y:e.clientY, moved:false, r:$("szWin").hidden ? $("szTab").getBoundingClientRect() : $("szWin").getBoundingClientRect() };
+      function mv(ev){
+        if (ev.pointerId !== st.id) return;
+        var dx = ev.clientX - st.x, dy = ev.clientY - st.y;
+        if (!st.moved && Math.abs(dx) + Math.abs(dy) > 6) { st.moved = true; try { el.setPointerCapture(st.id); } catch (_) {} }   /* 動かし始めてからつかむ（軽いタップはそのまま中のボタンに届く。それまでの動きは window で受ける） */
+        if (st.moved) { ev.preventDefault(); onMove(st, dx, dy); }
+      }
+      function up(ev){
+        if (ev.pointerId !== st.id) return;
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        if (st.moved) { S.szNoClick = true; setTimeout(function(){ S.szNoClick = false; }, 0); }
+        onEnd(st, ev.type === "pointercancel");
+      }
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    });
+  }
+  /* 動かしたあとの click（資料の切り替えボタン・つまみ）は無視する */
+  ["szHead", "szTab"].forEach(function(id){ $(id).addEventListener("click", function(e){ if (S.szNoClick) { e.stopImmediatePropagation(); e.preventDefault(); S.szNoClick = false; } }, true); });
+  function szMoveTo(st, dx, dy){
+    var vw = window.innerWidth, vh = window.innerHeight, w = st.r.width, h = st.r.height;
+    var x = Math.max(4, Math.min(st.r.left + dx, vw - w - 4)), y = Math.max(4, Math.min(st.r.top + dy, vh - h - 4));
+    [$("szWin"), $("szTab")].forEach(function(el){ el.style.left = Math.round(x) + "px"; el.style.top = Math.round(y) + "px"; });
+  }
+  szDragger($("szHead"), szMoveTo, function(st){ if (st.moved) { szSaveG(); szPlace(); } });
+  szDragger($("szTab"), szMoveTo, function(st){ if (st.moved) szSaveG(); });
+  $("szTab").addEventListener("click", function(){ szSetOn(true); });
+  szDragger($("szRs"), function(st, dx){
+    var w = Math.max(SZMINW, Math.min(st.r.width + dx, window.innerWidth - st.r.left - 4));
+    $("szWin").style.width = Math.round(w) + "px";
+  }, function(st){ if (st.moved) { szSaveG(); szPlace(); szSaveG(); } });
+  window.addEventListener("resize", function(){ if (!$("szBtn").hidden) szPlace(); });
   /* 範囲を切り取る：オンの間は、ページの上のドラッグを書き込みではなく範囲の選択にする */
   var szDrag = null;
   function szCutOff(){
     if (szDrag) { szDrag.el.remove(); szDrag = null; }
     if (!S.szCut) return;
     S.szCut = false; document.body.classList.remove("sz-cut");
-    var b = $("szCut"); b.setAttribute("aria-pressed", "false"); b.textContent = "範囲を切り取る"; szHint("");
+    var b = $("szCut"); b.setAttribute("aria-pressed", "false"); b.textContent = "切り取る"; szHint("");
   }
   $("szCut").addEventListener("click", function(){
     if (S.szCut) { szCutOff(); szUpdate(); return; }
     var c = szCtx(); if (!c) return;
     if (szMine(c).length >= SZMAX) { szHint("切り取りは1つの大問に " + SZMAX + " つまでです。いらないものを × で消してください。"); return; }
     S.szCut = true; document.body.classList.add("sz-cut");
-    var b = $("szCut"); b.setAttribute("aria-pressed", "true"); b.textContent = "切り取りをやめる";
-    szHint("ここに出したい範囲を、ページの上で斜めにドラッグして囲んでください。");
+    var b = $("szCut"); b.setAttribute("aria-pressed", "true"); b.textContent = "やめる";
+    szHint("小窓に出したい範囲を、ページの上で斜めにドラッグして囲んでください。");
   });
   function szPt(e, pg){ var r = pg.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
   function szBoxOf(g){ return [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1]), Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])]; }
@@ -865,6 +929,7 @@ export function startApp(env){
     var a = szMine(c).map(function(x){ return { pi:x.pi, r:x.r }; }); a.push({ pi:g.k, r:q });
     if (!lsSet(c.key, a)) { szHint("保存できませんでした。"); return; }
     S.szOn = true; lsSet("ktx:sz", true);
+    S.szSel = szFixed(c).length + a.length - 1;   /* 足した切り取りを出す */
     szCutOff(); szUpdate();
   }
   stack.addEventListener("pointerup", szEnd, true);
