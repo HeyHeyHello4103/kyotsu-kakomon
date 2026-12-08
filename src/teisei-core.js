@@ -61,3 +61,24 @@ export function formatForAI(list) {
   return lines.join('\n');
 }
 
+
+/**
+ * 反映した報告を自動で済みにする（docs/TEISEI.md「済みの印は自動」）。
+ * items：届いた報告、done：public/teisei-done.json の id（AI が反映したもの）、seen：この端末で前に自動で済みにした id。
+ * 未処理で done にあり、まだ自動で済みにしていないものの id を返す（管理者が手で「未処理に戻す」を押したものは、二度と自動では済みにしない）
+ */
+export function autoDoneIds(items, done, seen = []) {
+  const d = new Set(done);
+  const s = new Set(seen);
+  return items.filter((r) => r.st !== 'done' && d.has(r.id) && !s.has(r.id)).map((r) => r.id);
+}
+
+/** docs/TEISEI.md の「反映の記録」の表から id を取り出す（テストで public/teisei-done.json と食い違わないか確かめる） */
+export function logIds(md) {
+  const log = String(md).split('## 反映の記録')[1] || '';
+  return log
+    .split('\n')
+    .map((l) => l.split('|').map((c) => c.trim()))
+    .filter((c) => c.length > 3 && /^[A-Za-z0-9]{10,40}$/.test(c[2]))
+    .map((c) => c[2]);
+}

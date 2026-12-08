@@ -103,3 +103,25 @@ describe('AIが読む道具（tools/teisei.mjs）', () => {
     expect(doc).toContain('## 反映の記録');
   });
 });
+
+import { autoDoneIds, logIds } from '../src/teisei-core.js';
+
+describe('反映した報告を自動で済みにする', () => {
+  const items = [
+    { id: 'aaaaaaaaaa', st: 'new' },
+    { id: 'bbbbbbbbbb', st: 'done' },
+    { id: 'cccccccccc', st: 'new' },
+    { id: 'dddddddddd', st: 'new' },
+  ];
+  it('未処理で、反映済みの一覧にあり、まだ自動で済みにしていないものだけ', () => {
+    expect(autoDoneIds(items, ['aaaaaaaaaa', 'bbbbbbbbbb', 'dddddddddd'], ['dddddddddd'])).toEqual(['aaaaaaaaaa']);
+    expect(autoDoneIds(items, [])).toEqual([]);
+  });
+  it('docs/TEISEI.md の反映の記録の id は、すべて public/teisei-done.json にある', () => {
+    const md = readFileSync(new URL('../docs/TEISEI.md', import.meta.url), 'utf8');
+    const done = JSON.parse(readFileSync(new URL('../public/teisei-done.json', import.meta.url), 'utf8'));
+    const ids = logIds(md);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.filter((id) => !done.includes(id))).toEqual([]);
+  });
+});

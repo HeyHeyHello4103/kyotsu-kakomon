@@ -12,11 +12,12 @@ import {
   limit,
   orderBy,
   query,
+  where,
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
-import { COL, KIND_NAME, KINDS, MAXTEXT, formatForAI, makeReport, when } from './teisei-core.js';
+import { COL, KIND_NAME, KINDS, MAXTEXT, autoDoneIds, formatForAI, makeReport, when } from './teisei-core.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -118,18 +119,53 @@ async function isAdmin() {
   }
 }
 
+/* ---------- 反映した報告を自動で済みにする（管理者がサイトを開いたとき。docs/TEISEI.md） ----------
+ * AI が直した報告の id は public/teisei-done.json に入れて公開する。管理者の端末がそれを読み、
+ * 未処理のまま残っているものを済みにする（済みにできるのはルールで管理者だけなので、管理者の端末で行う）。
+ * 一度自動で済みにした id は端末に覚え、管理者が「未処理に戻す」を押したものは二度と自動では済みにしない。 */
+const SEEN_KEY = 'kk-teisei-auto';
+async function autoDone() {
+  let done = [];
+  try {
+    const res = await fetch(new URL('teisei-done.json', document.baseURI), { cache: 'no-store' });
+    if (!res.ok) return;
+    done = await res.json();
+  } catch {
+    return;
+  }
+  if (!Array.isArray(done) || !done.length) return;
+  let seen = [];
+  try {
+    seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+  } catch {
+    seen = [];
+  }
+  const snap = await getDocs(query(collection(db, COL), where('st', '==', 'new')));
+  const ids = autoDoneIds(snap.docs.map((d) => ({ id: d.id, ...d.data() })), done, seen);
+  for (const id of ids) {
+    try {
+      await updateDoc(doc(db, COL, id), { st: 'done' });
+      seen.push(id);
+    } catch {
+      // 済みにできなかったものは、次に開いたときにもう一度
+    }
+  }
+  if (ids.length) localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-500)));
+}
+
 let setupDone = false;
 export async function setupTeisei() {
   if (setupDone) return;
   setupDone = true;
   if (!(await isAdmin())) return;
+  autoDone().catch(() => {});
   const box = document.querySelector('#acct .box');
   if (!box) return;
   const sec = document.createElement('section');
   sec.className = 'acct-sec';
   sec.id = 'acctTs';
   sec.innerHTML = `<details id="tsAdm"><summary><h3>届いた訂正（管理者）</h3></summary>
-    <p class="note">利用者が冊子の画面の「訂正」から送ったものです。AIに「訂正を反映して」と頼むと、まだ済みにしていないものを読んで直します。</p>
+    <p class="note">利用者が冊子の画面の「訂正」から送ったものです。AIに「訂正を反映して」と頼むと、まだ済みにしていないものを読んで直します。AIが直したものは、管理者がサイトを開いたときに自動で済みになります。</p>
     <div class="acts"><button type="button" class="tb" id="tsReload">読み直す</button><button type="button" class="tb" id="tsCopy">AIに渡す文をコピー</button></div>
     <p class="note" id="tsAMsg" role="status"></p>
     <ul class="tslist" id="tsList"></ul></details>`;
