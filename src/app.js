@@ -70,6 +70,7 @@
 import { nextRedo } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
+import { openTeisei, setupTeisei } from "./teisei.js";
 
 export function startApp(env){
   "use strict";
@@ -724,6 +725,18 @@ export function startApp(env){
     var k = e.key.toLowerCase();
     if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
   });
+  /* ---------- 訂正の報告（src/teisei.js、docs/TEISEI.md）：開いている回・大問・設問・ページを付けて送る ---------- */
+  function tsCtx(){
+    var s = S.sess; if (!s) return null;
+    var e = S.EX[s.eid]; if (!e) return null;
+    var ds = s.type === "t" ? (s.dais || []) : [s.d], qs = [];
+    ds.forEach(function(n){ var d = daiOf(e.id, n); if (d) d.qs.forEach(function(id){ var q = S.Q[id]; if (q) qs.push({ id:id, d:q.d, ref:exFull(e) + "　第" + q.d + "問 " + qLab(q) }); }); });
+    var pg = -1, top = Math.max(0, $("tools").getBoundingClientRect().bottom) + 40;
+    pages().some(function(p){ if (p.getBoundingClientRect().bottom > top) { pg = +p.dataset.k; return true; } return false; });
+    return { eid:e.id, exam:exFull(e), subj:e.s, d:ds.length === 1 ? ds[0] : 0, pg:pg, qs:qs, cur:s.qid || null };
+  }
+  $("tsBtn").addEventListener("click", function(){ openTeisei(tsCtx()); });
+  setupTeisei();
   var clearArm = null;
   $("clear").addEventListener("click", function(){
     var b = $("clear");
