@@ -6,9 +6,12 @@
     env.lsPrefix               … この端末に保存するときのキーの頭
 
   共通テスト過去問演習（物理・化学）
-  ・通し演習：2022〜2026年の共通テスト（本試・追試）は、60分で1回分を通して解くだけ（大問ごと・1問ずつでは解けない）。
-             得点表には大問ごとの得点を出す。
+  ・通し演習：2022〜2026年の共通テスト（本試・追試）は、60分で1回分を通して解く。得点表には大問ごとの得点を出す。
   ・設問別：2021年以前（共通テスト第1・第2日程、センター試験 2002〜2020年）を1問ずつ解く。分野で絞り込める。
+  ・通しの回も設問別・大問別で解ける（2026-12-09 から。ユーザーの希望）：1問ずつ解く科目（物理・化学・生物・日本史・公共，倫理）の通しの回には qd:1（isD）、
+    大問ずつ解く科目（国語・英語・リスニング・数学・情報・公共，政治・経済）の通しの回には bd:1（isB）。通し演習はそのまま残り、記録も別
+    （通しは t・dr、設問別・大問別は q。書き込みのキーも t-… と q-…・b-… で分かれる）。問ごとの最新の結果は、通しと設問別・大問別の新しい方（latestOf）。
+    通しの回の判断の根拠は、data/kk にある回（情報・公共，政治・経済）のほかはまだない（「準備中」と出る）。
   問題：data/q.json（サイトでは public/enc/data/q.json.bin に暗号化して置き、env.fetchPlain で復号して読む）（exams：回・大問・ページ・正解と配点、qs：設問ごとの位置・解答番号・分野）。
         問題冊子のページ画像は img/<回>.webp に1回分をつなげて入れ、pages の [位置, 長さ, 縦横比] で切り出す。
         pages の4つ目に文字があるページは img/<回>_<文字>.webp から切り出す（国語の現代文は "g"。開いた冊子に要るファイルだけ読む）。
@@ -66,6 +69,7 @@
         「両方正解で3点」は groups（p:3）。「1なら4、2なら3」のような組合せの正解は groups の alts（全部満点）。2つ正解のある解答番号は a に "1|2"。
   英語リスニング（科目 listen、回の id は l<年><m|s>）：音声は audio/<回>.mp3（暗号化して、本体ではなく別のリポジトリ kyotsu-kakomon-data の enc/audio/ に置き、そのサイトから読む。src/data-sites.js）。回の au:1 で音声あり。
     2021年以前は大問別（mode "b"）で、大問の at:[始め, 終わり]（秒）の部分だけ流す。2022年以降は通し（mode "t"）で最初から流す。判断の根拠はまだない（放送文がないため）。
+    2022年以降の通しの回も bd:1 で大問別に解ける。その at は音声の無音の並び（大問の終わりの長い間 → 約5秒の案内 → 約1.6秒の間）から出した（2021年の at と0.05秒以内で一致することを確かめた）。
   数学（科目 math1＝数学ⅠA、回の id は x<年><m|s|p>／math2＝数学ⅡB・ⅡBC、y…）と情報（科目 joho、回の id は j<年><m|s|p>）：
         p は 2025年の試作問題（ses "試作問題"）。回に kana:1 があり、解答番号は空欄の片仮名（rows の k は「大問-何番目の空欄」、ア＝1。keyLabel で片仮名にする）。
         マークの記号は回の mk（数学は −・±・0〜9、ⅡBなどは a〜d も。情報は 0〜9・a〜f）。記録の "-" はマイナス。
@@ -1073,8 +1077,9 @@ export function startApp(env){
 
   /* ---------- 設問別（2021年以前） ---------- */
   function daiOf(eid, n){ var e = S.EX[eid]; return e ? e.dai.filter(function(x){ return x.n === n; })[0] : null; }
-  function isB(e){ return !!e && (e.mode === "b" || !!e.bd); }   /* 大問別で解ける回：b（国語・英語・数学の2021年以前）と、通しの回で bd:1 のもの（情報） */
-  function isDrill(e){ return !!e && (e.mode === "d" || isB(e)); }   /* d：物理・化学の設問別、b：国語などの大問別 */
+  function isB(e){ return !!e && (e.mode === "b" || !!e.bd); }   /* 大問別で解ける回：b（国語・英語・数学の2021年以前）と、通しの回で bd:1 のもの（国語・英語・数学・リスニング・情報の通しの回） */
+  function isD(e){ return !!e && (e.mode === "d" || (!!e.qd && !isB(e))); }   /* 1問ずつ解ける回：d（物理・化学などの設問別）と、通しの回で qd:1 のもの（物理・化学・生物・日本史・公共，倫理の通しの回） */
+  function isDrill(e){ return !!e && (isD(e) || isB(e)); }   /* d：物理・化学の設問別、b：国語などの大問別 */
   function drillExams(){ return S.data.exams.filter(function(e){ return e.s === S.subj && isDrill(e); }); }
   function hitQ(id){ return !(S.noOld && dhOf(id) && dhOf(id).k && !(S.sess && S.sess.qid === id)) && (!S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; })) && (!revOn() || !!RQ()[id] || !!(S.sess && S.sess.qid === id)); }
 
@@ -1169,7 +1174,7 @@ export function startApp(env){
   function openQ(qid){
     var q = S.Q[qid]; if (!q) return;
     if (isB(S.EX[q.e])) { if (S.sess && S.sess.type === "b" && S.sess.eid === q.e && S.sess.d === q.d) bFocus(qid, true); else openB(q.e, q.d, qid); return; }   /* 国語・数学などは大問ごと開く */
-    if (S.EX[q.e].mode !== "d") return;   /* 通しの回（2022〜2026年）の問は1問ずつでは開かない */
+    if (!isD(S.EX[q.e])) return;   /* 通しだけの回の問は1問ずつでは開かない（qd:1 の通しの回は開ける） */
     var e = S.EX[q.e], d = daiOf(q.e, q.d);
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
@@ -2100,7 +2105,8 @@ export function startApp(env){
     var dRange = ys.length ? Math.min.apply(null, ys) + "〜" + Math.max.apply(null, ys) + "年" : "";
     var newS = S.subj === "math1" || S.subj === "math2" || S.subj === "joho" || S.subj === "listen";
     $("tFoldT").textContent = k ? "2022〜2026年（大問ごとに時間を測る）" : newS ? tRange + "（" + mins.join("・") + "分通し）" : "2022〜2026年（60分通し）";
-    $("dH").textContent = newS ? (S.subj === "joho" ? "大問別（判断の根拠つき）" : dRange + "（大問別）") : b ? "2021年以前（大問別）" : hasT || !ys.length ? "2021年以前（設問別）" : dRange + "（設問別）";
+    /* 通しの回も設問別・大問別で解けるので、見出しの年は設問別・大問別の回から作る */
+    $("dH").textContent = S.subj === "joho" ? "大問別（判断の根拠つき）" : (dRange || "2021年以前") + (b ? "（大問別）" : "（設問別）");
     $("tHistH").textContent = k ? "時間を測った結果" : "通しの結果";
     $("lProgH").textContent = b ? "回ごとの進み具合（大問別）" : "回ごとの進み具合（設問別）";
   }
@@ -2166,10 +2172,10 @@ export function startApp(env){
   function latestOf(id){
     var q = S.Q[id], e = S.EX[q.e];
     var r = S.rec[id], hd = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
-    if (e.mode === "t") {   /* 通しの回は最後の通し。大問別でも解ける回（情報）は、大問別の記録の方が新しければそちら */
+    if (e.mode === "t") {   /* 通しの回は最後の通し。設問別・大問別でも解ける回（qd・bd）は、そちらの記録の方が新しければそちら */
       var a = attemptsOf(e.id).filter(function(x){ return x.dais.indexOf(q.d) >= 0; })[0];
       var r0 = a ? qScore(q, a.picks) : null, ht = r0 && r0.max ? { got:r0.got, max:r0.max, d:a.at } : null;
-      if (hd && isB(e) && (!ht || (hd.d || "") >= (ht.d || ""))) return hd;
+      if (hd && isDrill(e) && (!ht || (hd.d || "") >= (ht.d || ""))) return hd;
       return ht;
     }
     return hd;
@@ -2272,7 +2278,7 @@ export function startApp(env){
     routing = true;
     try {
       var h = (location.hash || "").slice(1), ok = false, id = h.slice(2);
-      if (h.indexOf("q-") === 0 && S.Q[id] && S.EX[S.Q[id].e].mode === "d") { ok = true; if (!(S.sess && S.sess.qid === id)) openQ(id); }
+      if (h.indexOf("q-") === 0 && S.Q[id] && isD(S.EX[S.Q[id].e])) { ok = true; if (!(S.sess && S.sess.qid === id)) openQ(id); }
       else if (h.indexOf("b-") === 0) {
         var bp = id.lastIndexOf("-"), be = id.slice(0, bp), bn = +id.slice(bp + 1);
         if (S.EX[be] && isB(S.EX[be]) && daiOf(be, bn)) { ok = true; if (!(S.sess && S.sess.type === "b" && S.sess.eid === be && S.sess.d === bn)) openB(be, bn); }
