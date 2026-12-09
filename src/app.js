@@ -1300,14 +1300,56 @@ export function startApp(env){
     var lab = exLabel(e) + " 合計 " + (t.n ? t.tot + "点" : "記録なし") + "（" + t.full + "点満点" + (t.all ? "" : "、途中") + "）";
     return '<td><span class="cell ' + (t.all ? shade(t.tot, t.full) : "empty") + '" aria-label="' + esc(lab) + '"><span class="n">' + (t.n ? t.tot : "") + "<small>/" + t.full + "</small></span>" + (sub ? '<span class="s' + (t.all ? "" : " faint") + '">' + esc(sub) + "</span>" : "") + "</span></td>";
   }
+  /* ---------- 課程ごとの区切り（一覧の表・記録の進み具合） ----------
+     行には年と本試・追試だけを出し、課程が変わるところで区切って、左の列に「現行課程」「旧課程」「以前の課程」を出す（2026-12-09 ユーザーの希望）。
+     現行課程＝2025年から（「（旧課程）」と付いた回を除く）。旧課程＝2016〜2024年の回と同じ科目名の回（物理・化学の2015年の新課程の回もここ）。
+     以前の課程＝それより前の科目名の回（物理Ⅰ・物理ⅠB・国語Ⅰ・Ⅱなど）。
+     科目の中で科目名がいくつかある（倫理と公共，倫理など）ときは、科目名ごとに区切り、区切りに科目名も小さく出す。 */
+  var ERA_LAB = ["現行課程", "旧課程", "以前の課程"], ERA_OLD = {}, ERA_MULTI = {};
+  function courseOf(e){ return String(e.course || "").replace("（旧課程）", ""); }
+  function eraOf(e){
+    if (e.y >= 2025 && String(e.course || "").indexOf("旧課程") < 0) return 0;
+    var o = ERA_OLD[e.s];
+    if (!o) { o = ERA_OLD[e.s] = {}; S.data.exams.forEach(function(x){ if (x.s === e.s && x.y >= 2016 && x.y <= 2024) o[courseOf(x)] = 1; }); }
+    return o[courseOf(e)] ? 1 : 2;
+  }
+  function multiCourse(s){
+    if (ERA_MULTI[s] === undefined) { var c = {}; S.data.exams.forEach(function(x){ if (x.s === s) c[courseOf(x)] = 1; }); ERA_MULTI[s] = Object.keys(c).length > 1; }
+    return ERA_MULTI[s];
+  }
+  /* list：回の並び（または { e } の並び）。課程ごとのまとまり [{ era, sub, items }] を、新しい課程から順に返す（同じ課程の中は元の順） */
+  function eraGroups(list){
+    var keys = [], G = {};
+    list.forEach(function(it){
+      var e = it.e || it, multi = multiCourse(e.s), era = eraOf(e), sub = multi ? courseOf(e) : "", k = era + "|" + sub;
+      if (!G[k]) { G[k] = { era:era, sub:sub, items:[] }; keys.push(k); }
+      G[k].items.push(it);
+    });
+    var ord = keys.slice();
+    return keys.sort(function(a, b){ return G[a].era - G[b].era || ord.indexOf(a) - ord.indexOf(b); }).map(function(k){ return G[k]; });
+  }
+  /* 区切りを出すか：まとまりが2つ以上か、1つでも科目名を出すとき（倫理・政経の通しは「現行課程 公共，倫理」） */
+  function eraShow(gs){ return gs.length > 1 || (gs.length === 1 && !!gs[0].sub); }
+  /* 表：rows は [{ e, h：<tr> の中身（行の見出しの <th> から） }]。thead の頭に足す <th> と tbody の中身を返す */
+  function eraTable(tbl, rows){
+    var gs = eraGroups(rows), show = eraShow(gs);
+    $(tbl).classList.toggle("hasg", show);
+    var body = gs.map(function(g, gi){
+      return g.items.map(function(r, i){
+        var lab = !show || i ? "" : '<th scope="rowgroup" class="kgrp" rowspan="' + g.items.length + '"><div class="gv"><span>' + ERA_LAB[g.era] + "</span>" + (g.sub && g.items.length > 1 ? "<small>" + esc(g.sub) + "</small>" : "") + "</div></th>";
+        return "<tr" + (show && gi && !i ? ' class="gtop"' : "") + ">" + lab + r.h + "</tr>";   /* 課程の変わり目に線 */
+      }).join("");
+    }).join("");
+    return { head:show ? '<th scope="col" class="kgrp" aria-label="課程"></th>' : "", body:body };
+  }
   function renderDGrid(){
     if (bSubj(S.subj)) return renderDGridK();
     S.RQ = null;
     var ex = drillExams(), nd = Math.max.apply(null, ex.map(function(e){ return e.dai.length; }).concat([1]));
-    var h = '<thead><tr><th scope="col">回</th>';
+    var h = '<th scope="col">回</th>';
     for (var i = 1; i <= nd; i++) h += '<th scope="col">第' + i + "問</th>";
     h += '<th scope="col">合計</th></tr></thead><tbody>';
-    var rows = 0;
+    var R = [];
     ex.forEach(function(e){
       var cells = "", any = false;
       for (var n = 1; n <= nd; n++) {
@@ -1321,11 +1363,11 @@ export function startApp(env){
         cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small></span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       }
       if (!any) return;
-      rows++;
-      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + totalCell(e) + "</tr>";
+      R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
     });
-    $("dGrid").innerHTML = h + "</tbody>";
-    $("dEmpty").hidden = rows > 0;
+    var T = eraTable("dGrid", R);
+    $("dGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
+    $("dEmpty").hidden = R.length > 0;
   }
   function openDaiQ(key){
     var p = key.lastIndexOf("-"), d = daiOf(key.slice(0, p), +key.slice(p + 1)); if (!d) return;
@@ -1345,7 +1387,7 @@ export function startApp(env){
   function hitD(d){ return d.qs.some(hitQ); }
   function renderDGridK(){
     S.RQ = null;
-    var ex = drillExams(); KCOLS = kcolsOf(ex); var h = '<thead><tr><th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>', rows = 0;
+    var ex = drillExams(); KCOLS = kcolsOf(ex); var h = '<th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>', R = [];
     ex.forEach(function(e){
       var cells = "", any = false;
       KCOLS.forEach(function(c){
@@ -1359,11 +1401,11 @@ export function startApp(env){
         cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small></span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       });
       if (!any) return;
-      rows++;
-      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b>" + (e.course.length > 2 ? "<span>" + esc(e.course) + "</span>" : "") + "</span></th>" + cells + totalCell(e) + "</tr>";
+      R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
     });
-    $("dGrid").innerHTML = h + "</tbody>";
-    $("dEmpty").hidden = rows > 0;
+    var T = eraTable("dGrid", R);
+    $("dGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
+    $("dEmpty").hidden = R.length > 0;
   }
   /* 前・次の大問は一覧の並び（絞り込み中は当てはまる大問だけ） */
   function bNav(){ var L = []; drillExams().forEach(function(e){ e.dai.forEach(function(d){ if (hitD(d) || (S.sess && S.sess.eid === e.id && S.sess.d === d.n)) L.push(e.id + "-" + d.n); }); }); return L; }
@@ -2022,34 +2064,36 @@ export function startApp(env){
   function renderGrid(){
     if (perSubj(S.subj)) return renderGridK();
     var ex = timedExams(), nd = Math.max.apply(null, ex.map(function(e){ return e.dai.length; }));
-    var h = '<thead><tr><th scope="col">回</th>';
+    var h = '<th scope="col">回</th>';
     for (var i = 1; i <= nd; i++) h += '<th scope="col">第' + i + "問</th>";
     h += '<th scope="col">合計</th></tr></thead><tbody>';
     var allAtt = 0, sum = 0, sumMax = 0;
+    var R = [];
     ex.forEach(function(e){
       var at = attemptsOf(e.id), drFull = S.dr[scopeKey(e.id, e.dai.map(function(d){ return d.n; }))];
       allAtt += at.length;
-      h += '<tr><th scope="row"><button type="button" class="ybtn" data-full="' + e.id + '"><b>▶ ' + esc(exLabel(e)) + '</b>' + (drFull ? "<span>途中 " + fmtT(drFull.el) + "</span>" : "") + "</button></th>";
+      var rh = '<th scope="row"><button type="button" class="ybtn" data-full="' + e.id + '"><b>▶ ' + esc(exLabel(e)) + '</b>' + (drFull ? "<span>途中 " + fmtT(drFull.el) + "</span>" : "") + "</button></th>";
       var tot = 0, tmax = 0, all = true;
       for (var n = 1; n <= nd; n++) {
         var d = e.dai.filter(function(x){ return x.n === n; })[0];
-        if (!d) { h += "<td></td>"; continue; }
+        if (!d) { rh += "<td></td>"; continue; }
         var a = at[0];
         if (a) {
           var g = grade(e, a.picks, [n]);
           tot += g.sc[n]; tmax += g.mx[n];
-          h += '<td><button type="button" class="cell ' + shade(g.sc[n], g.mx[n]) + '" data-att="' + a.id + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問 " + g.sc[n] + "点、結果を見る") + '"><span class="n">' + g.sc[n] + "<small>/" + g.mx[n] + '</small></span><span class="s">' + esc(md(a.at)) + "</span></button></td>";
+          rh += '<td><button type="button" class="cell ' + shade(g.sc[n], g.mx[n]) + '" data-att="' + a.id + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問 " + g.sc[n] + "点、結果を見る") + '"><span class="n">' + g.sc[n] + "<small>/" + g.mx[n] + '</small></span><span class="s">' + esc(md(a.at)) + "</span></button></td>";
         } else {
           all = false;
-          h += '<td><span class="cell empty" aria-label="' + esc("第" + n + "問 記録なし（" + d.pts + "点満点）") + '"><span class="n">/' + d.pts + '</span></span></td>';
+          rh += '<td><span class="cell empty" aria-label="' + esc("第" + n + "問 記録なし（" + d.pts + "点満点）") + '"><span class="n">/' + d.pts + '</span></span></td>';
         }
       }
       if (all && tmax) { sum += tot; sumMax += tmax; }
       var full100 = fullPts(e);
-      h += '<td>' + (all ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="s">' + at.length + "回</span></span>" : '<span class="cell empty"><span class="n">/' + full100 + "</span></span>") + "</td></tr>";
+      rh += '<td>' + (all ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="s">' + at.length + "回</span></span>" : '<span class="cell empty"><span class="n">/' + full100 + "</span></span>") + "</td>";
+      R.push({ e:e, h:rh });
     });
-    h += "</tbody>";
-    $("tGrid").innerHTML = h;
+    var T = eraTable("tGrid", R);
+    $("tGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
     $("tLegend").innerHTML = '<span>得点率</span><span class="grad"><i class="g5"></i><i class="g4"></i><i class="g3"></i><i class="g2"></i><i class="g1"></i><i class="g0"></i></span><span>100%〜50%</span><span><i class="pk"></i>50%未満</span>';
     /* 上の「解いた回数・通しの平均・まだ解いていない回」は出さない */
     var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
@@ -2064,28 +2108,31 @@ export function startApp(env){
   /* 国語の2022〜2026年：大問ごとに時間を測る。マスは大問ごとの最新の結果（点数とかかった時間） */
   function lastAttD(eid, n){ return attemptsOf(eid).filter(function(a){ return a.dais.indexOf(n) >= 0; })[0] || null; }
   function renderGridK(){
-    var ex = timedExams(); KCOLS = kcolsOf(ex); var h = '<thead><tr><th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>';
+    var ex = timedExams(); KCOLS = kcolsOf(ex); var h = '<th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>';
+    var R = [];
     ex.forEach(function(e){
       var tot = 0, tmax = 0, tel = 0, all = true, full = 0;
-      h += '<tr><th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>";
+      var rh = '<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>";
       KCOLS.forEach(function(c){
         var d = e.dai.filter(function(x){ return dcol(x) === c; })[0];
-        if (!d) { h += "<td></td>"; return; }
+        if (!d) { rh += "<td></td>"; return; }
         full += d.pts;
         var dr = S.dr[scopeKey(e.id, [d.n])], a = lastAttD(e.id, d.n), lab = exLabel(e) + " " + daiName(e, d.n);
         if (dr) { all = all && !!a; if (a) { var g0 = grade(e, a.picks, [d.n]); tot += g0.sc[d.n]; tmax += g0.mx[d.n]; tel += a.el; }
-          h += '<td><button type="button" class="cell empty draft" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、途中から続ける") + '"><span class="n">/' + d.pts + '</span><span class="s">途中 ' + fmtT(dr.el) + "</span></button></td>"; return; }
+          rh += '<td><button type="button" class="cell empty draft" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、途中から続ける") + '"><span class="n">/' + d.pts + '</span><span class="s">途中 ' + fmtT(dr.el) + "</span></button></td>"; return; }
         if (a) {
           var g = grade(e, a.picks, [d.n]); tot += g.sc[d.n]; tmax += g.mx[d.n]; tel += a.el;
-          h += '<td><button type="button" class="cell ' + shade(g.sc[d.n], g.mx[d.n]) + '" data-att="' + a.id + '" title="' + esc(md(a.at)) + '" aria-label="' + esc(lab + " " + g.sc[d.n] + "点、" + fmtT(a.el) + "、結果を見る") + '"><span class="n">' + g.sc[d.n] + "<small>/" + g.mx[d.n] + '</small></span><span class="tm">' + fmtT(a.el) + (a.el > (d.min || 20) * 60000 ? "（+" + fmtT(a.el - (d.min || 20) * 60000) + "）" : "") + "</span></button></td>";
+          rh += '<td><button type="button" class="cell ' + shade(g.sc[d.n], g.mx[d.n]) + '" data-att="' + a.id + '" title="' + esc(md(a.at)) + '" aria-label="' + esc(lab + " " + g.sc[d.n] + "点、" + fmtT(a.el) + "、結果を見る") + '"><span class="n">' + g.sc[d.n] + "<small>/" + g.mx[d.n] + '</small></span><span class="tm">' + fmtT(a.el) + (a.el > (d.min || 20) * 60000 ? "（+" + fmtT(a.el - (d.min || 20) * 60000) + "）" : "") + "</span></button></td>";
         } else {
           all = false;
-          h += '<td><button type="button" class="cell empty" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、目安" + (d.min || 20) + "分で解く") + '"><span class="n">/' + d.pts + '</span><span class="s faint">目安' + (d.min || 20) + "分</span></button></td>";
+          rh += '<td><button type="button" class="cell empty" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、目安" + (d.min || 20) + "分で解く") + '"><span class="n">/' + d.pts + '</span><span class="s faint">目安' + (d.min || 20) + "分</span></button></td>";
         }
       });
-      h += "<td>" + (all && tmax ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="tm">' + fmtT(tel) + "</span></span>" : '<span class="cell empty"><span class="n">/' + full + "</span></span>") + "</td></tr>";
+      rh += "<td>" + (all && tmax ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="tm">' + fmtT(tel) + "</span></span>" : '<span class="cell empty"><span class="n">/' + full + "</span></span>") + "</td>";
+      R.push({ e:e, h:rh });
     });
-    $("tGrid").innerHTML = h + "</tbody>";
+    var T = eraTable("tGrid", R);
+    $("tGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
     $("tLegend").innerHTML = '<span>得点率</span><span class="grad"><i class="g5"></i><i class="g4"></i><i class="g3"></i><i class="g2"></i><i class="g1"></i><i class="g0"></i></span><span>100%〜50%</span><span><i class="pk"></i>50%未満</span><span>マスの下はかかった時間（目安を超えた分）</span>';
     var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
     $("tHist").innerHTML = hist.map(function(a){
@@ -2223,12 +2270,13 @@ export function startApp(env){
         return '<div class="brow"><button type="button" class="lnk bn" data-fopen="' + x.id + '">' + esc(x.name) + '</button><span class="btrack" role="img" aria-label="' + esc(x.name + " 正解" + a.o + "・部分点" + a.p + "・不正解" + a.x) + '"><span class="bo" style="width:' + po.toFixed(1) + '%"></span><span class="bp" style="width:' + pp.toFixed(1) + '%"></span><span class="bx" style="width:' + px.toFixed(1) + '%"></span></span><span class="bv">' + (n ? Math.round(po) + "%（" + a.o + "/" + n + "）" : "—") + " 全" + tot + "</span></div>";
       }).join("");
     }).join("");
-    $("lProg").innerHTML = drillExams().map(function(e){
+    var LG = eraGroups(drillExams()), lshow = eraShow(LG);   /* 課程ごとに区切る（表と同じ） */
+    $("lProg").innerHTML = LG.map(function(g){ return (lshow ? '<div class="bh">' + ERA_LAB[g.era] + (g.sub ? "　" + esc(g.sub) : "") + "</div>" : "") + g.items.map(function(e){
       var qs = ids.filter(function(id){ return S.Q[id].e === e.id; }), o = 0, p = 0, x = 0;
       qs.forEach(function(id){ var h = latestOf(id); if (!h) return; if (h.got >= h.max) o++; else if (h.got > 0) p++; else x++; });
       var n = qs.length || 1, w = function(v){ return (v / n * 100).toFixed(1); };
-      return '<div class="brow"><span class="bn">' + esc(exLabel(e) + " " + e.course) + '</span><span class="btrack"><span class="bo" style="width:' + w(o) + '%"></span><span class="bp" style="width:' + w(p) + '%"></span><span class="bx" style="width:' + w(x) + '%"></span></span><span class="bv">' + (o + p + x) + " / " + qs.length + "問</span></div>";
-    }).join("");
+      return '<div class="brow"><span class="bn">' + esc(exLabel(e)) + '</span><span class="btrack"><span class="bo" style="width:' + w(o) + '%"></span><span class="bp" style="width:' + w(p) + '%"></span><span class="bx" style="width:' + w(x) + '%"></span></span><span class="bv">' + (o + p + x) + " / " + qs.length + "問</span></div>";
+    }).join(""); }).join("");
   }
   $("lFields").addEventListener("click", function(e){
     var b = e.target.closest("[data-fopen]"); if (!b) return;
