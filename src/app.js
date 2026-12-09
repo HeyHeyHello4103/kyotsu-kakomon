@@ -484,8 +484,12 @@ export function startApp(env){
   stack.addEventListener("touchstart", stylusGuard, { passive:false });
   stack.addEventListener("touchmove", stylusGuard, { passive:false });
 
+  /* 書き込みの保存は、書き始めてから INK_SAVE_MS ごとに1回にまとめる（2026-12-09 本人の了承。無料枠の書き込みは1日2万回まで）。
+     ページを移るとき・画面を離れるとき・別の書き込みに切り替えるときは flushInk ですぐ保存する */
+  var INK_SAVE_MS = 10000;
   var inkT = null;
-  function inkDirty(){ S.inkDirty = true; setStatus("書き込みの保存待ち"); clearTimeout(inkT); var key = S.inkKey; inkT = setTimeout(function(){ saveInk(key); }, 900); }
+  function stopInkT(){ clearTimeout(inkT); inkT = null; }
+  function inkDirty(){ S.inkDirty = true; setStatus("書き込みの保存待ち"); if (inkT) return; inkT = setTimeout(function(){ inkT = null; saveInk(S.inkKey); }, INK_SAVE_MS); }
   function saveInk(key){
     if (!key || key !== S.inkKey || !S.inkDirty) return Promise.resolve();
     var body = { pages:S.ink, upd:Date.now() }; S.inkDirty = false;
@@ -496,7 +500,7 @@ export function startApp(env){
     return S.db.collection("ink").doc(key).set(body).then(function(){ setStatus("書き込みを保存しました"); return "db"; }).catch(function(e){ if (refused(e)) { goLocal(); inkLocal(key, body); setStatus("書き込みをこの端末に保存しました"); } else { lsSet("ktx:ink:" + key, body); setStatus("通信できなかったので、書き込みをこの端末に保存しました"); } return "local"; })
       .then(function(w){ S.inkSaving = false; if (S.inkAgain) { S.inkAgain = false; saveInk(key); } return w; });
   }
-  function flushInk(){ clearTimeout(inkT); return saveInk(S.inkKey); }
+  function flushInk(){ stopInkT(); return saveInk(S.inkKey); }
   function cleanInk(d){
     var o = {};
     if (d && d.pages && typeof d.pages === "object") Object.keys(d.pages).forEach(function(k){
@@ -507,7 +511,8 @@ export function startApp(env){
     return o;
   }
   function loadInk(key, fresh){
-    S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false;
+    if (S.inkDirty && S.inkKey && S.inkKey !== key) flushInk();   /* 前の書き込みの保存待ちの分を、切り替える前に保存する */
+    stopInkT(); S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false;
     if (fresh) { clearInkDoc(key); drawAll(false); return; }   /* 通しをもう一度解くとき：前回の書き込みは消して白紙から */
     var local = lsGet("ktx:ink:" + key, null), bk = lsGet("ktxbk:ink:" + key, null);
     if (bk && (!local || (+bk.upd || 0) > (+local.upd || 0))) { local = bk; lsSet("ktx:ink:" + key, bk); }   /* 消えていたら控えから戻す */
@@ -554,13 +559,13 @@ export function startApp(env){
   }
   /* 白紙にする（stashInk で写せたあとだけ呼ぶ）。このあと書いたものは key に保存される */
   function clearInkNow(key){
-    clearTimeout(inkT); S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
+    stopInkT(); S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
     clearInkDoc(key);
   }
   /* 書き込みを出さずに冊子だけ見せる（選ぶ画面・前の書き込みを見るとき）。書き途中の分は先に保存する */
   function noInk(){
     if (S.inkDirty) flushInk();
-    clearTimeout(inkT); S.inkKey = null; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
+    stopInkT(); S.inkKey = null; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
     S.archTok = (S.archTok || 0) + 1;
   }
   /* しまった書き込みを読むだけで出す。あれば true */
