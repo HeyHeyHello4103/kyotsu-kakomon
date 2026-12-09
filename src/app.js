@@ -428,8 +428,18 @@ export function startApp(env){
     cur = null; curId = null; erasing = false; eraseSnap = null; active = null; base = null;
     if (k != null) drawPage(k);
   }
+  /* 書き込めないとき（答え合わせ済みで選ぶ画面のまま・前の書き込みを表示中）に、ペンで触ったらわけと押すボタンを知らせる */
+  var lockHintAt = 0;
+  function lockedHint(){
+    var s = S.sess, now = Date.now(); if (!s || now - lockHintAt < 2500) return; lockHintAt = now;
+    if (s.gate) { setDrawer(true); toast("答え合わせ済みです。欄の「白紙から解き直す」か「前回の結果を見る」を押すと書き込めます"); }
+    else if (s.arch) { setDrawer(true); toast("前の書き込みを表示中です。「今の書き込みに戻る」を押すと書き込めます"); }
+    else if (s.att) toast(s.inkNote ? "前の結果は読むだけで、書き込めません" : "読み込み中です。少し待ってから書いてください");
+    else if (s.busy) toast("前回の書き込みをしまっています。少し待ってから書いてください");
+  }
   stack.addEventListener("pointerdown", function(e){
-    var pg = e.target.closest(".pg"); if (!pg || pinch || zg || !S.sess || S.sess.locked) return;
+    var pg = e.target.closest(".pg"); if (!pg || pinch || zg || !S.sess) return;
+    if (S.sess.locked) { if (e.pointerType === "pen" || S.pmode === "write") lockedHint(); return; }
     if (e.pointerType === "touch" && curId !== null) { cancelStroke(); return; }
     var isPen = e.pointerType === "pen";
     if (S.pmode === "read" && !isPen) return;
