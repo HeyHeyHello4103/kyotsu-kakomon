@@ -19,6 +19,8 @@
   保存：env.db のコレクション q（設問ごとのマーク・結果・解き直し予定・メモ）、t（通し演習の結果）、dr（通し演習の途中）、ink（書き込み）。
         env.db は src/store.js（Firestore。q・t・dr は回ごとに1ドキュメントにまとめる）。
         db が使えないときはこの端末（localStorage、ログインした人ごとに env.lsPrefix で分ける）に保存し、使えるようになったらアカウントへ移す。
+  AIに渡す学習記録：記録の画面のボタンで、全科目の記録（通しの得点・設問別で解いた回・分野ごとの正答率・根拠の○×・解き直しの残り）を
+        ほかのAIに貼れる Markdown にする（集めるのは reportModel、文章にするのは src/report.js。2026-12-09 ユーザーの希望）。
   採点：大学入試センター公表の正解・配点。部分点・順不同・全部正解の場合のみの注も反映。
   類題で復習（物理・化学）：data/rev.json（化学）と data/rev_p.json（物理）。設問id → 同じテーマ・同じ考え方の類題の設問id、近い順に最大6つ。類題は2021年以前の設問別の回だけ。
         2つは読み込んだあと1つにまとめる（id の頭の c・p で科目が分かれる）。印を付けるのは今選んでいる科目の間違いだけ。
@@ -87,6 +89,7 @@ import { SHIRYO } from "./shiryo.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
+import { buildReport } from "./report.js";
 
 export function startApp(env){
   "use strict";
@@ -2263,6 +2266,7 @@ export function startApp(env){
     return hd;
   }
   function renderLog(){
+    if (!$("aiBox").hidden) aiOpen();   /* 開いている学習記録も、記録が変わったら作り直す */
     var ids = S.QORD.filter(function(id){ return S.EX[S.Q[id].e].s === S.subj; });
     var dq = ids.filter(drillQ), dn = dq.filter(function(id){ return latestOf(id); }), ok = dn.filter(function(id){ var h = latestOf(id); return h.got >= h.max; }).length;
     $("lStats").innerHTML = '<div class="stat"><div class="k">解いた問（' + (bSubj(S.subj) ? "大問別" : "設問別") + '）</div><div class="v">' + dn.length + "<small>/ " + dq.length + "</small></div></div>" +
@@ -2288,6 +2292,60 @@ export function startApp(env){
       return '<div class="brow"><span class="bn">' + esc(exLabel(e)) + '</span><span class="btrack"><span class="bo" style="width:' + w(o) + '%"></span><span class="bp" style="width:' + w(p) + '%"></span><span class="bx" style="width:' + w(x) + '%"></span></span><span class="bv">' + (o + p + x) + " / " + qs.length + "問</span></div>";
     }).join(""); }).join("");
   }
+  /* ---------- AIに渡す学習記録（全科目。文章にするのは src/report.js） ---------- */
+  var SUBJ_NAME = { eigo:"英語リーディング", listen:"英語リスニング", rinri:"倫理（公共，倫理を含む）", seikei:"政治・経済（公共，政治・経済を含む）" };
+  function reportModel(){
+    var byE = {}; S.QORD.forEach(function(id){ var e = S.Q[id].e; (byE[e] = byE[e] || []).push(id); });
+    var t = today(), subs = [], empty = [];
+    document.querySelectorAll("#subj button").forEach(function(btn){
+      var s = btn.dataset.s, b = bSubj(s), ex = S.data.exams.filter(function(e){ return e.s === s; });
+      if (!ex.length) return;
+      var lab = function(e){ return exLabel(e) + (multiCourse(s) ? " " + courseOf(e) : ""); };
+      var tex = ex.filter(function(e){ return e.mode === "t"; });
+      var atts = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === s; }).sort(function(x, y){ return y.ts - x.ts; }).map(function(a){
+        var e = S.EX[a.e], g = grade(e, a.picks, a.dais), whole = e.dai.every(function(d){ return a.dais.indexOf(d.n) >= 0; });
+        return { label:lab(e), date:a.at, got:g.tot, max:g.max, el:a.el, part:whole ? "" : a.dais.map(function(n){ return daiName(e, n); }).join("・") };
+      });
+      var dex = ex.filter(isDrill).map(function(e){
+        var ids = byE[e.id] || [], done = 0, ok = 0;
+        ids.forEach(function(id){ var r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null; if (!h) return; done++; if (h.got >= h.max) ok++; });
+        return { label:lab(e), y:e.y, total:ids.length, done:done, ok:ok };
+      });
+      var ids = []; ex.forEach(function(e){ ids = ids.concat(byE[e.id] || []); });
+      var by = {}, total = {}, pt = 0, xf = {}, due = 0, later = 0, seen = {};
+      ids.forEach(function(id){
+        var q = S.Q[id]; q.t.forEach(function(f){ total[f] = (total[f] || 0) + 1; });
+        var h = latestOf(id);
+        if (h) q.t.forEach(function(f){ var a = by[f] = by[f] || { o:0, p:0, x:0 }; if (h.got >= h.max) a.o++; else if (h.got > 0) a.p++; else a.x++; });
+        var r = S.rec[id]; if (!r || !isDrill(S.EX[q.e])) return;
+        if (hasX(r)) { q.t.forEach(function(f){ var n = fname(f); xf[n] = (xf[n] || 0) + 1; }); if (r.sc && r.sc.got >= r.sc.max) pt++; }
+        var rs = rsOf(r); if (!rs) return;
+        if (b) { var g = q.e + "-" + q.d + (rs.due <= t ? "" : "~"); if (seen[g]) return; seen[g] = 1; }
+        if (rs.due <= t) due++; else later++;
+      });
+      var fields = [];
+      ((S.data.subjects[s] || {}).fields || []).forEach(function(g){ g.items.forEach(function(x){ var a = by[x.id] || { o:0, p:0, x:0 }; fields.push({ big:g.big, name:x.name, o:a.o, p:a.p, x:a.x, total:total[x.id] || 0 }); }); });
+      var sj = { name:SUBJ_NAME[s] || btn.textContent.replace(/\d+$/, "").trim(), unit:b ? "大問" : "問", timed:{ total:tex.length, attempts:atts }, drill:{ kind:b ? "大問別" : "設問別", exams:dex }, fields:fields, ox:{ pt:pt, byField:xf }, redo:{ due:due, later:later } };
+      subs.push(sj);
+    });
+    subs.forEach(function(sj){ if (!(sj.timed.attempts.length || sj.drill.exams.some(function(e){ return e.done; }) || sj.redo.due + sj.redo.later)) empty.push(sj.name); });
+    return { date:t, subjects:subs, empty:empty };
+  }
+  function aiOpen(){
+    var txt; try { txt = buildReport(reportModel()); } catch (err) { toast("学習記録を作れませんでした"); return; }
+    $("aiText").value = txt; $("aiBox").hidden = false; $("aiBtn").setAttribute("aria-expanded", "true");
+  }
+  $("aiBtn").addEventListener("click", function(){ if ($("aiBox").hidden) aiOpen(); else { $("aiBox").hidden = true; $("aiBtn").setAttribute("aria-expanded", "false"); } });
+  $("aiCopy").addEventListener("click", function(){
+    var ta = $("aiText"), done = function(){ toast("コピーしました。AIの入力欄に貼り付けてください"); };
+    var old = function(){ ta.focus(); ta.select(); try { if (document.execCommand("copy")) { done(); return; } } catch (_) {} toast("コピーできませんでした。文章を選んでコピーしてください"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, old); else old();
+  });
+  $("aiSave").addEventListener("click", function(){
+    var url = URL.createObjectURL(new Blob([$("aiText").value], { type:"text/markdown;charset=utf-8" })), a = document.createElement("a");
+    a.href = url; a.download = "学習記録_共通テスト_" + today() + ".md"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  });
   $("lFields").addEventListener("click", function(e){
     var b = e.target.closest("[data-fopen]"); if (!b) return;
     S.filt = [b.dataset.fopen]; S.fOpen = true; lsSet("ktx:filt:" + S.subj, S.filt);
