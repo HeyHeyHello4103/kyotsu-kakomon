@@ -56,6 +56,10 @@
   日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
         2022〜2026年は通し演習（mode "t"、60分）。解答番号は1回分で通し（restart なし）。分野の id は h- で始まる（時代ごと＋歴史総合・資料の読み取り）。
         判断の根拠は data/kk/h*.json。類題は data/rev_h.json（2021年以前の設問別の回の問）。
+  倫理（科目 rinri）・政治・経済（科目 seikei）：回の id は 倫理 r<年><m|s>・政治・経済 s<年><m|s>（2012〜2025年。2020年まではセンター試験、2025年は旧課程）、
+        公共，倫理 u<年><m|s>・公共，政治・経済 v<年><m|s>（2025〜2026年）。旧「倫理，政治・経済」は単独の倫理・政経の大問の抜き出しなので入れていない。
+        日本史と同じく 2021年以前は設問別（mode "d"）、2022年以降は通し（mode "t"、60分）。解答番号は1回分で通し。分野・判断の根拠・類題はまだない（fields は空）。
+        「両方正解で3点」は groups（p:3）。「1なら4、2なら3」のような組合せの正解は groups の alts（全部満点）。2つ正解のある解答番号は a に "1|2"。
   英語リスニング（科目 listen、回の id は l<年><m|s>）：音声は audio/<回>.mp3（暗号化して、本体ではなく別のリポジトリ kyotsu-kakomon-data の enc/audio/ に置き、そのサイトから読む。src/data-sites.js）。回の au:1 で音声あり。
     2021年以前は大問別（mode "b"）で、大問の at:[始め, 終わり]（秒）の部分だけ流す。2022年以降は通し（mode "t"）で最初から流す。判断の根拠はまだない（放送文がないため）。
   数学（科目 math1＝数学ⅠA、回の id は x<年><m|s|p>／math2＝数学ⅡB・ⅡBC、y…）と情報（科目 joho、回の id は j<年><m|s|p>）：
@@ -183,6 +187,7 @@ export function startApp(env){
     var R = I.R, s = scoreItem(it, R, P);
     if (it.t === "set") { var ans = it.keys.map(function(kk){ return R[kk].a; }); return ans.some(function(a){ return okv(a, v); }) ? "o" : "x"; }
     if (it.t === "g" && it.g.order) { var a2 = it.keys.map(function(kk){ return R[kk].a; }); return a2.some(function(a){ return okv(a, v); }) ? (s === it.max ? "o" : "p") : "x"; }
+    if (it.t === "g" && s === it.max) return "o";   /* 別の組合せでも満点（倫理・政経の「1なら4、2なら3」など）は正解 */
     if (okv(R[k].a, v)) return s === it.max ? "o" : "p";
     return s > 0 ? "p" : "x";
   }
@@ -1781,6 +1786,7 @@ export function startApp(env){
         if (e.kana && !g.order && !g.one && !g.alts && !rq.length) return;
         var alt = "";
         if (g.alts && e.kana) alt = "（" + g.alts.map(function(a){ return vtxt(a.v) + (a.p < g.p ? "なら" + a.p + "点" : "も正解") + (a.if ? "（" + keyLabel(e, a.if[0]) + "が" + symLab(a.if[1]) + "のとき）" : ""); }).join("、") + "）";
+        else if (g.alts && g.alts.every(function(a){ return a.p >= g.p && !a.if; })) alt = "（" + g.alts.map(function(a){ return a.v.map(symLab).join("と"); }).join("、") + "の組合せも正解）";
         else if (g.alts) alt = "（ほかに部分点のある組合せあり）";
         out.push(L + "は" + (g.order ? "順序を問わず、" : "") + (it.keys.length > 1 ? "全部正解で" : "正解で") + g.p + "点" + (g.one ? "（1つだけ正解なら" + g.one + "点）" : "") + alt +
           (rq.length ? "（" + rq.map(function(k){ return keyLabel(e, k); }).join(e.kana ? "" : "・") + (!e.kana ? "も" : rq.length > 1 ? "が全部" : "が") + "正解のときのみ）" : ""));
@@ -2325,7 +2331,7 @@ export function startApp(env){
     S.revOnly = !!lsGet("ktx:revonly", false);
     S.noOld = !!lsGet("ktx:noold", false);
     var h = (location.hash || "").slice(1), s0 = lsGet("ktx:subj", "koku");   /* まだ選んだことがなければ、並びの先頭の国語 */
-    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "listen", "phys", "chem", "bio", "chiri", "nihon", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
+    S.subj = ""; setSubj(["koku", "math1", "math2", "eigo", "listen", "phys", "chem", "bio", "chiri", "nihon", "rinri", "seikei", "joho"].indexOf(s0) >= 0 ? s0 : "koku", true);
     S.ready = true;   /* URL の画面（#x-… など）は、保存先から記録が届いてから開く（firstRoute） */
     setSaveInfo(); renderBadge();
     Promise.all(["data/rev.json", "data/rev_p.json", "data/rev_k.json", "data/rev_e.json", "data/rev_g.json", "data/rev_b.json", "data/rev_x.json", "data/rev_y.json", "data/rev_j.json", "data/rev_l.json", "data/rev_h.json"].map(function(u){ return env.fetchPlain(u, { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).catch(function(){ return {}; }); })).then(function(js){ S.REV = Object.assign.apply(null, [{}].concat(js)); refreshAll(); if (S.view === "t") renderFilter(); if (S.sess && S.sess.type === "d") renderQHead(); else if (S.sess && S.sess.type === "b") renderBHead(); }).catch(function(){});
