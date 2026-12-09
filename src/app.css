@@ -152,6 +152,8 @@ select{max-width:100%;padding:6px 10px;border:1px solid var(--rule);border-radiu
 .gcnt{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px}
 .gres{display:inline-block;font-size:12px;font-weight:500;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid var(--rule)}
 .gres.s-ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)} .gres.s-pt{background:var(--ylbg);border-color:var(--yl);color:var(--ylfg)} .gres.s-mis{background:var(--accentbg);border-color:var(--accent);color:var(--accent)} .gres.s-prog,.gres.s-new{display:none}
+.gi .mcb{display:none;grid-column:1/-1;justify-self:start;padding:4px 10px;border-radius:7px;border:1px solid var(--accent);background:var(--paper);color:var(--accent);font-size:13px}
+.gi.m-x .mcb{display:inline-block} .gi .mcb:disabled{border-color:var(--rule);color:var(--muted)}
 .gp{margin:8px 0 0;font-size:13.5px;line-height:1.7;padding:6px 10px;border-left:3px solid var(--accent);background:var(--soft)}
 .gp b{font-weight:700;margin-right:6px}
 @media (max-width:520px){ .gi{grid-template-columns:1fr} .ox3{justify-content:flex-end} }

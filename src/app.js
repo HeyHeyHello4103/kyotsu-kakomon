@@ -71,6 +71,7 @@ import { nextRedo } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
+import { mcBtnHtml } from "./mcard.js";
 
 export function startApp(env){
   "use strict";
@@ -1794,10 +1795,11 @@ export function startApp(env){
     var st = qState(q.id);
     h += '<span class="gcnt" id="gcnt' + sf + '">印 ' + (c.o + c.x) + " / " + G.g.length + '</span><span class="gres s-' + st + '" id="gres' + sf + '">この問 ' + esc(QST[st]) + "</span></h3>";
     h += '<p class="ghelp">自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×。正解でも×があると、この問は△（黄）になります。</p><ol class="gl">';
+    var ex = S.EX[q.e], mcCtx = { ref:exFull(ex) + " 第" + q.d + "問 " + qLab(q), h:isB(ex) ? "b-" + q.e + "-" + q.d : "q-" + q.id };   /* ×を付けた根拠の「カードにする」（src/mcard.js） */
     G.g.forEach(function(t, i){
       var m = r.ox[i] || "";
       h += '<li class="gi' + (m ? " m-" + m : "") + '"><div class="gt">' + esc(t) + '</div><div class="ox3" role="group" aria-label="根拠' + (i + 1) + '">' +
-        [["o", "○", "同じ根拠で判断できた"], ["x", "×", "できなかった・怪しかった"]].map(function(b){ return '<button type="button" data-oxq="' + q.id + '" data-oxi="' + i + '" data-oxm="' + b[0] + '" aria-pressed="' + (m === b[0]) + '" aria-label="' + b[1] + " " + b[2] + '" title="' + b[2] + '">' + b[1] + "</button>"; }).join("") + "</div></li>";
+        [["o", "○", "同じ根拠で判断できた"], ["x", "×", "できなかった・怪しかった"]].map(function(b){ return '<button type="button" data-oxq="' + q.id + '" data-oxi="' + i + '" data-oxm="' + b[0] + '" aria-pressed="' + (m === b[0]) + '" aria-label="' + b[1] + " " + b[2] + '" title="' + b[2] + '">' + b[1] + "</button>"; }).join("") + "</div>" + mcBtnHtml(q.id, i, mcCtx) + "</li>";
     });
     h += "</ol>";
     if (G.p) h += '<p class="gp"><b>要点</b>' + esc(G.p) + "</p>";
