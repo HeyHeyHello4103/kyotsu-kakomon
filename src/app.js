@@ -2133,7 +2133,30 @@ export function startApp(env){
     return Object.keys(S.rec).filter(function(k){ var rs = drillQ(k) && S.EX[S.Q[k].e].s === S.subj && rsOf(S.rec[k]); return !!rs && (later ? rs.due > t : rs.due <= t); })
       .sort(function(a, b){ return later ? (rsOf(S.rec[a]).due < rsOf(S.rec[b]).due ? -1 : 1) : S.QORD.indexOf(a) - S.QORD.indexOf(b); });
   }
-  function renderBadge(){ var n = 0, t = today(); Object.keys(S.rec).forEach(function(k){ var rs = drillQ(k) && rsOf(S.rec[k]); if (rs && rs.due <= t) n++; }); var b = $("rvBadge"); b.hidden = !n; b.textContent = n; }
+  /* 今日解き直す数を科目ごとに数える。数え方は復習の画面の「今日」と同じ（大問別の科目は大問の数、ほかは問の数）。
+     「復習」には今の科目の数、科目・教科のボタンにはそれぞれの数を出す */
+  function dueBySubj(){
+    var n = {}, seen = {}, t = today();
+    Object.keys(S.rec).forEach(function(k){
+      var rs = drillQ(k) && rsOf(S.rec[k]); if (!rs || rs.due > t) return;
+      var q = S.Q[k], s = S.EX[q.e].s;
+      if (bSubj(s)) { var g = q.e + "-" + q.d; if (seen[g]) return; seen[g] = 1; }
+      n[s] = (n[s] || 0) + 1;
+    });
+    return n;
+  }
+  function setBadge(btn, n, cls){
+    var b = btn.querySelector("." + cls);
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement("span"); b.className = "badge " + cls; btn.appendChild(b); }
+    b.textContent = n;
+  }
+  function renderBadge(){
+    var n = dueBySubj(), cn = {}, b = $("rvBadge"), m = n[S.subj] || 0;
+    b.hidden = !m; b.textContent = m;
+    document.querySelectorAll("#subj button").forEach(function(x){ var v = n[x.dataset.s] || 0; cn[x.dataset.c] = (cn[x.dataset.c] || 0) + v; setBadge(x, v, "sbadge"); });
+    document.querySelectorAll("#cat button").forEach(function(x){ setBadge(x, cn[x.dataset.c] || 0, "sbadge"); });
+  }
   function rrowQ(id, right){
     var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
     return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? h.got + "/" + h.max : "")) + "</span></li>";
@@ -2224,7 +2247,7 @@ export function startApp(env){
   }
   function setSubj(s, quiet){
     if (S.subj === s && quiet) return;
-    S.subj = s; lsSet("ktx:subj", s); setHeads();
+    S.subj = s; lsSet("ktx:subj", s); setHeads(); renderBadge();
     document.querySelectorAll("#subj button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.s === s)); });
     showSubjRow(s);
     var sg = $("subj"), cb = sg.querySelector('button[aria-pressed="true"]');   /* 狭い画面で横にずらしているとき、選んだ科目が見えるように */
