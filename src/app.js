@@ -26,8 +26,9 @@
         類題で復習の並びは、つながる×の数 → 間違いの数 → 問の順。どの間違いの類題かの表示も×を先に、△には「（△）」を付ける。
         印の付いた設問を、つながる間違いのうちいちばん新しい日以降に解くと、その設問の印は消える。
   判断の根拠（物理・化学の設問別）：data/kk/<回のid>.json（設問id → { g:[根拠…], p:要点 }）。答え合わせのあと根拠ごとに ○（同じ根拠で判断できた）・×（できなかった・怪しかった）をつける。
-        記録は q の各問の ox（根拠の番号 → "o"/"x"。以前の "t"＝△ は読み込み時に "x" とみなす）。×がある問（△）は解き直しには入れないが、類題で復習の点数では半分の間違いとして数える。
-  解き直しの予定（q の各問の rs）：間違えたら3日後から。正解すると、いつ解いても外れる。決まりは src/redo.js（2026-12-06 に、手で入れた・外した問が正解しても外れなかったのを直し、正解したらすぐ外すようにした）。
+        記録は q の各問の ox（根拠の番号 → "o"/"x"。以前の "t"＝△ は読み込み時に "x" とみなす）。×がある問（△）も解き直しに入れ（2026-12-09 から）、類題で復習の点数では半分の間違いとして数える。
+  解き直しの予定（q の各問の rs）：答えが違うか、根拠に×が1つでもあれば3日後から。答えも根拠も全部○になると外れる（根拠の○×を押すたびに決め直す）。決まりは src/redo.js（2026-12-09 から△も残すようにした）。
+        復習の続き：復習の画面の「今日の解き直し」「類題で復習」から開いた問は、前・次の問で復習の問だけを回をまたいで順に出す（S.run）。
         設問全体の印：○＝正解で根拠も全部○、△＝正解だが根拠が怪しい（×あり）、×＝答えが違う。
         開いた問の上に、その回の問を大問ごとに色で並べる：緑（○）＝正解で根拠も全部○、黄（△）＝正解だが根拠が怪しい、藍（×）＝答えが違う、点線＝途中。
   英語（科目 eigo、回の id は e<年><m|s>。センター試験は筆記、共通テストはリーディング）：国語と同じく 2021年以前は大問別（mode "b"）、2022〜2026年は大問ごとに時間を測る（mode "t"・per:1）。
@@ -67,7 +68,7 @@
         情報は通し（mode "t"）で、bd:1 があるので大問別（判断の根拠つき）でも解ける（isB）。冊子に空欄の枠があるので、設問の印は冊子に重ねない。
         分野の id は数学ⅠAが ma-、ⅡBCが mb-、情報が jo-。類題は data/rev_x.json・rev_y.json・rev_j.json。
 */
-import { nextRedo } from "./redo.js";
+import { nextRedo, effRedo } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
@@ -1129,8 +1130,33 @@ export function startApp(env){
   function fromText(from){ return from.slice(0, 3).map(function(id){ return qRef(S.Q[id]) + (isPt(id) ? "（△）" : ""); }).join("、") + (from.length > 3 ? " ほか" : ""); }
   /* 前後の問は同じ回の中だけ（絞り込み中はその分野の問だけ） */
   function examNav(){ var e = S.EX[S.sess.eid], L = []; e.dai.forEach(function(d){ d.qs.forEach(function(id){ if (hitQ(id)) L.push(id); }); }); return L; }
-  function neighbor(dir){ var L = examNav(), i = L.indexOf(S.sess.qid), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
-  function stepQ(dir){ var k = neighbor(dir); if (k) openQ(k); }
+  function neighbor(dir){ var rn = runAt(dir); if (rn !== undefined) return rn ? "run" : null; var L = examNav(), i = L.indexOf(S.sess.qid), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
+  function stepQ(dir){ var k = neighbor(dir); if (k === "run") runGo(dir); else if (k) openQ(k); }
+  /* ---------- 復習の続き：復習の画面から開いた問は、前・次で復習の問だけを（回をまたいで）順に出す ----------
+     並びは復習の画面と同じ（今日の解き直し → 類題で復習）。開いた時点の並びを覚えておき、一覧や別の画面へ移ったら終わる。
+     S.run = { list:[{ q:設問id } または { bd:"回-大問" }] } */
+  function runItems(){
+    var L = [], seen = {};
+    ["rDue", "rRv"].forEach(function(id){ $(id).querySelectorAll("[data-q],[data-bd]").forEach(function(b){ var k = b.dataset.q ? "q:" + b.dataset.q : "b:" + b.dataset.bd; if (seen[k]) return; seen[k] = 1; L.push(b.dataset.q ? { q:b.dataset.q } : { bd:b.dataset.bd }); }); });
+    return L;
+  }
+  function runPos(){
+    var s = S.sess, L = S.run && S.run.list; if (!s || !L || (s.type !== "d" && s.type !== "b")) return -1;
+    function hit(it){ if (s.type === "d") return it.q === s.qid; var q = it.q ? S.Q[it.q] : null; return (q ? q.e + "-" + q.d : it.bd) === s.eid + "-" + s.d; }
+    if (L[S.run.i] && hit(L[S.run.i])) return S.run.i;   /* 同じ大問に復習の問が2つあるときも、今の位置で数える */
+    for (var i = 0; i < L.length; i++) if (hit(L[i])) return i;
+    return -1;
+  }
+  /* 復習の続きの中なら、前・次の問（なければ null）。続きの中でなければ undefined */
+  function runAt(dir){ var i = runPos(); if (i < 0) return undefined; var j = i + dir; return j >= 0 && j < S.run.list.length ? S.run.list[j] : null; }
+  function runGo(dir){ var it = runAt(dir); if (!it) return; S.run.i = runPos() + dir; if (it.q) openQ(it.q); else openBKey(it.bd); }
+  function runLabel(){ var i = runPos(); return i < 0 ? "" : '<span class="runpos">復習 ' + (i + 1) + " / " + S.run.list.length + "</span>"; }
+  $("v-r").addEventListener("click", function(ev){
+    var b = ev.target.closest("#rDue [data-q], #rDue [data-bd], #rRv [data-q], #rRv [data-bd]");
+    if (!b) return;
+    var L = runItems(), k = b.dataset.q ? "q:" + b.dataset.q : "b:" + b.dataset.bd;
+    S.run = { list:L, i:L.map(function(x){ return x.q ? "q:" + x.q : "b:" + x.bd; }).indexOf(k) };   /* このあと document の受け手が問を開く */
+  });
   function openQ(qid){
     var q = S.Q[qid]; if (!q) return;
     if (isB(S.EX[q.e])) { if (S.sess && S.sess.type === "b" && S.sess.eid === q.e && S.sess.d === q.d) bFocus(qid, true); else openB(q.e, q.d, qid); return; }   /* 国語・数学などは大問ごと開く */
@@ -1165,6 +1191,16 @@ export function startApp(env){
   function kkOf(id){ var q = S.Q[id], m = S.KK[q.e]; if (!isDrill(S.EX[q.e])) return false; if (!m) return undefined; var x = m[id]; return x && Array.isArray(x.g) && x.g.length ? x : false; }
   function oxCount(r){ var c = { o:0, t:0, x:0 }; Object.keys(r.ox || {}).forEach(function(k){ c[r.ox[k]]++; }); return c; }
   function hasX(r){ return !!r && r.done && oxCount(r).x > 0; }
+  /* 解き直しの予定（画面で使うもの）。前に答え合わせした△の問は、保存した予定がなくても入れる（src/redo.js） */
+  function rsOf(r){ return r ? effRedo(r, oxCount(r).x, today(), addDays) : null; }
+  /* 根拠の○×を押したあと：答えも根拠も全部○になれば解き直しから外し、×があれば入れる（手で入れた・外した印があるときは変えない） */
+  function oxRedo(id){
+    var r = S.rec[id]; if (!r || !r.done || !r.sc || r.rsm) return;
+    r.rs = nextRedo(r.sc.got, r.sc.max, today(), addDays, oxCount(r).x, r.rs);
+    var s = S.sess, ids = s && s.type === "b" ? daiOf(s.eid, s.d).qs : s ? [s.qid] : [], rs = ids.map(function(x){ return rsOf(S.rec[x]); }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
+    var f = $("rsf"); if (f) { f.hidden = !rs; f.textContent = rs ? "解き直し " + md(rs.due) + "〜" : ""; }
+    var tb = $("toggleRs") || $("bRs"); if (tb) tb.textContent = rs ? "解き直しから外す" : "解き直しに入れる";
+  }
   var QST = { "new":"未着手", "prog":"途中", "ok":"○ 正解で根拠も全部○", "pt":"△ 正解だが根拠が怪しい", "mis":"× 答えが違う" };
   function qState(id){
     var r = S.rec[id]; if (!r || (!r.done && !Object.keys(r.pick).length && !r.hist.length)) return "new";
@@ -1212,7 +1248,7 @@ export function startApp(env){
     h += dhHtml([q.id], !!(rq && rq.done) && !S.sess.gate);
     h += chipsHtml(q);
     $("qhead").innerHTML = h; dhBind();
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問</button>';
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問</button>' + runLabel();
   }
   /* 一覧・前の問・次の問・得点表へは、画面を下に動かしてもついてくる道具の帯に置く */
   $("navg").addEventListener("click", function(ev){
@@ -1220,7 +1256,7 @@ export function startApp(env){
     if (b.id === "dBack" || b.id === "xBack") { leaveSession(); setView("t"); }
     else if (b.id === "dPrev") stepQ(-1);
     else if (b.id === "dNext") stepQ(1);
-    else if (b.id === "bPrev" || b.id === "bNext") { var k = bNeighbor(b.id === "bPrev" ? -1 : 1); if (k) openBKey(k); }
+    else if (b.id === "bPrev" || b.id === "bNext") bStep(b.id === "bPrev" ? -1 : 1);
   });
   /* 一覧のマスは大問ごとの得点（その大問の各問の最新の結果を足したもの）。押すとまだ解いていない問から開く */
   function daiScore(d){
@@ -1315,7 +1351,8 @@ export function startApp(env){
   }
   /* 前・次の大問は一覧の並び（絞り込み中は当てはまる大問だけ） */
   function bNav(){ var L = []; drillExams().forEach(function(e){ e.dai.forEach(function(d){ if (hitD(d) || (S.sess && S.sess.eid === e.id && S.sess.d === d.n)) L.push(e.id + "-" + d.n); }); }); return L; }
-  function bNeighbor(dir){ var L = bNav(), i = L.indexOf(S.sess.eid + "-" + S.sess.d), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
+  function bNeighbor(dir){ var rn = runAt(dir); if (rn !== undefined) return rn ? "run" : null; var L = bNav(), i = L.indexOf(S.sess.eid + "-" + S.sess.d), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
+  function bStep(dir){ var k = bNeighbor(dir); if (k === "run") runGo(dir); else if (k) openBKey(k); }
   function openBKey(key, qid){ var p = key.lastIndexOf("-"); openB(key.slice(0, p), +key.slice(p + 1), qid); }
   function openB(eid, n, qid){
     var e = S.EX[eid], d = daiOf(eid, n); if (!e || !d || !isB(e)) return;
@@ -1365,7 +1402,7 @@ export function startApp(env){
     h += chipsHtmlB(e, d);
     $("qhead").innerHTML = h;
     var pv = bNeighbor(-1), nx = bNeighbor(1);
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>前の大問</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">次の大問</button>";
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "前の問" : "前の大問") + '</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問" : "次の大問") + "</button>" + runLabel();
   }
   function bHistLine(d){
     var by = {};
@@ -1381,8 +1418,8 @@ export function startApp(env){
     if (s.gate) { var gr = S.rec[d.qs[0]]; $("drBody").innerHTML = gateHtml("この大問", gr && gr.hist.length ? gr.hist[gr.hist.length - 1] : null); return; }
     var h = archBar(s);
     if (done) {
-      var t = bTotal(d), rs = d.qs.map(function(id){ return S.rec[id].rs; }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
-      h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + (rs ? '<span class="rsflag">解き直し ' + md(rs.due) + "〜</span>" : "") + "</div>";
+      var t = bTotal(d), rs = d.qs.map(function(id){ return rsOf(S.rec[id]); }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
+      h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + '<span class="rsflag" id="rsf"' + (rs ? ">解き直し " + md(rs.due) + "〜" : " hidden>") + "</span></div>";
       var hr = S.rec[d.qs[0]], hl0 = hr && hr.hist.length ? hr.hist[hr.hist.length - 1] : null, tg0 = tgtD(e, d);
       if (hl0 && hl0.el) h += '<p class="mline tmres' + (hl0.el > tg0 ? " over" : "") + '">' + esc(tmLine(hl0.el, tg0)) + "</p>";
       h += '<p class="ghelp">設問ごとの判断の根拠に、自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×をつけてください。</p>';
@@ -1402,8 +1439,8 @@ export function startApp(env){
     });
     if (!done) h += '<div class="acts"><button type="button" class="btn" id="bCheck">答え合わせ</button></div>';
     else {
-      var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return S.rec[id] && S.rec[id].rs; });
-      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">次の大問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
+      var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return !!rsOf(S.rec[id]); });
+      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
     }
     var hl = bHistLine(d); if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";
     var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
@@ -1421,7 +1458,7 @@ export function startApp(env){
       rr.done = true; rr.sc = sc2; tot += sc2.got; mx += sc2.max;
       var hh = { a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }; if (i === 0 && el3) hh.el = el3;
       rr.hist.push(hh); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
-      rr.rs = nextRedo(sc2.got, sc2.max, today(), addDays); rr.rsm = false;   /* 解き直しの決まりは src/redo.js */
+      rr.rs = nextRedo(sc2.got, sc2.max, today(), addDays, oxCount(rr).x); rr.rsm = false;   /* 解き直しの決まりは src/redo.js */
       queueSave(id);
     });
     renderDrawer(true); renderBadge(); renderBHead(); $("drBody").scrollTop = 0; timerShow();
@@ -1818,11 +1855,11 @@ export function startApp(env){
     if (!r.done) h += '<div class="acts"><button type="button" class="btn" id="dCheck">答え合わせ</button></div>';
     else {
       var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
-      h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + (r.rs ? '<span class="rsflag">解き直し ' + md(r.rs.due) + "〜</span>" : "") + "</div>";
+      h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + '<span class="rsflag" id="rsf"' + (rsOf(r) ? ">解き直し " + md(rsOf(r).due) + "〜" : " hidden>") + "</span></div>";
       var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
-      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">次の問へ</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (r.rs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
+      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
     }
     if (r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + " " + x.got + "/" + x.max; }).join("　")) + "</p>";
     h += archBtns(prevTries(r.hist.map(function(x){ return x.a; }), r.a));
@@ -1857,7 +1894,7 @@ export function startApp(env){
       var cc = oxCount(rb), Gb = kkOf(oq), stb = qState(oq);
       if ($("gcnt-" + oq) && Gb) $("gcnt-" + oq).textContent = "印 " + (cc.o + cc.x) + " / " + Gb.g.length;
       if ($("gres-" + oq)) { $("gres-" + oq).className = "gres s-" + stb; $("gres-" + oq).textContent = "この問 " + QST[stb]; }
-      queueSave(oq); renderBadge();
+      oxRedo(oq); queueSave(oq); renderBadge();
       var qcb = document.querySelector('#qchips [data-q="' + oq + '"]'); if (qcb) qcb.className = "qc s-" + stb;
       return;
     }
@@ -1870,7 +1907,7 @@ export function startApp(env){
       li.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", String(x.dataset.oxm === cur)); });
       var c5 = oxCount(r5), G5 = kkOf(s.qid), st5 = qState(s.qid); if ($("gcnt") && G5) $("gcnt").textContent = "印 " + (c5.o + c5.x) + " / " + G5.g.length;
       if ($("gres")) { $("gres").className = "gres s-" + st5; $("gres").textContent = "この問 " + QST[st5]; }
-      queueSave(s.qid); renderBadge();
+      oxRedo(s.qid); queueSave(s.qid); renderBadge();
       var qc = document.querySelector('#qchips [data-q="' + s.qid + '"]'); if (qc) qc.className = "qc s-" + st5;
       return;
     }
@@ -1906,7 +1943,7 @@ export function startApp(env){
       var el2 = tmFinish(), sc2 = qScore(q, rr.pick); rr.done = true; rr.sc = sc2;
       var hh = { a:rr.a, d:today(), got:sc2.got, max:sc2.max, src:"d" }; if (el2) hh.el = el2;
       rr.hist.push(hh); if (rr.hist.length > 12) rr.hist = rr.hist.slice(-12);
-      rr.rs = nextRedo(sc2.got, sc2.max, today(), addDays); rr.rsm = false;   /* 解き直しの決まりは src/redo.js */
+      rr.rs = nextRedo(sc2.got, sc2.max, today(), addDays, oxCount(rr).x); rr.rsm = false;   /* 解き直しの決まりは src/redo.js */
       queueSave(s.qid); renderDrawer(true); renderBadge(); renderQHead(); timerShow(); return;
     }
     if (b.id === "goNext") { stepQ(1); return; }
@@ -1920,9 +1957,9 @@ export function startApp(env){
       else bGrade();
       return;
     }
-    if (b.id === "bNext2") { var kn = bNeighbor(1); if (kn) openBKey(kn); return; }
+    if (b.id === "bNext2") { bStep(1); return; }
     if (b.id === "bRs") {
-      var dr2 = daiOf(s.eid, s.d), on = dr2.qs.some(function(id){ return S.rec[id] && S.rec[id].rs; });
+      var dr2 = daiOf(s.eid, s.d), on = dr2.qs.some(function(id){ return !!rsOf(S.rec[id]); });
       var tg = dr2.qs.filter(function(id){ var r = S.rec[id]; return r && r.sc && (r.sc.got < r.sc.max || hasX(r)); });
       if (!tg.length) tg = dr2.qs.slice();
       dr2.qs.forEach(function(id){ var r = ensureRec(id); if (on) { r.rsm = true; r.rs = null; queueSave(id); } else if (tg.indexOf(id) >= 0) { r.rsm = true; r.rs = { due:today() }; queueSave(id); } });
@@ -1939,7 +1976,8 @@ export function startApp(env){
       return;
     }
     if (b.id === "goList") { leaveSession(); setView("t"); return; }
-    if (b.id === "toggleRs") { var r3 = ensureRec(s.qid); r3.rsm = true; r3.rs = r3.rs ? null : { due:today() }; queueSave(s.qid); renderDrawer(true); renderBadge(); return; }
+    if (b.id === "goRev") { leaveSession(); setView("r"); window.scrollTo(0, 0); return; }
+    if (b.id === "toggleRs") { var r3 = ensureRec(s.qid); r3.rsm = true; r3.rs = rsOf(r3) ? null : { due:today() }; queueSave(s.qid); renderDrawer(true); renderBadge(); return; }
     if (b.id === "dDel") {
       /* 記録を消す：この問・この大問・この回のどれかを選んで消す（元に戻せない） */
       var q5 = S.Q[s.qid], e5 = S.EX[q5.e], sets = [], seen = {};
@@ -2076,10 +2114,10 @@ export function startApp(env){
   function drillQ(id){ var q = S.Q[id]; return !!q && isDrill(S.EX[q.e]); }
   function revKeys(later){
     var t = today();
-    return Object.keys(S.rec).filter(function(k){ var r = S.rec[k]; return drillQ(k) && S.EX[S.Q[k].e].s === S.subj && r.rs && (later ? r.rs.due > t : r.rs.due <= t); })
-      .sort(function(a, b){ return later ? (S.rec[a].rs.due < S.rec[b].rs.due ? -1 : 1) : S.QORD.indexOf(a) - S.QORD.indexOf(b); });
+    return Object.keys(S.rec).filter(function(k){ var rs = drillQ(k) && S.EX[S.Q[k].e].s === S.subj && rsOf(S.rec[k]); return !!rs && (later ? rs.due > t : rs.due <= t); })
+      .sort(function(a, b){ return later ? (rsOf(S.rec[a]).due < rsOf(S.rec[b]).due ? -1 : 1) : S.QORD.indexOf(a) - S.QORD.indexOf(b); });
   }
-  function renderBadge(){ var n = 0, t = today(); Object.keys(S.rec).forEach(function(k){ var r = S.rec[k]; if (drillQ(k) && r.rs && r.rs.due <= t) n++; }); var b = $("rvBadge"); b.hidden = !n; b.textContent = n; }
+  function renderBadge(){ var n = 0, t = today(); Object.keys(S.rec).forEach(function(k){ var rs = drillQ(k) && rsOf(S.rec[k]); if (rs && rs.due <= t) n++; }); var b = $("rvBadge"); b.hidden = !n; b.textContent = n; }
   function rrowQ(id, right){
     var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
     return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? h.got + "/" + h.max : "")) + "</span></li>";
@@ -2095,7 +2133,7 @@ export function startApp(env){
     var due = groupB(revKeys(false)), later = groupB(revKeys(true));
     $("rStats").innerHTML = '<div class="stat"><div class="k">今日</div><div class="v">' + due.length + '<small>大問</small></div></div><div class="stat"><div class="k">予定</div><div class="v">' + later.length + "<small>大問</small></div></div>";
     $("rDue").innerHTML = due.length ? due.map(function(g){ return rrowB(g[0], g[1]); }).join("") : '<li class="note">なし</li>';
-    $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return S.rec[id].rs.due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">なし</li>';
+    $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return rsOf(S.rec[id]).due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">なし</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     S.RQ = null; var M = RQ(), gs = groupB(Object.keys(M).sort(rvCmp(M)));   /* 大問の並びは、いちばん×につながる問の順 */
     $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordFrom)) + " の類題"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
@@ -2105,7 +2143,7 @@ export function startApp(env){
     var due = revKeys(false), later = revKeys(true);
     $("rStats").innerHTML = '<div class="stat"><div class="k">今日</div><div class="v">' + due.length + '<small>問</small></div></div><div class="stat"><div class="k">予定</div><div class="v">' + later.length + "<small>問</small></div></div>";
     $("rDue").innerHTML = due.length ? due.map(function(k){ return rrowQ(k); }).join("") : '<li class="note">なし</li>';
-    $("rLater").innerHTML = later.length ? later.map(function(k){ return rrowQ(k, md(S.rec[k].rs.due) + "〜"); }).join("") : '<li class="note">なし</li>';
+    $("rLater").innerHTML = later.length ? later.map(function(k){ return rrowQ(k, md(rsOf(S.rec[k]).due) + "〜"); }).join("") : '<li class="note">なし</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     {
       S.RQ = null; var M = RQ(), ks = Object.keys(M).sort(rvCmp(M));
@@ -2205,6 +2243,7 @@ export function startApp(env){
   /* t：一覧（直近5年の通し＋2021年以前の大問別）、x：通しを解く、y：大問を解く、r：復習、l：記録 */
   function setView(v, keep){
     if (!keep) leaveSession();
+    if (v !== "x" && v !== "y") S.run = null;   /* 復習の続きは、問を解く画面から離れたら終わる */
     S.view = v;
     var navv = v === "x" || v === "y" ? "t" : v;
     document.querySelectorAll("#nav button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.v === navv)); });
