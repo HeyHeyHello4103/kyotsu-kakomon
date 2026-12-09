@@ -185,6 +185,14 @@
 
   <!-- 記録 -->
   <section id="v-l" class="view" hidden>
+    <div class="aiexp">
+      <button type="button" class="btn sub2" id="aiBtn" aria-expanded="false" aria-controls="aiBox">AIに渡す学習記録</button>
+      <div id="aiBox" hidden>
+        <p class="note">全科目の記録を、ChatGPT・Claude などのAIにそのまま貼って読める文章にしました。（サイトへの取り込みには使えません。取り込み用はアカウントの「書き出し」です）</p>
+        <textarea id="aiText" readonly spellcheck="false" rows="12" aria-label="AIに渡す学習記録"></textarea>
+        <div class="aiacts"><button type="button" class="btn" id="aiCopy">コピー</button><button type="button" class="btn sub2" id="aiSave">ファイルで保存</button></div>
+      </div>
+    </div>
     <div class="stats" id="lStats"></div>
     <h2>分野ごとの正答率</h2>
     <div class="bars" id="lFields"></div>
