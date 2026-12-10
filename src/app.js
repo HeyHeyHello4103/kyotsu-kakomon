@@ -121,6 +121,8 @@ export function startApp(env){
   function today(){ return dstr(new Date()); }
   function addDays(s, n){ var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return dstr(d); }
   function md(s){ if (!s) return ""; var p = s.split("-"); return (+p[1]) + "/" + (+p[2]); }
+  /* 得点表の凡例。過去問セット（勉強ホーム）の得点表と同じ並び・言葉（薄い→濃い＝低い→高い。docs/DESIGN.md） */
+  var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><i class="g5"></i></span>100%</span><span><i class="pk" aria-hidden="true"></i>50%未満</span>';
   function fmtT(ms){ var s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m + ":" + pad2(s % 60); }
   function fmtMin(ms){ return Math.round(ms / 60000) + "分"; }
   var toastT = null;
@@ -1282,7 +1284,7 @@ export function startApp(env){
     h += dhHtml([q.id], !!(rq && rq.done) && !S.sess.gate);
     h += chipsHtml(q);
     $("qhead").innerHTML = h; dhBind();
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問</button>' + runLabel();
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>← 前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問 →</button>' + runLabel();
   }
   /* 一覧・前の問・次の問・得点表へは、画面を下に動かしてもついてくる道具の帯に置く */
   $("navg").addEventListener("click", function(ev){
@@ -1478,7 +1480,7 @@ export function startApp(env){
     h += chipsHtmlB(e, d);
     $("qhead").innerHTML = h;
     var pv = bNeighbor(-1), nx = bNeighbor(1);
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "前の問" : "前の大問") + '</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問" : "次の大問") + "</button>" + runLabel();
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "← 前の問" : "← 前の大問") + '</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問 →" : "次の大問 →") + "</button>" + runLabel();
   }
   function bHistLine(d){
     var by = {};
@@ -1754,7 +1756,8 @@ export function startApp(env){
     var ready = AU.url && AU.el.src === AU.url && AU.el.readyState >= 1, len = Math.max(0, auEnd() - AU.a), t = Math.max(0, Math.min(len, AU.el.currentTime - AU.a));
     ["auPlay", "auBack", "auFwd", "auSeek"].forEach(function(id){ $(id).disabled = !ready; });
     if (!ready) return;
-    $("auPlay").textContent = AU.el.paused ? "▶ 再生" : "⏸ 止める";
+    var pz = AU.el.paused; $("auIcPlay").hidden = !pz; $("auIcPause").hidden = pz;
+    $("auPlay").setAttribute("aria-label", pz ? "再生" : "一時停止"); $("auPlay").title = pz ? "再生" : "一時停止";
     var sk = $("auSeek"); sk.max = String(len.toFixed(1)); if (!AU.drag) sk.value = String(t.toFixed(1));
     $("auTime").textContent = fmtT(t * 1000) + "／" + fmtT(len * 1000);
   }
@@ -1773,7 +1776,15 @@ export function startApp(env){
       AU.url = URL.createObjectURL(new Blob([buf], { type:"audio/mpeg" })); AU.el.src = AU.url; AU.el.load();
     }).catch(function(){ if (tok !== AU.tok) return; AU.eid = null; $("auTime").textContent = "音声を読み込めませんでした（開き直してください）"; });
   }
-  AU.el.addEventListener("loadedmetadata", function(){ AU.el.currentTime = AU.a; auShow(); });
+  /* 速度（0.8〜1.5倍。東大リスニングと同じ段。この端末に覚える） */
+  var AU_SPD = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  function auSpeed(v){
+    v = AU_SPD.indexOf(+v) >= 0 ? +v : 1; AU.spd = v; AU.el.defaultPlaybackRate = v; AU.el.playbackRate = v;
+    [].forEach.call($("auSpd").querySelectorAll("button"), function(b){ b.setAttribute("aria-pressed", String(+b.dataset.v === v)); });
+  }
+  auSpeed(lsGet("ktx:auSpd", 1));
+  $("auSpd").addEventListener("click", function(e){ var b = e.target.closest("button"); if (!b) return; auSpeed(b.dataset.v); lsSet("ktx:auSpd", AU.spd); });
+  AU.el.addEventListener("loadedmetadata", function(){ AU.el.currentTime = AU.a; AU.el.playbackRate = AU.spd || 1; auShow(); });
   AU.el.addEventListener("timeupdate", function(){ if (AU.b && AU.el.currentTime >= AU.b) { AU.el.pause(); AU.el.currentTime = AU.b; } auShow(); });
   ["play", "pause", "ended", "seeked"].forEach(function(ev){ AU.el.addEventListener(ev, auShow); });
   $("auPlay").addEventListener("click", function(){
@@ -1799,7 +1810,7 @@ export function startApp(env){
     var s = S.sess, dr = curDraft(), e = S.EX[s.eid]; if (!dr) return;
     tickFn();
     var miss = e.rows.filter(function(r){ return s.dais.indexOf(r.d) >= 0 && dr.picks[r.k] == null && !(e.sel && e.sel.indexOf(r.d) >= 0); }).length;
-    confirmBox((miss ? "マークしていない" + (e.kana ? "空欄" : "解答番号") + "が " + miss + " 個あります。" : "") + "採点しますか？（かかった時間 " + fmtT(dr.el) + "）", [
+    confirmBox((miss ? "マークしていない" + (e.kana ? "空欄" : "解答番号") + "が" + miss + "個あります。" : "") + "採点しますか？（かかった時間 " + fmtT(dr.el) + "）", [
       { t:"採点する", f:function(){ finishTimed(); } }, { t:"続ける", sub:true }
     ]);
   }
@@ -2030,7 +2041,7 @@ export function startApp(env){
       var picked = keys.filter(function(k){ var id = dc.qs.filter(function(x){ return S.Q[x].k.indexOf(k) >= 0; })[0], r = S.rec[id]; return r && r.pick[k] != null; }).length;
       if (!picked) { toast("マークしてから押してください"); return; }
       var miss = keys.length - picked;
-      if (miss) confirmBox("マークしていない" + (S.EX[S.sess.eid].kana ? "空欄" : "解答番号") + "が " + miss + " 個あります。答え合わせをしますか？", [{ t:"答え合わせ", f:bGrade }, { t:"続ける", sub:true }]);
+      if (miss) confirmBox("マークしていない" + (S.EX[S.sess.eid].kana ? "空欄" : "解答番号") + "が" + miss + "個あります。答え合わせをしますか？", [{ t:"答え合わせ", f:bGrade }, { t:"続ける", sub:true }]);
       else bGrade();
       return;
     }
@@ -2112,7 +2123,7 @@ export function startApp(env){
     });
     var T = eraTable("tGrid", R);
     $("tGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
-    $("tLegend").innerHTML = '<span>得点率</span><span class="grad"><i class="g5"></i><i class="g4"></i><i class="g3"></i><i class="g2"></i><i class="g1"></i><i class="g0"></i></span><span>100%〜50%</span><span><i class="pk"></i>50%未満</span>';
+    $("tLegend").innerHTML = LEGEND;
     /* 上の「解いた回数・通しの平均・まだ解いていない回」は出さない */
     var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
     $("tHist").innerHTML = hist.length ? hist.map(function(a){
@@ -2151,7 +2162,7 @@ export function startApp(env){
     });
     var T = eraTable("tGrid", R);
     $("tGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
-    $("tLegend").innerHTML = '<span>得点率</span><span class="grad"><i class="g5"></i><i class="g4"></i><i class="g3"></i><i class="g2"></i><i class="g1"></i><i class="g0"></i></span><span>100%〜50%</span><span><i class="pk"></i>50%未満</span><span>マスの下はかかった時間（目安を超えた分）</span>';
+    $("tLegend").innerHTML = LEGEND + '<span>マスの下はかかった時間（目安を超えた分）</span>';
     var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
     $("tHist").innerHTML = hist.map(function(a){
       var e = S.EX[a.e], g = grade(e, a.picks, a.dais);
@@ -2238,8 +2249,8 @@ export function startApp(env){
   function renderReviewK(){
     var due = groupB(revKeys(false)), later = groupB(revKeys(true));
     $("rStats").innerHTML = '<div class="stat"><div class="k">今日</div><div class="v">' + due.length + '<small>大問</small></div></div><div class="stat"><div class="k">予定</div><div class="v">' + later.length + "<small>大問</small></div></div>";
-    $("rDue").innerHTML = due.length ? due.map(function(g){ return rrowB(g[0], g[1]); }).join("") : '<li class="note">なし</li>';
-    $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return rsOf(S.rec[id]).due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">なし</li>';
+    $("rDue").innerHTML = due.length ? due.map(function(g){ return rrowB(g[0], g[1]); }).join("") : '<li class="note">まだありません。</li>';
+    $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return rsOf(S.rec[id]).due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">まだありません。</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     S.RQ = null; var M = RQ(), gs = groupB(Object.keys(M).sort(rvCmp(M)));   /* 大問の並びは、いちばん×につながる問の順 */
     $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordFrom)) + " の類題"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
@@ -2248,8 +2259,8 @@ export function startApp(env){
     if (bSubj(S.subj)) return renderReviewK();
     var due = revKeys(false), later = revKeys(true);
     $("rStats").innerHTML = '<div class="stat"><div class="k">今日</div><div class="v">' + due.length + '<small>問</small></div></div><div class="stat"><div class="k">予定</div><div class="v">' + later.length + "<small>問</small></div></div>";
-    $("rDue").innerHTML = due.length ? due.map(function(k){ return rrowQ(k); }).join("") : '<li class="note">なし</li>';
-    $("rLater").innerHTML = later.length ? later.map(function(k){ return rrowQ(k, md(rsOf(S.rec[k]).due) + "〜"); }).join("") : '<li class="note">なし</li>';
+    $("rDue").innerHTML = due.length ? due.map(function(k){ return rrowQ(k); }).join("") : '<li class="note">まだありません。</li>';
+    $("rLater").innerHTML = later.length ? later.map(function(k){ return rrowQ(k, md(rsOf(S.rec[k]).due) + "〜"); }).join("") : '<li class="note">まだありません。</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     {
       S.RQ = null; var M = RQ(), ks = Object.keys(M).sort(rvCmp(M));
@@ -2338,9 +2349,11 @@ export function startApp(env){
   }
   function aiOpen(){
     var txt; try { txt = buildReport(reportModel()); } catch (err) { toast("学習記録を作れませんでした"); return; }
-    $("aiText").value = txt; $("aiBox").hidden = false; $("aiBtn").setAttribute("aria-expanded", "true");
+    $("aiText").value = txt; $("aiBox").hidden = false; aiBtnShow(true);
   }
-  $("aiBtn").addEventListener("click", function(){ if ($("aiBox").hidden) aiOpen(); else { $("aiBox").hidden = true; $("aiBtn").setAttribute("aria-expanded", "false"); } });
+  /* 勉強ホームの学習状況と同じく、閉じているときは青い「作る」、開いているときは白い「閉じる」 */
+  function aiBtnShow(open){ var b = $("aiBtn"); b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "閉じる" : "作る"; b.classList.toggle("pri", !open); }
+  $("aiBtn").addEventListener("click", function(){ if ($("aiBox").hidden) aiOpen(); else { $("aiBox").hidden = true; aiBtnShow(false); } });
   $("aiCopy").addEventListener("click", function(){
     var ta = $("aiText"), done = function(){ toast("コピーしました。AIの入力欄に貼り付けてください"); };
     var old = function(){ ta.focus(); ta.select(); try { if (document.execCommand("copy")) { done(); return; } } catch (_) {} toast("コピーできませんでした。文章を選んでコピーしてください"); };
