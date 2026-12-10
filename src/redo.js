@@ -9,6 +9,12 @@
 
   手で「解き直しに入れる・外す」を押した印（rsm）は、次の答え合わせで消して、この決まりに戻す。印があるあいだは○×を押しても変えない。
   （以前は印があるとその問の予定がずっと変わらず、正解しても解き直しから外れなかった。2026-12-06 に直した）
+
+  解き直して正解した問（2026-12-10 ユーザーの希望「未復習のほかにも、一度復習して正解した問も一覧に」）：
+  ・一度でも解き直しに入った問（記録の wr。入った時に付ける）で、いまは解き直しになく、最後の答え合わせが正解で、根拠に×がない問。
+    手で「解き直しから外す」を押した問（rsm）は、解き直して正解したわけではないので入れない（次の答え合わせで rsm が消えれば入る）。
+  ・wr ができる前の記録は、最後より前の答え合わせに不正解があれば解き直しに入っていたとみなす
+    （答えが違えば必ず解き直しに入る決まりのため。正解だが根拠に×があった前の回は記録に残っていないので数えられない）。
 */
 export const RS_DAYS = 3;
 
@@ -31,4 +37,23 @@ export function effRedo(r, nX, today, addDays) {
   if (r.rsm || !r.done || !r.sc || !r.sc.max || r.sc.got < r.sc.max || !(nX > 0)) return null;
   const h = r.hist && r.hist.length ? r.hist[r.hist.length - 1] : null;
   return { due: addDays((h && h.d) || today, RS_DAYS) };
+}
+
+/** 一度でも解き直しに入ったことがあるか（wr の印、または最後より前の答え合わせに不正解がある） */
+export function wasRedo(r) {
+  if (!r) return false;
+  if (r.wr) return true;
+  const h = r.hist || [];
+  return h.slice(0, -1).some((x) => x.got < x.max);
+}
+
+/**
+ * 解き直して正解した問か。一度解き直しに入り、いまは解き直しになく（rs は effRedo の結果）、
+ * 最後の答え合わせが正解で、答え合わせ済みなら根拠に×がない。nX は根拠の×の数。
+ */
+export function clearedRedo(r, nX, rs) {
+  if (!r || rs || r.rsm || !wasRedo(r)) return false;
+  const h = r.hist && r.hist.length ? r.hist[r.hist.length - 1] : null;
+  if (!h || !h.max || h.got < h.max) return false;
+  return !(r.done && nX > 0);
 }
