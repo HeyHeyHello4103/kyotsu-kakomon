@@ -36,8 +36,12 @@ function paint(b) {
   b.textContent = done ? 'カードの下書きを頼みました' : 'カードにする';
 }
 
+/** ボタンを出すか。2026-12-10 持ち主の希望で止めている（下書き作りを再開するまで。勉強ホームの docs/MACHIGAI.md）。true に戻すと出る */
+export const MC_ON = false;
+
 /** 根拠1つ分のボタン（×を付けたときだけ見える。app.css の .mcb）。ctx：{ ref, h } */
 export function mcBtnHtml(qid, i, ctx) {
+  if (!MC_ON) return '';
   load();
   const done = asked.has(qid + '|' + i);
   return (
