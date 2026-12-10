@@ -22,6 +22,8 @@
   AIに渡す学習記録：記録の画面のボタンで、全科目の記録（通しの得点・設問別で解いた回・分野ごとの正答率・根拠の○×・解き直しの残り）を
         ほかのAIに貼れる Markdown にする（集めるのは reportModel、文章にするのは src/report.js。2026-12-09 ユーザーの希望）。
   採点：大学入試センター公表の正解・配点。部分点・順不同・全部正解の場合のみの注も反映。
+        配点の注（noteOf。「③なら2点」「〜の組合せも正解」など）と、設問別・大問別の「これまで」の得点は、答え合わせ（通しは採点）が済むまで出さない
+        （部分点の決まりや前回の部分点が答えのヒントになるため。2026-12-10 ユーザーの希望）。
   類題で復習（物理・化学）：data/rev.json（化学）と data/rev_p.json（物理）。設問id → 同じテーマ・同じ考え方の類題の設問id、近い順に最大6つ。類題は2021年以前の設問別の回だけ。
         2つは読み込んだあと1つにまとめる（id の頭の c・p で科目が分かれる）。印を付けるのは今選んでいる科目の間違いだけ。
         間違えた設問（通しの回は大問ごとに最新の通しの結果、設問別は最新の結果）ごとに、類題がある大問へ近い順に 3・2・2・1・1・1 点を足す。
@@ -1514,8 +1516,8 @@ export function startApp(env){
       if (r.done && r.sc) h += r.sc.got >= r.sc.max ? '<span class="okm">○ 正解</span>' : r.sc.got > 0 ? '<span class="ptm">部分点 ' + r.sc.got + "／" + r.sc.max + "</span>" : '<span class="ngm">× 不正解</span>';
       h += "</h3>";
       q.k.forEach(function(k){ h += keyRow(e, k, r.pick, r.done); });
-      var nt = noteOf(e, q.k); if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
       if (r.done) {
+        var nt = noteOf(e, q.k); if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";   /* 配点の注は答え合わせのあと（答えのヒントになるため） */
         h += groundsHtml(q, r);
         h += '<details class="bmemo"' + (r.memo.trim() ? " open" : "") + '><summary>メモ</summary><textarea class="lined" data-memo="' + id + '" spellcheck="false" aria-label="' + esc(qLab(q)) + 'のメモ"></textarea></details>';
       }
@@ -1526,7 +1528,7 @@ export function startApp(env){
       var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return !!rsOf(S.rec[id]); });
       h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
     }
-    var hl = bHistLine(d); if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";
+    var hl = done ? bHistLine(d) : ""; if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";   /* 解き直しの途中は前回の得点（部分点）を出さない */
     var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
     h += archBtns(prevTries(bt, a));
     if (d.qs.some(function(id){ return !!S.rec[id]; })) h += '<div class="acts"><button type="button" class="tb" id="bDel">記録を消す</button></div>';
@@ -1907,7 +1909,7 @@ export function startApp(env){
       if (s.dais.indexOf(d.n) < 0) return;
       h += '<div class="dsec"><span>' + esc(daiName(e, d.n)) + (d.sel ? "（選択）" : "") + "</span><span class=\"mline\">配点" + d.pts + "</span></div>";
       e.rows.filter(function(r){ return r.d === d.n; }).sort(function(x, y){ return x.n - y.n; }).forEach(function(r){ h += keyRow(e, r.k, P, done); });
-      var nt = noteOf(e, e.rows.filter(function(r){ return r.d === d.n; }).map(function(r){ return r.k; }));
+      var nt = done ? noteOf(e, e.rows.filter(function(r){ return r.d === d.n; }).map(function(r){ return r.k; })) : [];   /* 配点の注は採点のあと */
       if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
     });
     if (!done) h += '<div class="acts"><button type="button" class="btn" id="tSubmit">採点する</button></div>';   /* 中断は上の「← 得点表」で（途中の記録は残る） */
@@ -1944,7 +1946,7 @@ export function startApp(env){
     if (S.sess.gate) { $("drBody").innerHTML = gateHtml("この問", r.hist[r.hist.length - 1]); return; }
     var h = archBar(S.sess) + '<section class="blk">';
     q.k.forEach(function(k){ h += keyRow(e, k, r.pick, r.done); });
-    var nt = noteOf(e, q.k); if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
+    var nt = r.done ? noteOf(e, q.k) : []; if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";   /* 配点の注は答え合わせのあと（答えのヒントになるため） */
     h += "</section>";
     if (!r.done) h += '<div class="acts"><button type="button" class="btn" id="dCheck">答え合わせ</button></div>';
     else {
@@ -1955,7 +1957,7 @@ export function startApp(env){
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
     }
-    if (r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + " " + x.got + "/" + x.max; }).join("　")) + "</p>";
+    if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + " " + x.got + "/" + x.max; }).join("　")) + "</p>";
     h += archBtns(prevTries(r.hist.map(function(x){ return x.a; }), r.a));
     if (recIds(q.e).length) h += '<div class="acts"><button type="button" class="tb" id="dDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
