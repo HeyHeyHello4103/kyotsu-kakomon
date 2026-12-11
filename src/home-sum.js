@@ -14,6 +14,9 @@
     { v: 1, day, items: [{ k: キー（d:回のid・t:回のid）, l: 名前, u: "問" | "大問", n: 全体の数, t: 今日の数, c: 1（候補）| 0, ds?: 大問ごと [{ n, m, w, t }] }] }
     items は、科目ごとの今日の解き直し（k: r:科目のコード、名前「共テ 科目（解き直し）」、c:1）と、科目と解き方ごとの「次の回」（c:1）と、今日解いた回（c:0）。
     解き直しの n・t は、今日の解き直し（予定日が今日までの問と今日解き直した問）の数と、そのうち今日解き直した数。記録のない科目・解き方は候補を出さない。
+    cat は「＋ 追加」で科目と年度から選ぶための、すべての回の一覧（本人の希望・2026-12-11）。科目ごとに
+      { s: 科目のコード, n: 科目名（括弧を外す）, u: 設問別・大問別の単位, ex: [{ k, l: items と同じ名前, e: 回の名前（例「2024 本試」）, y, g: "d" | "t", n: 全体の数, w: 0 まだ・1 途中・2 解いた, d?: 大問ごと "番号:目安の分:いつか解いたか:今日解いたか" を , でつないだ文 }] }
+      Firestore は配列の中に配列を入れられないので、大問ごとは文にして小さくする。
 */
 
 /**
@@ -54,8 +57,15 @@ export function daiList(dais) {
   return dais.map((d) => ({ n: Number(d.n) || 0, m: Math.max(1, Math.round(Number(d.m) || 0)), w: d.w ? 1 : 0, t: d.t ? 1 : 0 }));
 }
 
+/* 大問ごとを小さな文に（cat 用）。例 "1:12:1:0,2:10:0:0" */
+export function daiStr(dais) {
+  const ds = daiList(dais);
+  return ds ? ds.map((d) => d.n + ':' + d.m + ':' + d.w + ':' + d.t).join(',') : '';
+}
+
 export function buildHomeSum(model) {
   const items = [];
+  const cat = [];
   const seen = new Set();
   const push = (it) => {
     if (seen.has(it.k)) {
@@ -66,17 +76,24 @@ export function buildHomeSum(model) {
     items.push(it);
   };
   for (const sj of model.subjects || []) {
+    const short = String(sj.name || '').replace(/[（(].*$/, '').trim() || String(sj.name || '');
     const rd = daiList(sj.redo);
     if (rd && sj.code) {
-      const short = String(sj.name || '').replace(/[（(].*$/, '').trim() || String(sj.name || '');
       push({ k: 'r:' + sj.code, l: '共テ ' + short + '（解き直し）', u: sj.kind === '大問別' ? '大問' : '問', n: rd.length, t: rd.filter((d) => d.t).length, c: 1, ds: rd });
     }
     const groups = [
       { g: 'd', u: '問', tag: sj.kind, list: (sj.drill || []).map((e) => ({ ...e, worked: e.total > 0 && e.done * 2 > e.total })) },
       { g: 't', u: '大問', tag: '通し', list: (sj.timed || []).map((e) => ({ ...e, worked: !!e.done })) },
     ];
+    const ex = [];
     for (const { g, u, tag, list } of groups) {
       const L = [...list].sort(byYear);
+      for (const e of L) {
+        const x = { k: g + ':' + e.id, l: '共テ ' + withSubject(sj.name, e.label) + '（' + tag + '）', e: String(e.label), y: e.y, g, n: e.total, w: e.worked ? 2 : e.last || (g === 'd' && e.done > 0) ? 1 : 0 };
+        const dd = daiStr(e.dais);
+        if (dd) x.d = dd;
+        ex.push(x);
+      }
       const item = (e, c) => {
         const it = { k: g + ':' + e.id, l: '共テ ' + withSubject(sj.name, e.label) + '（' + tag + '）', u, n: e.total, t: e.today || 0, c };
         const ds = daiList(e.dais);
@@ -87,6 +104,7 @@ export function buildHomeSum(model) {
       if (i !== null) push(item(L[i], 1));
       for (const e of L) if (e.today > 0) push(item(e, 0));
     }
+    if (ex.length || rd) cat.push({ s: sj.code || '', n: short, u: sj.kind === '大問別' ? '大問' : '問', ex });
   }
-  return { v: 1, day: model.day, items };
+  return { v: 1, day: model.day, items, cat };
 }
