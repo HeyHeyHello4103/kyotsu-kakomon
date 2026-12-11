@@ -49,3 +49,15 @@ describe('withSubject', () => {
     expect(withSubject('政治・経済（公共，政治・経済を含む）', '2025 試作問題')).toBe('政治・経済 2025 試作問題');
   });
 });
+
+describe('大問ごとの目安と解いたか', () => {
+  it('dais があれば ds に入れる（w・t は 1/0、m は1分以上の整数）', () => {
+    const e = { ...tm('t25', 2025, false, 1, '2026-12-11'), dais: [{ n: 1, m: 12.4, w: true, t: true }, { n: 2, m: 0, w: false, t: false }] };
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([], [e])] });
+    expect(s.items[0].ds).toEqual([{ n: 1, m: 12, w: 1, t: 1 }, { n: 2, m: 1, w: 0, t: 0 }]);
+  });
+  it('dais がなければ ds は付けない', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([], [tm('t25', 2025, false, 1, '2026-12-11')])] });
+    expect('ds' in s.items[0]).toBe(false);
+  });
+});

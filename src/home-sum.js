@@ -6,10 +6,11 @@
   入力（app.js の homeSumModel が記録から作る）：
     { day: "YYYY-MM-DD",
       subjects: [{ name: 科目名, kind: "設問別" | "大問別",
-        drill: [{ id, label, y, total: 問の数, done: 解いた問, today: 今日解いた問, last: 最後に解いた日 }],
-        timed: [{ id, label, y, total: 大問の数, done: 1回分を解き終えたか, today: 今日解いた大問の数, last }] }] }
+        drill: [{ id, label, y, total: 問の数, done: 解いた問, today: 今日解いた問, last: 最後に解いた日, dais }],
+        timed: [{ id, label, y, total: 大問の数, done: 1回分を解き終えたか, today: 今日解いた大問の数, last, dais }] }] }
+      dais は大問ごとの [{ n: 番号, m: 目安の分, w: いつか解いたか, t: 今日解いたか }]（設問別は大問の問をすべて解いたら解いた扱い）
   出力：
-    { v: 1, day, items: [{ k: キー（d:回のid・t:回のid）, l: 名前, u: "問" | "大問", n: 全体の数, t: 今日の数, c: 1（候補）| 0 }] }
+    { v: 1, day, items: [{ k: キー（d:回のid・t:回のid）, l: 名前, u: "問" | "大問", n: 全体の数, t: 今日の数, c: 1（候補）| 0, ds?: 大問ごと [{ n, m, w, t }] }] }
     items は、科目と解き方ごとの「次の回」（c:1）と、今日解いた回（c:0）。記録のない科目・解き方は候補を出さない。
 */
 
@@ -45,6 +46,12 @@ export function withSubject(name, label) {
   return short + ' ' + label;
 }
 
+/* 大問ごと：n 番号・m 目安の分・w いつか解いた（1/0）・t 今日解いた（1/0）。勉強ホームが「入れた時間に見合う大問数」を出すのに使う */
+export function daiList(dais) {
+  if (!Array.isArray(dais) || !dais.length) return null;
+  return dais.map((d) => ({ n: Number(d.n) || 0, m: Math.max(1, Math.round(Number(d.m) || 0)), w: d.w ? 1 : 0, t: d.t ? 1 : 0 }));
+}
+
 export function buildHomeSum(model) {
   const items = [];
   const seen = new Set();
@@ -63,7 +70,12 @@ export function buildHomeSum(model) {
     ];
     for (const { g, u, tag, list } of groups) {
       const L = [...list].sort(byYear);
-      const item = (e, c) => ({ k: g + ':' + e.id, l: '共テ ' + withSubject(sj.name, e.label) + '（' + tag + '）', u, n: e.total, t: e.today || 0, c });
+      const item = (e, c) => {
+        const it = { k: g + ':' + e.id, l: '共テ ' + withSubject(sj.name, e.label) + '（' + tag + '）', u, n: e.total, t: e.today || 0, c };
+        const ds = daiList(e.dais);
+        if (ds) it.ds = ds;
+        return it;
+      };
       const i = L.some((e) => e.last) ? pickNext(L) : null;
       if (i !== null) push(item(L[i], 1));
       for (const e of L) if (e.today > 0) push(item(e, 0));

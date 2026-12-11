@@ -2370,6 +2370,15 @@ export function startApp(env){
   /* ---------- 勉強ホームの「今日やること」に渡すまとめ（src/home-sum.js。本人の希望・2026-12-11） ----------
      記録が変わるたびに、少し待ってから env.saveHome に渡す（中身が同じなら書かない）。保存先は src/main.js が決める。
      記録が保存先から届くまで（S.recReady）は書かない（空のまとめで上書きしないため）。 */
+  /* 大問ごとの目安の分と、解いたか（w いつか・t 今日）。勉強ホームが「入れた時間に見合う大問数」を出すのに使う（2026-12-11 ユーザーの希望）。
+     目安は解く画面と同じ：設問別は問の目安の合計、大問別・通しは大問の目安（tgtD） */
+  function daiSum(e, st, timed){
+    return e.dai.map(function(d){
+      var ms = !timed && isD(e) ? d.qs.reduce(function(a, id){ return a + tgtQ(S.Q[id]); }, 0) : tgtD(e, d);
+      var x = st(d);
+      return { n:d.n, m:Math.max(1, Math.round(ms / 60000)), w:x.w, t:x.t };
+    });
+  }
   function homeSumModel(){
     var byE = {}; S.QORD.forEach(function(id){ var e = S.Q[id].e; (byE[e] = byE[e] || []).push(id); });
     var t = today(), subs = [];
@@ -2382,12 +2391,16 @@ export function startApp(env){
         ids.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; done++;
           if (r.hist.some(function(h){ return h.d === t; })) td++;
           r.hist.forEach(function(h){ if (h.d > last) last = h.d; }); });
-        return { id:e.id, label:lab(e), y:e.y, total:ids.length, done:done, today:td, last:last };
+        return { id:e.id, label:lab(e), y:e.y, total:ids.length, done:done, today:td, last:last, dais:daiSum(e, function(d){
+          var hs = d.qs.map(function(id){ var r = S.rec[id]; return r && r.hist.length ? r.hist : null; });
+          return { w:hs.every(function(h){ return !!h; }), t:hs.every(function(h){ return h && h.some(function(x){ return x.d === t; }); }) };
+        }) };
       });
       var timed = ex.filter(function(e){ return e.mode === "t"; }).map(function(e){
         var all = {}, td = {}, last = "";
         attemptsOf(e.id).forEach(function(a){ a.dais.forEach(function(n){ all[n] = 1; if (a.at === t) td[n] = 1; }); if (a.at > last) last = a.at; });
-        return { id:e.id, label:lab(e), y:e.y, total:e.dai.length, done:e.dai.length > 0 && e.dai.every(function(d){ return all[d.n]; }), today:e.dai.filter(function(d){ return td[d.n]; }).length, last:last };
+        return { id:e.id, label:lab(e), y:e.y, total:e.dai.length, done:e.dai.length > 0 && e.dai.every(function(d){ return all[d.n]; }), today:e.dai.filter(function(d){ return td[d.n]; }).length, last:last,
+          dais:daiSum(e, function(d){ return { w:!!all[d.n], t:!!td[d.n] }; }, true) };
       });
       subs.push({ name:SUBJ_NAME[s] || btn.textContent.replace(/\d+$/, "").trim(), kind:b ? "大問別" : "設問別", drill:drill, timed:timed });
     });
