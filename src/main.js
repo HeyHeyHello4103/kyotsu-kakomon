@@ -150,6 +150,25 @@ async function tryKey(b64) {
   return { key, data };
 }
 
+/*
+ * 勉強ホームの「今日やること」に渡すまとめ（src/home-sum.js。本人の希望・2026-12-11）。どれも users/{uid}/** の中。
+ *   users/{uid}/kakomon_home/sum   … 次の回の候補と今日の進み（勉強ホームが読む。本人が読み書き、管理者は読むだけ）
+ *   users/{uid}/digest/{合言葉}     … kyotsu: { day, at, md }。毎朝の Claude（ログインできない）が読む学習記録の要約（AIに渡す学習記録と同じ文章）。
+ *     合言葉は勉強ホームの「Claudeの案の宛先」で作る users/{uid}/home/offer の code。まだなければ書かない。
+ *     ログインなしで読めるのは、合言葉が合うときの1件の get だけ（暗記カードのリポジトリの firestore.rules の digest）。
+ */
+let offerCode; // undefined: まだ読んでいない、null: なかった
+async function saveHome(uid, sum, md) {
+  const at = Date.now();
+  await setDoc(doc(db, 'users', uid, 'kakomon_home', 'sum'), { ...sum, at });
+  if (!offerCode) {
+    const s = await getDoc(doc(db, 'users', uid, 'home', 'offer'));
+    const c = s.exists() ? s.data().code : null;
+    offerCode = typeof c === 'string' && c.length >= 24 ? c : null;
+  }
+  if (offerCode) await setDoc(doc(db, 'users', uid, 'digest', offerCode), { kyotsu: { day: sum.day, at, md } }, { merge: true });
+}
+
 function begin(user, member, opened) {
   started = user.uid;
   setKey(opened.key);
@@ -166,6 +185,7 @@ function begin(user, member, opened) {
     },
     db: createDb(db, user.uid),
     lsPrefix: 'kk:' + user.uid + ':',
+    saveHome: (sum, md) => saveHome(user.uid, sum, md),
   };
   document.getElementById('gate').hidden = true;
   document.getElementById('app').hidden = false;

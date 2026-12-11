@@ -1,0 +1,65 @@
+/*
+  勉強ホームの「今日やること」に渡す、共通テスト過去問の進み具合のまとめ（本人の希望・2026-12-11）。
+  勉強ホーム（暗記カードのサイト。src/today/）がこれを読んで、「＋ 追加」の候補（次の回）と、入れた回の「済み」の印に使う。
+  保存先は users/{uid}/kakomon_home/sum（src/main.js の saveHome）。ここは画面にも保存にも触らない。
+
+  入力（app.js の homeSumModel が記録から作る）：
+    { day: "YYYY-MM-DD",
+      subjects: [{ name: 科目名, kind: "設問別" | "大問別",
+        drill: [{ id, label, y, total: 問の数, done: 解いた問, today: 今日解いた問, last: 最後に解いた日 }],
+        timed: [{ id, label, y, total: 大問の数, done: 1回分を解き終えたか, today: 今日解いた大問の数, last }] }] }
+  出力：
+    { v: 1, day, items: [{ k: キー（d:回のid・t:回のid）, l: 名前, u: "問" | "大問", n: 全体の数, t: 今日の数, c: 1（候補）| 0 }] }
+    items は、科目と解き方ごとの「次の回」（c:1）と、今日解いた回（c:0）。記録のない科目・解き方は候補を出さない。
+*/
+
+/**
+ * 次の回（過去問セットの次の年度と同じ決め方。勉強ホームの src/today/logic.ts の kakoCandidates）。
+ * list は古い順。解いた回（worked）のうちいちばん新しい回の次から、まだ解いていない最初の回。その先がなければ、その前でいちばん近い回。
+ * 解いた回がなければ、いちばん最近解いた回（途中の回）。記録がなければ null。
+ */
+export function pickNext(list) {
+  let anchor = -1;
+  list.forEach((x, i) => {
+    if (x.worked) anchor = i;
+  });
+  if (anchor >= 0) {
+    for (let i = anchor + 1; i < list.length; i++) if (!list[i].worked) return i;
+    for (let i = anchor - 1; i >= 0; i--) if (!list[i].worked) return i;
+    return null;
+  }
+  let best = null;
+  list.forEach((x, i) => {
+    if (x.last && (best === null || x.last >= list[best].last)) best = i;
+  });
+  return best;
+}
+
+const byYear = (a, b) => a.y - b.y;
+
+export function buildHomeSum(model) {
+  const items = [];
+  const seen = new Set();
+  const push = (it) => {
+    if (seen.has(it.k)) {
+      if (it.c) items.find((x) => x.k === it.k).c = 1;
+      return;
+    }
+    seen.add(it.k);
+    items.push(it);
+  };
+  for (const sj of model.subjects || []) {
+    const groups = [
+      { g: 'd', u: '問', tag: sj.kind, list: (sj.drill || []).map((e) => ({ ...e, worked: e.total > 0 && e.done * 2 > e.total })) },
+      { g: 't', u: '大問', tag: '通し', list: (sj.timed || []).map((e) => ({ ...e, worked: !!e.done })) },
+    ];
+    for (const { g, u, tag, list } of groups) {
+      const L = [...list].sort(byYear);
+      const item = (e, c) => ({ k: g + ':' + e.id, l: '共テ ' + sj.name + ' ' + e.label + '（' + tag + '）', u, n: e.total, t: e.today || 0, c });
+      const i = L.some((e) => e.last) ? pickNext(L) : null;
+      if (i !== null) push(item(L[i], 1));
+      for (const e of L) if (e.today > 0) push(item(e, 0));
+    }
+  }
+  return { v: 1, day: model.day, items };
+}
