@@ -94,6 +94,7 @@ import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
+import { buildHomeSum } from "./home-sum.js";
 
 export function startApp(env){
   "use strict";
@@ -2366,6 +2367,44 @@ export function startApp(env){
     subs.forEach(function(sj){ if (!(sj.timed.attempts.length || sj.drill.exams.some(function(e){ return e.done; }) || sj.redo.due + sj.redo.later)) empty.push(sj.name); });
     return { date:t, subjects:subs, empty:empty };
   }
+  /* ---------- 勉強ホームの「今日やること」に渡すまとめ（src/home-sum.js。本人の希望・2026-12-11） ----------
+     記録が変わるたびに、少し待ってから env.saveHome に渡す（中身が同じなら書かない）。保存先は src/main.js が決める。
+     記録が保存先から届くまで（S.recReady）は書かない（空のまとめで上書きしないため）。 */
+  function homeSumModel(){
+    var byE = {}; S.QORD.forEach(function(id){ var e = S.Q[id].e; (byE[e] = byE[e] || []).push(id); });
+    var t = today(), subs = [];
+    document.querySelectorAll("#subj button").forEach(function(btn){
+      var s = btn.dataset.s, b = bSubj(s), ex = S.data.exams.filter(function(e){ return e.s === s; });
+      if (!ex.length) return;
+      var lab = function(e){ return exLabel(e) + (multiCourse(s) ? " " + courseOf(e) : ""); };
+      var drill = ex.filter(isDrill).map(function(e){
+        var ids = byE[e.id] || [], done = 0, td = 0, last = "";
+        ids.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; done++;
+          if (r.hist.some(function(h){ return h.d === t; })) td++;
+          r.hist.forEach(function(h){ if (h.d > last) last = h.d; }); });
+        return { id:e.id, label:lab(e), y:e.y, total:ids.length, done:done, today:td, last:last };
+      });
+      var timed = ex.filter(function(e){ return e.mode === "t"; }).map(function(e){
+        var all = {}, td = {}, last = "";
+        attemptsOf(e.id).forEach(function(a){ a.dais.forEach(function(n){ all[n] = 1; if (a.at === t) td[n] = 1; }); if (a.at > last) last = a.at; });
+        return { id:e.id, label:lab(e), y:e.y, total:e.dai.length, done:e.dai.length > 0 && e.dai.every(function(d){ return all[d.n]; }), today:e.dai.filter(function(d){ return td[d.n]; }).length, last:last };
+      });
+      subs.push({ name:SUBJ_NAME[s] || btn.textContent.replace(/\d+$/, "").trim(), kind:b ? "大問別" : "設問別", drill:drill, timed:timed });
+    });
+    return { day:t, subjects:subs };
+  }
+  var homeSumT = null, homeSumLast = "";
+  function homeSumNow(){
+    clearTimeout(homeSumT); homeSumT = null;
+    if (!env.saveHome || S.mode !== "db" || !S.recReady || !S.data) return;
+    var sum, md;
+    try { sum = buildHomeSum(homeSumModel()); md = buildReport(reportModel()); } catch (_) { return; }
+    var sig = JSON.stringify(sum) + md;
+    if (sig === homeSumLast) return;
+    homeSumLast = sig;
+    Promise.resolve(env.saveHome(sum, md)).catch(function(){ homeSumLast = ""; });
+  }
+  function homeSumLater(){ if (!env.saveHome) return; clearTimeout(homeSumT); homeSumT = setTimeout(homeSumNow, 3000); }
   function aiOpen(){
     var txt; try { txt = buildReport(reportModel()); } catch (err) { toast("学習記録を作れませんでした"); return; }
     $("aiText").value = txt; $("aiBox").hidden = false; aiBtnShow(true);
@@ -2475,6 +2514,7 @@ export function startApp(env){
 
   /* 保存先から記録が届いたとき。解いている最中のマークの欄は描き直さない */
   function refreshAll(){
+    homeSumLater();
     renderBadge();
     if (S.sess && (S.sess.type === "d" || S.sess.type === "b")) document.querySelectorAll("#qchips .qc[data-q]").forEach(function(c){ var st = qState(c.dataset.q); c.className = "qc s-" + st; });
     if (S.view === "t") { renderGrid(); renderDGrid(); }
@@ -2505,7 +2545,7 @@ export function startApp(env){
   var lastW = -1;
   if (window.ResizeObserver) new ResizeObserver(function(){ var w = sc.clientWidth; if (w !== lastW && !pinch && !zg) { lastW = w; layout(); } }).observe(sc);
   window.addEventListener("pagehide", function(){ tickFn(); tmSave(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); });
-  document.addEventListener("visibilitychange", function(){ if (document.hidden) { tickFn(); tmSave(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); } else if (S.sess) { S.sess.last = Date.now(); if (S.sess.tm) S.sess.tm.last = Date.now(); } });
+  document.addEventListener("visibilitychange", function(){ if (document.hidden) { tickFn(); tmSave(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); if (homeSumT) homeSumNow(); } else if (S.sess) { S.sess.last = Date.now(); if (S.sess.tm) S.sess.tm.last = Date.now(); } });
 
   env.fetchPlain("data/q.json", { cache:"no-cache" }).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }).then(function(data){
     /* 回の一覧は、どの科目も上から新しい年→古い年に並べる（同じ年の中は、データの並び＝本試・追試などの順のまま） */
@@ -2548,7 +2588,7 @@ export function startApp(env){
       if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); return; }
       S.db = db; S.mode = "db"; S.conn = true; setSaveInfo();
       var firstQ = true, firstT = true, firstD = true;
-      var allFirst = function(){ if (!firstQ && !firstT && !firstD) firstRoute(); };
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { S.recReady = true; homeSumLater(); firstRoute(); } };
       setTimeout(firstRoute, 8000);
       var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
       /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
@@ -2581,6 +2621,7 @@ export function startApp(env){
         if (firstT) { firstT = false; moveUp("t", localT, m, function(k){ return !m[k]; }); }
         keepLocal("t", m, S.att);
         S.att = m; if (S.view === "t") { renderGrid(); renderDGrid(); } else if (S.view === "r") renderReview();
+        homeSumLater();
         if (routed && !S.sess && /^#a-/.test(location.hash) && S.att[location.hash.slice(3)]) route();   /* 結果の画面で開き直したとき */
         allFirst();
       }, function(){ firstT = false; allFirst(); });

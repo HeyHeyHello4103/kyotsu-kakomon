@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { buildHomeSum, pickNext } from '../src/home-sum.js';
+
+const d = (id, y, total, done, today = 0, last = '') => ({ id, label: y + ' 本試', y, total, done, today, last });
+const tm = (id, y, done, today = 0, last = '') => ({ id, label: y + ' 本試', y, total: 5, done, today, last });
+const subj = (drill, timed = []) => ({ name: '物理', kind: '設問別', drill, timed });
+
+describe('勉強ホームに渡すまとめ', () => {
+  it('次の回：解いた回のうちいちばん新しい回の次', () => {
+    expect(pickNext([{ worked: true }, { worked: false, last: '2026-12-01' }, { worked: true }, { worked: false }])).toBe(3);
+  });
+  it('最新まで解いたら、その前でいちばん近い回', () => {
+    expect(pickNext([{ worked: false }, { worked: true }, { worked: false }, { worked: true }])).toBe(2);
+  });
+  it('解いた回がなければ、いちばん最近解いた回', () => {
+    expect(pickNext([{ worked: false, last: '2026-12-01' }, { worked: false, last: '2026-12-05' }, { worked: false }])).toBe(1);
+  });
+
+  it('設問別：半分より多く解いた回を「解いた回」にする（1問だけの回には引っぱられない）', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([d('p19', 2019, 20, 20, 0, '2026-12-01'), d('p20', 2020, 20, 0), d('p21', 2021, 20, 1, 0, '2026-12-05')])] });
+    expect(s.items).toEqual([{ k: 'd:p20', l: '共テ 物理 2020 本試（設問別）', u: '問', n: 20, t: 0, c: 1 }]);
+  });
+
+  it('記録のない科目・解き方は候補を出さない', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([d('p19', 2019, 20, 0), d('p20', 2020, 20, 0)], [tm('t25', 2025, false)])] });
+    expect(s.items).toEqual([]);
+  });
+
+  it('通し：1回分を解き終えた回の次。今日解いた回も入れる', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([], [tm('t24', 2024, true, 0, '2026-11-01'), tm('t25', 2025, false, 2, '2026-12-11'), tm('t26', 2026, false)])] });
+    expect(s.items).toEqual([{ k: 't:t25', l: '共テ 物理 2025 本試（通し）', u: '大問', n: 5, t: 2, c: 1 }]);
+  });
+
+  it('今日解いた回は、候補でなくても入れる（c:0）', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([d('p19', 2019, 20, 20, 20, '2026-12-11'), d('p20', 2020, 20, 0)])] });
+    expect(s.items.map((x) => [x.k, x.c, x.t])).toEqual([['d:p20', 1, 0], ['d:p19', 0, 20]]);
+    expect(s).toMatchObject({ v: 1, day: '2026-12-11' });
+  });
+});
