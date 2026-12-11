@@ -69,3 +69,27 @@ describe('大問ごとの目安と解いたか', () => {
     expect(buildHomeSum({ day: '2026-12-11', subjects: [{ code: 'jp', name: '国語', kind: '大問別', drill: [], timed: [], redo: [{ n: 1, m: 20, w: false, t: false }] }] }).items[0].u).toBe('大問');
   });
 });
+
+describe('科目と年度から選ぶ一覧（cat）', () => {
+  it('科目ごとにすべての回を入れる（w：まだ0・途中1・解いた2、大問ごとは文）', () => {
+    const p20 = { ...d('p20', 2020, 20, 3, 0, '2026-12-01'), dais: [{ n: 1, m: 12, w: true, t: false }, { n: 2, m: 9.6, w: false, t: false }] };
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [{ ...subj([d('p19', 2019, 20, 20, 0, '2026-11-01'), p20, d('p21', 2021, 20, 0)], [tm('t25', 2025, false)]), code: 'butsuri' }] });
+    expect(s.cat).toEqual([
+      {
+        s: 'butsuri',
+        n: '物理',
+        u: '問',
+        ex: [
+          { k: 'd:p19', l: '共テ 物理 2019 本試（設問別）', e: '2019 本試', y: 2019, g: 'd', n: 20, w: 2 },
+          { k: 'd:p20', l: '共テ 物理 2020 本試（設問別）', e: '2020 本試', y: 2020, g: 'd', n: 20, w: 1, d: '1:12:1:0,2:10:0:0' },
+          { k: 'd:p21', l: '共テ 物理 2021 本試（設問別）', e: '2021 本試', y: 2021, g: 'd', n: 20, w: 0 },
+          { k: 't:t25', l: '共テ 物理 2025 本試（通し）', e: '2025 本試', y: 2025, g: 't', n: 5, w: 0 },
+        ],
+      },
+    ]);
+  });
+  it('回のない科目は入れない', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([])] });
+    expect(s.cat).toEqual([]);
+  });
+});
