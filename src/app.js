@@ -2379,6 +2379,24 @@ export function startApp(env){
       return { n:d.n, m:Math.max(1, Math.round(ms / 60000)), w:x.w, t:x.t };
     });
   }
+  /* 今日の解き直し（2026-12-11 ユーザーの希望「解き直しも」）：今日が予定日までの問と、今日解き直した問。
+     n は問の順（S.QORD）の番号なので、復習の画面の「今日の解き直し」と同じ並び。国語など大問別の科目は大問ごとにまとめる。
+     今日解き直した問＝今日の記録があり、それより前の日の記録もあって、解き直しに入っていた（入っている）問。
+     解き終えた問も今日のうちは数に残すので、解き進めても選ぶ問は変わらない */
+  function redoSum(s, b, t){
+    var units = {}, order = [];
+    S.QORD.forEach(function(id, i){
+      if (!drillQ(id) || S.EX[S.Q[id].e].s !== s) return;
+      var r = S.rec[id]; if (!r) return;
+      var rs = rsOf(r), due = !!rs && rs.due <= t;
+      var td = r.hist.some(function(h){ return h.d === t; }) && r.hist.some(function(h){ return (h.d || "") < t; }) && (!!rs || wasRedo(r));
+      if (!due && !td) return;
+      var q = S.Q[id], key = b ? q.e + "-" + q.d : id;
+      var u = units[key]; if (!u) { u = units[key] = { n:i + 1, ms:0, t:true }; order.push(key); }
+      u.ms += tgtQ(q); if (!td) u.t = false;
+    });
+    return order.map(function(k){ var u = units[k]; return { n:u.n, m:Math.max(1, Math.round(u.ms / 60000)), w:false, t:u.t }; });
+  }
   function homeSumModel(){
     var byE = {}; S.QORD.forEach(function(id){ var e = S.Q[id].e; (byE[e] = byE[e] || []).push(id); });
     var t = today(), subs = [];
@@ -2402,7 +2420,7 @@ export function startApp(env){
         return { id:e.id, label:lab(e), y:e.y, total:e.dai.length, done:e.dai.length > 0 && e.dai.every(function(d){ return all[d.n]; }), today:e.dai.filter(function(d){ return td[d.n]; }).length, last:last,
           dais:daiSum(e, function(d){ return { w:!!all[d.n], t:!!td[d.n] }; }, true) };
       });
-      subs.push({ name:SUBJ_NAME[s] || btn.textContent.replace(/\d+$/, "").trim(), kind:b ? "大問別" : "設問別", drill:drill, timed:timed });
+      subs.push({ code:s, name:SUBJ_NAME[s] || btn.textContent.replace(/\d+$/, "").trim(), kind:b ? "大問別" : "設問別", drill:drill, timed:timed, redo:redoSum(s, b, t) });
     });
     return { day:t, subjects:subs };
   }

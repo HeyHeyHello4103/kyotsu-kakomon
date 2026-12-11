@@ -60,4 +60,12 @@ describe('大問ごとの目安と解いたか', () => {
     const s = buildHomeSum({ day: '2026-12-11', subjects: [subj([], [tm('t25', 2025, false, 1, '2026-12-11')])] });
     expect('ds' in s.items[0]).toBe(false);
   });
+  it('今日の解き直し：科目ごとに1つ（c:1）。n は数、t は今日解き直した数', () => {
+    const s = buildHomeSum({ day: '2026-12-11', subjects: [{ code: 'geo', name: '地理総合，地理探究（地理A・B）', kind: '設問別', drill: [], timed: [], redo: [{ n: 3, m: 1.6, w: false, t: true }, { n: 7, m: 2, w: false, t: false }] }] });
+    expect(s.items).toEqual([{ k: 'r:geo', l: '共テ 地理総合，地理探究（解き直し）', u: '問', n: 2, t: 1, c: 1, ds: [{ n: 3, m: 2, w: 0, t: 1 }, { n: 7, m: 2, w: 0, t: 0 }] }]);
+  });
+  it('解き直しがなければ出さない。大問別の科目は単位が大問', () => {
+    expect(buildHomeSum({ day: '2026-12-11', subjects: [{ code: 'jp', name: '国語', kind: '大問別', drill: [], timed: [], redo: [] }] }).items).toEqual([]);
+    expect(buildHomeSum({ day: '2026-12-11', subjects: [{ code: 'jp', name: '国語', kind: '大問別', drill: [], timed: [], redo: [{ n: 1, m: 20, w: false, t: false }] }] }).items[0].u).toBe('大問');
+  });
 });
