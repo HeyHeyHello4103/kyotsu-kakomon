@@ -37,6 +37,14 @@ export function pickNext(list) {
 
 const byYear = (a, b) => a.y - b.y;
 
+/* 回の名前（例「2024 本試 地理B」）に科目名が入っていれば科目名は重ねない。長い名前で候補が横にはみ出さないように。
+   科目名の括弧書き（例「政治・経済（公共，政治・経済を含む）」の括弧の中）は比べるときも付けるときも外す。 */
+export function withSubject(name, label) {
+  const short = String(name || '').replace(/[（(].*$/, '').trim();
+  if (!short || String(label).includes(short)) return label;
+  return short + ' ' + label;
+}
+
 export function buildHomeSum(model) {
   const items = [];
   const seen = new Set();
@@ -55,7 +63,7 @@ export function buildHomeSum(model) {
     ];
     for (const { g, u, tag, list } of groups) {
       const L = [...list].sort(byYear);
-      const item = (e, c) => ({ k: g + ':' + e.id, l: '共テ ' + sj.name + ' ' + e.label + '（' + tag + '）', u, n: e.total, t: e.today || 0, c });
+      const item = (e, c) => ({ k: g + ':' + e.id, l: '共テ ' + withSubject(sj.name, e.label) + '（' + tag + '）', u, n: e.total, t: e.today || 0, c });
       const i = L.some((e) => e.last) ? pickNext(L) : null;
       if (i !== null) push(item(L[i], 1));
       for (const e of L) if (e.today > 0) push(item(e, 0));

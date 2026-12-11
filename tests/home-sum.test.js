@@ -37,3 +37,15 @@ describe('勉強ホームに渡すまとめ', () => {
     expect(s).toMatchObject({ v: 1, day: '2026-12-11' });
   });
 });
+
+import { withSubject } from '../src/home-sum.js';
+describe('withSubject', () => {
+  it('回の名前に科目名があれば重ねない', () => {
+    expect(withSubject('地理', '2024 本試 地理B')).toBe('2024 本試 地理B');
+    expect(withSubject('政治・経済（公共，政治・経済を含む）', '2021 本試 政治・経済')).toBe('2021 本試 政治・経済');
+  });
+  it('なければ括弧を外した科目名を前に付ける', () => {
+    expect(withSubject('物理', '2020 本試')).toBe('物理 2020 本試');
+    expect(withSubject('政治・経済（公共，政治・経済を含む）', '2025 試作問題')).toBe('政治・経済 2025 試作問題');
+  });
+});
