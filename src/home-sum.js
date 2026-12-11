@@ -8,10 +8,12 @@
       subjects: [{ name: 科目名, kind: "設問別" | "大問別",
         drill: [{ id, label, y, total: 問の数, done: 解いた問, today: 今日解いた問, last: 最後に解いた日, dais }],
         timed: [{ id, label, y, total: 大問の数, done: 1回分を解き終えたか, today: 今日解いた大問の数, last, dais }] }] }
+      redo は今日の解き直し [{ n: 問の順の番号, m: 目安の分, w: false, t: 今日解き直したか }]（大問別の科目は大問ごと）。code は科目のコード
       dais は大問ごとの [{ n: 番号, m: 目安の分, w: いつか解いたか, t: 今日解いたか }]（設問別は大問の問をすべて解いたら解いた扱い）
   出力：
     { v: 1, day, items: [{ k: キー（d:回のid・t:回のid）, l: 名前, u: "問" | "大問", n: 全体の数, t: 今日の数, c: 1（候補）| 0, ds?: 大問ごと [{ n, m, w, t }] }] }
-    items は、科目と解き方ごとの「次の回」（c:1）と、今日解いた回（c:0）。記録のない科目・解き方は候補を出さない。
+    items は、科目ごとの今日の解き直し（k: r:科目のコード、名前「共テ 科目（解き直し）」、c:1）と、科目と解き方ごとの「次の回」（c:1）と、今日解いた回（c:0）。
+    解き直しの n・t は、今日の解き直し（予定日が今日までの問と今日解き直した問）の数と、そのうち今日解き直した数。記録のない科目・解き方は候補を出さない。
 */
 
 /**
@@ -64,6 +66,11 @@ export function buildHomeSum(model) {
     items.push(it);
   };
   for (const sj of model.subjects || []) {
+    const rd = daiList(sj.redo);
+    if (rd && sj.code) {
+      const short = String(sj.name || '').replace(/[（(].*$/, '').trim() || String(sj.name || '');
+      push({ k: 'r:' + sj.code, l: '共テ ' + short + '（解き直し）', u: sj.kind === '大問別' ? '大問' : '問', n: rd.length, t: rd.filter((d) => d.t).length, c: 1, ds: rd });
+    }
     const groups = [
       { g: 'd', u: '問', tag: sj.kind, list: (sj.drill || []).map((e) => ({ ...e, worked: e.total > 0 && e.done * 2 > e.total })) },
       { g: 't', u: '大問', tag: '通し', list: (sj.timed || []).map((e) => ({ ...e, worked: !!e.done })) },
