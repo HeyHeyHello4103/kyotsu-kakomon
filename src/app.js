@@ -99,7 +99,7 @@ import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
-import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove } from "./today.js";
+import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove } from "./today.js";
 
 export function startApp(env){
   "use strict";
@@ -2575,7 +2575,7 @@ export function startApp(env){
      自分で書いた項目の丸と、朝の案を決めるのは勉強ホームで。
      進みはこのページの記録から作るまとめ（buildHomeSum）で数えるので、解いたらすぐ反映される。
      見出しを押すと閉じたり開いたりできる（この端末だけに ktx:tdyopen で覚える）。 */
-  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false };
+  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false, catLast:{} };
   function tdySync(){
     if (!env.today) return;
     var d = studyDay(Date.now()); if (d === TDY.day) return;
@@ -2593,7 +2593,12 @@ export function startApp(env){
     var cur = B.filter(function(b){ return b.s === TDY.sel; })[0] || B.filter(function(b){ return b.s === S.subj; })[0] || B.filter(function(b){ return b.pick.length; })[0] || B[0];
     var mc = cur.modes.filter(function(m){ return m.g === TDY.mode; })[0] || cur.modes[0];
     S.tdyPick = { pick:cur.pick, list:mc ? mc.list : [] };
-    h += '<span class="tdypt">科目</span><div class="tdychips">' + B.map(function(b){ var on = b.s === cur.s; return '<button type="button" class="tdypill' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-tdys="' + esc(b.s) + '">' + esc(b.n) + "</button>"; }).join("") + "</div>";
+    /* 教科 → 科目（このページの上の段と同じまとめ方。科目が2つ以上ある教科だけ下の段を出す） */
+    var CG = kyCatGroups(B), cg = CG.filter(function(g){ return g.subs.some(function(x){ return x.s === cur.s; }); })[0];
+    if (cg) TDY.catLast[cg.c] = cur.s;
+    h += '<span class="tdypt">科目</span><div class="tdychips">' + CG.map(function(g){ var on = g === cg; var go = g.subs.some(function(x){ return x.s === TDY.catLast[g.c]; }) ? TDY.catLast[g.c] : g.subs[0].s;   /* 教科を押すと、その教科で最後に選んだ科目（なければ最初の科目） */
+      return '<button type="button" class="tdypill' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-tdyc="' + esc(go) + '">' + esc(g.n) + "</button>"; }).join("") + "</div>";
+    if (cg && cg.subs.length > 1) h += '<div class="tdychips tdysubs">' + cg.subs.map(function(x){ var on = x.s === cur.s; return '<button type="button" class="tdypill' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-tdys="' + esc(x.s) + '">' + esc(x.n) + "</button>"; }).join("") + "</div>";
     if (cur.pick.length) h += '<span class="tdypt">おすすめ</span><div class="tdychips">' + cur.pick.map(function(c, i){ return '<button type="button" class="tdychip" data-tdyp="' + i + '"><span aria-hidden="true">＋</span>' + esc(pickText(c)) + "</button>"; }).join("") + "</div>";
     if (mc) {
       h += '<div class="tdyyh"><span class="tdypt">年度から選ぶ</span>' + (cur.modes.length > 1 ? '<span class="seg">' + cur.modes.map(function(m){ return '<button type="button" aria-pressed="' + (m.g === mc.g) + '" data-tdyg="' + m.g + '">' + esc(m.tag) + "</button>"; }).join("") + "</span>" : "") + "</div>";
@@ -2673,6 +2678,7 @@ export function startApp(env){
     if (t.closest("#tdyAddB")) { TDY.add = !TDY.add; renderToday(); return; }
     if (t.closest("#tdyAddX")) { TDY.add = false; renderToday(); return; }
     var x = t.closest("[data-tdys]"); if (x) { TDY.sel = x.dataset.tdys; renderToday(); return; }
+    x = t.closest("[data-tdyc]"); if (x) { TDY.sel = x.dataset.tdyc; renderToday(); return; }
     x = t.closest("[data-tdyg]"); if (x) { TDY.mode = x.dataset.tdyg; renderToday(); return; }
     x = t.closest("[data-tdyp]"); if (x && S.tdyPick) { tdyAdd(S.tdyPick.pick[+x.dataset.tdyp]); return; }
     x = t.closest("[data-tdyy]"); if (x && S.tdyPick) { if (!x.disabled) tdyAdd(S.tdyPick.list[+x.dataset.tdyy]); return; }

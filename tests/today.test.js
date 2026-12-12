@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHomeSum } from '../src/home-sum.js';
-import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, yearSub, kyYearGroups, yearState } from '../src/today.js';
+import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, yearSub, kyYearGroups, kyCatGroups, yearState } from '../src/today.js';
 
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 
@@ -216,5 +216,18 @@ describe('年度のボタンを本試・追試ごとに（勉強ホームの kyY
     expect(yearState({ w: 2 })).toBe('解いた');
     expect(yearState({ w: 1 })).toBe('途中');
     expect(yearState({})).toBe('');
+  });
+});
+
+describe('kyCatGroups（「＋ 追加」の科目を教科にまとめる）', () => {
+  it('ページの上の段と同じ並び・名前。科目のない教科は出さず、知らない科目は後ろに', () => {
+    const B = [{ s: 'math2', n: '数学ⅡBC' }, { s: 'koku', n: '国語' }, { s: 'zzz', n: '何か' }, { s: 'math1', n: '数学ⅠA' }, { s: 'eigo', n: '英語リーディング' }];
+    expect(kyCatGroups(B)).toEqual([
+      { c: 'koku', n: '国語', subs: [{ s: 'koku', n: '国語' }] },
+      { c: 'eng', n: '英語', subs: [{ s: 'eigo', n: 'リーディング' }] },
+      { c: 'math', n: '数学', subs: [{ s: 'math1', n: '数学ⅠA' }, { s: 'math2', n: '数学ⅡBC' }] },
+      { c: 'x:zzz', n: '何か', subs: [{ s: 'zzz', n: '何か' }] },
+    ]);
+    expect(kyCatGroups(null)).toEqual([]);
   });
 });
