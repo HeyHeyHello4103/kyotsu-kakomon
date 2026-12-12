@@ -249,6 +249,31 @@ export function yearSub(it) {
 }
 
 /**
+ * 「＋ 追加」の科目を、このページの上の段と同じ教科にまとめる（本人の希望・2026-12-12「数学おしたら数一Aと２Bで選べるみたいなかんじで揃えて」）。
+ * 教科の並び・科目の名前は index.html の #cat・#subj と同じ。知らない科目は、その科目だけの教科として後ろに足す。
+ * browse は kyotsuBrowse の結果。返すのは [{ c, n, subs: [{ s, n }] }]（browse にある科目だけ。科目のない教科は出さない）
+ */
+export const KY_CATS = [
+  { c: 'koku', n: '国語', subs: [['koku', '国語']] },
+  { c: 'eng', n: '英語', subs: [['eigo', 'リーディング'], ['listen', 'リスニング']] },
+  { c: 'math', n: '数学', subs: [['math1', '数学ⅠA'], ['math2', '数学ⅡBC']] },
+  { c: 'sci', n: '理科', subs: [['phys', '物理'], ['chem', '化学'], ['bio', '生物']] },
+  { c: 'soc', n: '社会', subs: [['chiri', '地理'], ['nihon', '日本史'], ['rinri', '倫理'], ['seikei', '政経']] },
+  { c: 'info', n: '情報', subs: [['joho', '情報']] },
+];
+export function kyCatGroups(browse) {
+  const has = new Map((Array.isArray(browse) ? browse : []).map((b) => [b.s, b]));
+  const used = new Set();
+  const out = [];
+  for (const cat of KY_CATS) {
+    const subs = cat.subs.filter(([s]) => has.has(s)).map(([s, n]) => (used.add(s), { s, n }));
+    if (subs.length) out.push({ c: cat.c, n: cat.n, subs });
+  }
+  for (const b of has.values()) if (!used.has(b.s)) out.push({ c: 'x:' + b.s, n: b.n, subs: [{ s: b.s, n: b.n }] });
+  return out;
+}
+
+/**
  * 年度のボタンを試験ごとにまとめる（勉強ホームの kyYearGroups と同じ。本人の希望・2026-12-12「本試追試の並びにして」「科目名いらないから年度だけでいい」）。
  * 本試 → 追試 → ほかの試験（試作問題など。出てきた順）→ その他（名前が「年度 試験 …」の形でないもの）。
  * ボタンは年度だけ。同じ試験に同じ年度が2つあるときだけ、見分けられるよう科目名を sub に残す。
