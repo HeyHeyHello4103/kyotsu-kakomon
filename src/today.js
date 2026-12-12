@@ -248,6 +248,35 @@ export function yearSub(it) {
   return [yearHead(it.e ?? it.l)[1], it.have ? '入っています' : it.c ? '次の回' : it.w === 2 ? '解いた' : it.w === 1 ? '途中' : ''].filter(Boolean).join(' ・ ');
 }
 
+/**
+ * 年度のボタンを試験ごとにまとめる（勉強ホームの kyYearGroups と同じ。本人の希望・2026-12-12「本試追試の並びにして」「科目名いらないから年度だけでいい」）。
+ * 本試 → 追試 → ほかの試験（試作問題など。出てきた順）→ その他（名前が「年度 試験 …」の形でないもの）。
+ * ボタンは年度だけ。同じ試験に同じ年度が2つあるときだけ、見分けられるよう科目名を sub に残す。
+ * i は元の list の番号（押したときに list[i] を足すため）
+ */
+export function kyYearGroups(list) {
+  const groups = new Map();
+  (Array.isArray(list) ? list : []).forEach((it, i) => {
+    const name = String(it.e ?? it.l).trim();
+    const m = /^(\d{4})\s*(\S+)(?:\s+(.+))?$/.exec(name);
+    const tag = m ? m[2] : 'その他';
+    const cell = m ? { it, i, year: m[1], sub: m[3] ?? '' } : { it, i, year: name, sub: '' };
+    if (groups.has(tag)) groups.get(tag).push(cell);
+    else groups.set(tag, [cell]);
+  });
+  const rank = (t) => (t === '本試' ? 0 : t === '追試' ? 1 : t === 'その他' ? 3 : 2);
+  return [...groups]
+    .map(([tag, cells]) => {
+      const n = new Map();
+      for (const c of cells) n.set(c.year, (n.get(c.year) ?? 0) + 1);
+      return { tag, cells: cells.map((c) => (tag !== 'その他' && n.get(c.year) < 2 ? { ...c, sub: '' } : c)) };
+    })
+    .sort((a, b) => rank(a.tag) - rank(b.tag));
+}
+
+/** 年度のボタンの小さい文（状態だけ。科目名は kyYearGroups の sub で同じ年度が2つのときだけ） */
+export const yearState = (it) => (it.have ? '入っています' : it.c ? '次の回' : it.w === 2 ? '解いた' : it.w === 1 ? '途中' : '');
+
 /** 時間の入力（全角の数字も。3けたまで。勉強ホームの KyTime と同じ） */
 export const minsDigits = (v) => String(v).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[^0-9]/g, '').slice(0, 3);
 /** 入れた分（1〜480）。それ以外は undefined */
