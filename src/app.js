@@ -98,6 +98,7 @@ import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
+import { studyDay, readTodayKy, todayRows, fmtMins } from "./today.js";
 
 export function startApp(env){
   "use strict";
@@ -2483,6 +2484,62 @@ export function startApp(env){
     Promise.resolve(env.saveHome(sum, md)).catch(function(){ homeSumLast = ""; });
   }
   function homeSumLater(){ if (!env.saveHome) return; clearTimeout(homeSumT); homeSumT = setTimeout(homeSumNow, 3000); }
+  /* ---------- 勉強ホームの「今日やること」の共通テストの項目（src/today.js。本人の希望・2026-12-12） ----------
+     演習・復習の画面のいちばん上に、今日のリスト（users/{uid}/today/{学習日}。勉強ホームが書く）のうち共通テストの回・解き直しと
+     「共テ」で始まる自分で書いた項目を、ホームと同じノルマと済みの印で出す。ここは読むだけで、リストは書かない（時間と丸はホームで）。
+     進みはこのページの記録から作るまとめ（buildHomeSum）で数えるので、解いたらすぐ反映される。
+     見出しを押すと閉じたり開いたりできる（この端末だけに ktx:tdyopen で覚える）。 */
+  var TDY = { day:"", raw:null, off:null };
+  function tdySync(){
+    if (!env.watchToday) return;
+    var d = studyDay(Date.now()); if (d === TDY.day) return;
+    if (TDY.off) { try { TDY.off(); } catch (_) {} TDY.off = null; }
+    TDY.day = d; TDY.raw = null;
+    try { TDY.off = env.watchToday(d, function(raw){ if (TDY.day !== d) return; TDY.raw = raw; renderToday(); }); } catch (_) { TDY.off = null; }
+    renderToday();
+  }
+  function renderToday(){
+    var box = $("tdy"); if (!box) return;
+    var list = S.data && S.mode === "db" ? readTodayKy(TDY.raw) : [];
+    if (!list.length || (S.view !== "t" && S.view !== "r")) { box.hidden = true; return; }
+    var sum = null;
+    if (list.some(function(e){ return e.k === "kyotsu"; })) { try { sum = buildHomeSum(homeSumModel()); } catch (_) { sum = null; } }
+    var rows = todayRows(list, sum, TDY.day, function(eid){ return S.EX[eid] ? S.EX[eid].s : ""; });
+    var done = rows.filter(function(r){ return r.done; }).length, open = lsGet("ktx:tdyopen", true) !== false;
+    var mins = rows.reduce(function(a, r){ return a + (r.mins || 0); }, 0);
+    var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">' + (open ? "▽" : "▷") + '</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyn">' + done + " / " + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") + "</span></div>";
+    if (open) {
+      h += '<ul class="tdyl" id="tdyList">' + rows.map(function(r, i){
+        var inner = '<span class="tdyck' + (r.done ? " on" : "") + '" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span class="tdyb"><span class="tdyname">' + (r.p ? '<span class="tdyp">' + r.p + "</span>" : "") + esc(r.label) + '</span><span class="tdysub">' + esc(r.sub) + "</span></span>" + (r.mins ? '<span class="tdym">' + esc(fmtMins(r.mins)) + "</span>" : "");
+        var lab = esc(r.label + (r.done ? "（済み）" : "") + (r.open ? (r.open.review ? "、復習の画面を開く" : "、開く") : ""));
+        return "<li>" + (r.open ? '<button type="button" class="tdyr' + (r.done ? " done" : "") + '" data-tdy="' + i + '" aria-label="' + lab + '">' + inner + "</button>" : '<div class="tdyr' + (r.done ? " done" : "") + '" aria-label="' + lab + '">' + inner + "</div>") + "</li>";
+      }).join("") + "</ul>";
+      h += '<p class="note">時間と自分で書いた項目の丸は<a href="../anki-cards/">勉強ホーム</a>で付けます。</p>';
+    }
+    box.innerHTML = h; box.hidden = false; S.tdyRows = rows;
+  }
+  /* 行を押したとき：解き直しはその科目の復習の画面、回は今日まだ解いていないノルマの大問（通しの回は時間を測り始めないよう、その科目の一覧） */
+  function tdyGo(r){
+    var o = r && r.open; if (!o || !S.data) return;
+    if (o.s !== S.subj) setSubj(o.s);
+    if (o.review) { setView("r"); window.scrollTo(0, 0); return; }
+    var e = S.EX[o.eid];
+    if (e && !o.timed && isDrill(e) && o.dai && daiOf(e.id, o.dai)) {
+      if (isB(e)) { openB(e.id, o.dai); return; }
+      var d = daiOf(e.id, o.dai), ids = d.qs.slice();
+      var first = ids.filter(function(id){ var x = S.rec[id]; return !x || !x.done; })[0] || ids[0];
+      if (first) { openQ(first); return; }
+    }
+    setView("t");
+    if (e && e.mode === "t" && $("tGridW").hidden) $("tFold").click();
+    var tg = e && e.mode === "t" ? $("tGridW") : null; if (tg) tg.scrollIntoView({ block:"start" });
+  }
+  document.addEventListener("click", function(ev){
+    var f = ev.target.closest("#tdyFold"); if (f) { lsSet("ktx:tdyopen", f.getAttribute("aria-expanded") !== "true"); renderToday(); return; }
+    var b = ev.target.closest("[data-tdy]"); if (b && S.tdyRows) tdyGo(S.tdyRows[+b.dataset.tdy]);
+  });
+  setInterval(tdySync, 60000);
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) tdySync(); });
   function aiOpen(){
     var txt; try { txt = buildReport(reportModel()); } catch (err) { toast("学習記録を作れませんでした"); return; }
     $("aiText").value = txt; $("aiBox").hidden = false; aiBtnShow(true);
@@ -2561,6 +2618,7 @@ export function startApp(env){
     $("v-t").hidden = v !== "t"; $("v-x").hidden = v !== "x"; $("v-y").hidden = v !== "y"; $("v-r").hidden = v !== "r"; $("v-l").hidden = v !== "l";
     $("paper").hidden = !((v === "x" || v === "y") && S.sess);
     setDrawer(S.drOpen);
+    renderToday();
     if (v === "t") { renderGrid(); renderFilter(); renderDGrid(); setHash("t"); }
     else if (v === "r") { renderReview(); setHash("r"); }
     else if (v === "l") { renderLog(); setHash("l"); }
@@ -2593,6 +2651,7 @@ export function startApp(env){
   /* 保存先から記録が届いたとき。解いている最中のマークの欄は描き直さない */
   function refreshAll(){
     homeSumLater();
+    renderToday();
     renderBadge();
     if (S.sess && (S.sess.type === "d" || S.sess.type === "b")) document.querySelectorAll("#qchips .qc[data-q]").forEach(function(c){ var st = qState(c.dataset.q); c.className = "qc s-" + st; });
     if (S.view === "t") { renderGrid(); renderDGrid(); }
@@ -2664,9 +2723,9 @@ export function startApp(env){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
       if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); return; }
-      S.db = db; S.mode = "db"; S.conn = true; setSaveInfo();
+      S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync();
       var firstQ = true, firstT = true, firstD = true;
-      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { S.recReady = true; homeSumLater(); firstRoute(); } };
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { S.recReady = true; homeSumLater(); firstRoute(); renderToday(); } };
       setTimeout(firstRoute, 8000);
       var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
       /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
