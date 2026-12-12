@@ -578,8 +578,9 @@ button.tdymb{cursor:pointer;background:var(--paper);color:var(--accent);border-c
 .tdyyears{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
 .tdykyg{display:grid;gap:6px}
 .tdykyt{font-size:12px;font-weight:600;color:var(--muted)}
-.tdyyears.is-ky{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
-.tdyyears.is-ky .tdyyear{justify-items:center;text-align:center;padding:4px 6px}
+.tdyyears.is-ky{grid-template-columns:repeat(auto-fill,minmax(80px,1fr))}
+.tdyyears.is-ky .tdyyear{justify-items:center;text-align:center;padding:4px 4px;min-height:40px}
+.tdyyears.is-ky .tdyyear small{white-space:nowrap}
 .tdyyear{display:grid;gap:1px;text-align:left;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:7px;padding:6px 8px;font-size:13px;font-weight:600;min-height:44px}
 .tdyyear small{font-size:11px;color:var(--muted);font-weight:400}
 .tdyyear.done span{color:var(--muted)}
