@@ -5,6 +5,7 @@ import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, waitForPendingWrites 
 import { setupAccount } from './account.js';
 import { startApp } from './app.js';
 import { decrypt, encUrl, fetchPlain, importKey, setKey } from './crypto.js';
+import { todayStore } from './today-store.js';
 import { adoptHomeLogin, auth, db } from './firebase.js';
 import { showError, showLoading, showLogin, showNeedKey, showNotMember, showVerify } from './gate.js';
 import { CODE_RE, defaultName, joinWithCode, normalizeCode } from './invite.js';
@@ -188,13 +189,8 @@ function begin(user, member, opened) {
     db: createDb(db, user.uid),
     lsPrefix: 'kk:' + user.uid + ':',
     saveHome: (sum, md) => saveHome(user.uid, sum, md),
-    // 勉強ホームの今日のリスト users/{uid}/today/{学習日}（勉強ホームが書く。ここは読むだけ。src/today.js。本人の希望・2026-12-12）
-    watchToday: (day, cb) =>
-      onSnapshot(
-        doc(db, 'users', user.uid, 'today', day),
-        (s) => cb(s.exists() ? s.data() : null),
-        () => cb(null),
-      ),
+    // 勉強ホームの今日のリスト users/{uid}/today/{学習日}。共通テストの項目はここからも足せる（src/today.js・src/today-store.js。本人の希望・2026-12-12）
+    today: todayStore(db, user.uid),
   };
   document.getElementById('gate').hidden = true;
   document.getElementById('app').hidden = false;

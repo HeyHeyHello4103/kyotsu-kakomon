@@ -1,11 +1,11 @@
 /*
   勉強ホームの「今日やること」のうち、共通テストの項目をこのページでも見せる（本人の希望・2026-12-12
   「やることリストのうち共通テストの内容を共通テスト過去問演習の方にも追加して見れるようにして」）。
-  ここは見せるだけ。リスト（users/{uid}/today/{学習日}）は勉強ホームが書き、ここは読むだけで書かない。
+  リストは users/{uid}/today/{学習日}（勉強ホームと同じ所）。共通テストの項目は、このページからも足す・時間を入れる・外すができる（下の「このページから今日のリストに足す」）。
 
   勉強ホーム（暗記カードのリポジトリ）の src/today/logic.ts と同じ決まりで出す：
     - 学習日は朝4時区切り（src/lib/dates.ts の DAY_START_HOUR）
-    - 共通テストの項目（k: 'kyotsu'、key は d:回のid・t:回のid・r:科目のコード）。mins は本人がホームで入れた時間
+    - 共通テストの項目（k: 'kyotsu'、key は d:回のid・t:回のid・r:科目のコード）。mins は本人が入れた時間（ホームでもこのページでも）
     - 時間に見合う大問（kyotsuPlan）・「第1〜3問」（daiText）・済み（kyotsuState）
     - 進みは、このページが記録から作るまとめ（src/home-sum.js の buildHomeSum）。まとめの日付が学習日でなければ、今日はまだ0
   自分で書いた項目のうち「共テ」「共通テスト」で始まるもの（例「共テ国語・物理の解き直し」）も出す。済みにするのはホームの丸。
@@ -127,12 +127,12 @@ export function fmtMins(m) {
 }
 
 /**
- * 画面の行。sub はホームの今日やることと同じ文（時間を入れていないときは「時間はホームで入れます」）。
+ * 画面の行。sub はホームの今日やることと同じ文（時間を入れていないときは「時間を入れると〜が出ます」）。k は 'kyotsu' か 'free'。
  * open は押したときに開く所：{ s: 科目のコード, eid?: 回の id, dai?: 開く大問の番号, review?: 復習の画面 }
  */
 export function todayRows(list, sum, day, subjOf) {
   return list.map((e) => {
-    if (e.k === 'free') return { id: e.id, label: e.label, sub: '自分で書いた項目 ・ 済みはホームの丸で付けます', done: e.done, mins: e.mins, p: e.p, open: null };
+    if (e.k === 'free') return { id: e.id, k: 'free', label: e.label, sub: '自分で書いた項目 ・ 済みはホームの丸で付けます', done: e.done, mins: e.mins, p: e.p, open: null };
     const st = kyotsuState(sum, e, day);
     const redo = isKyRedo(e.key);
     const what = redo ? '問題数' : '大問数';
@@ -142,7 +142,7 @@ export function todayRows(list, sum, day, subjOf) {
         : `${daiText(st.plan)}（${st.need}大問）・ 今日 ${st.done}/${st.need} 大問`
       : e.mins && st.noDs
         ? `${what}はまだ出せません ・ ${st.done}/${st.total} ${e.u}`
-        : `ホームで時間を入れると${what}が出ます ・ ${st.done}/${st.total} ${e.u}`;
+        : `時間を入れると${what}が出ます ・ ${st.done}/${st.total} ${e.u}`;
     let open = null;
     if (redo) open = { s: e.key.slice(2), review: true };
     else {
@@ -156,6 +156,137 @@ export function todayRows(list, sum, day, subjOf) {
         if (next) open.dai = next.n;
       }
     }
-    return { id: e.id, label: e.label, sub, done: st.isDone, mins: e.mins, p: e.p, open };
+    return { id: e.id, k: 'kyotsu', label: e.label, sub, done: st.isDone, mins: e.mins, p: e.p, open };
   });
+}
+
+/* ---------- このページから今日のリストに足す（本人の希望・2026-12-12「共通テストのほうでも今日やることリストを追加できるようにできんかな」） ----------
+  勉強ホームの「＋ 追加」の共通テストと同じ選び方（科目 → おすすめ・年度から選ぶ）と、同じ形の項目を同じ所（users/{uid}/today/{学習日} の items）に書く。
+  勉強ホーム（src/today/logic.ts）の readKyotsuSum・kyotsuBrowse・kyotsuEntry・yearHead と同じ決まり。
+  書くのは items（足す・時間・外す）と、外すときの meta のその行だけ。ほかの欄（hide・show・off・snap など）はそのまま残す。
+  まだその日のリストがなければ、勉強ホームの「空の日」と同じ形で作る（勉強ホームを使っていない人も、あとでホームを開けば同じリストが出る）。 */
+
+const FREE_MAX = 60;
+export const kyotsuId = (key) => 'kt:' + key;
+/** 勉強ホームの kyotsuEntry と同じ形 */
+export const kyotsuEntry = (it) => ({ id: kyotsuId(it.k), k: 'kyotsu', key: it.k, label: it.l, u: it.u, n: it.n });
+
+/** まとめ（buildHomeSum の結果）を、勉強ホームの readKyotsuSum と同じ形に（cat の回も items に。s 科目・g 解き方・y・e 回の名前・w 0/1/2） */
+export function pickSum(sum) {
+  if (!isObj(sum) || !Array.isArray(sum.items)) return null;
+  const items = [];
+  for (const x of sum.items) {
+    if (!isObj(x) || typeof x.k !== 'string' || !x.k || typeof x.l !== 'string' || !x.l) continue;
+    const it = { k: x.k, l: x.l.slice(0, FREE_MAX), u: x.u === '大問' ? '大問' : '問', n: Math.max(0, Math.round(num(x.n))), t: Math.max(0, Math.round(num(x.t))), c: x.c === 1 || x.c === true };
+    if (isKyRedo(it.k)) {
+      it.s = it.k.slice(2);
+      it.g = 'r';
+    }
+    items.push(it);
+  }
+  const subj = [];
+  const byK = new Map(items.map((it) => [it.k, it]));
+  for (const c of Array.isArray(sum.cat) ? sum.cat : []) {
+    if (!isObj(c) || typeof c.n !== 'string' || !c.n || !Array.isArray(c.ex)) continue;
+    const code = typeof c.s === 'string' && c.s ? c.s : c.n;
+    const unit = c.u === '大問' ? '大問' : '問';
+    subj.push({ s: code, n: c.n.slice(0, FREE_MAX), u: unit });
+    for (const x of c.ex) {
+      if (!isObj(x) || typeof x.k !== 'string' || !x.k || typeof x.l !== 'string' || !x.l) continue;
+      const g = x.g === 't' ? 't' : 'd';
+      const add = { s: code, g, y: Math.round(num(x.y)), e: typeof x.e === 'string' && x.e ? x.e.slice(0, FREE_MAX) : String(x.y), w: x.w === 2 ? 2 : x.w === 1 ? 1 : 0 };
+      const have = byK.get(x.k);
+      if (have) {
+        Object.assign(have, add);
+        continue;
+      }
+      const it = { k: x.k, l: x.l.slice(0, FREE_MAX), u: g === 't' ? '大問' : unit, n: Math.max(0, Math.round(num(x.n))), t: 0, c: false, ...add };
+      items.push(it);
+      byK.set(it.k, it);
+    }
+  }
+  return { day: sum.day, items, subj };
+}
+
+/**
+ * 「＋ 追加」の科目ごと（勉強ホームの kyotsuBrowse と同じ）：
+ * { s, n, pick: おすすめ（今日の解き直し・次の回。リストにない回だけ。解き直しが先）, modes: [{ g: 'd'|'t', tag, list: 新しい年度から（have: もう入っている） }] }
+ * haveIds はその日のリストの項目の id
+ */
+export function kyotsuBrowse(ps, haveIds) {
+  if (!ps) return [];
+  const have = new Set(haveIds);
+  const cands = ps.items.filter((it) => it.c && !have.has(kyotsuId(it.k)));
+  const out = [];
+  for (const sj of ps.subj) {
+    const mine = ps.items.filter((it) => it.s === sj.s);
+    const pick = cands.filter((it) => it.s === sj.s).sort((a, b) => (a.g === 'r' ? -1 : 0) - (b.g === 'r' ? -1 : 0));
+    const modes = [];
+    for (const g of ['d', 't']) {
+      const list = mine
+        .filter((it) => it.g === g)
+        .sort((a, b) => (b.y ?? 0) - (a.y ?? 0) || (a.e ?? '').localeCompare(b.e ?? '', 'ja'))
+        .map((it) => ({ ...it, have: have.has(kyotsuId(it.k)) }));
+      if (list.length) modes.push({ g, tag: g === 't' ? '通し' : sj.u === '大問' ? '大問別' : '設問別', list });
+    }
+    if (pick.length || modes.length) out.push({ s: sj.s, n: sj.n, pick, modes });
+  }
+  return out;
+}
+
+/** 年度のボタンの見出し（勉強ホームの yearHead と同じ）。「2024 本試 地理B」→ ["2024 本試", "地理B"] */
+export function yearHead(e) {
+  const m = /^(\d{4}\s*\S+)\s+(.+)$/.exec(String(e).trim());
+  return m ? [m[1], m[2]] : [String(e), ''];
+}
+
+/** おすすめのボタンの文（勉強ホームと同じ） */
+export const pickText = (c) => (c.g === 'r' ? '解き直し' : `次の回 ${c.e ?? c.l}${c.g === 't' ? '（通し）' : ''}`);
+
+/** 年度のボタンの小さい文（勉強ホームと同じ） */
+export function yearSub(it) {
+  return [yearHead(it.e ?? it.l)[1], it.have ? '入っています' : it.c ? '次の回' : it.w === 2 ? '解いた' : it.w === 1 ? '途中' : ''].filter(Boolean).join(' ・ ');
+}
+
+/** 時間の入力（全角の数字も。3けたまで。勉強ホームの KyTime と同じ） */
+export const minsDigits = (v) => String(v).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[^0-9]/g, '').slice(0, 3);
+/** 入れた分（1〜480）。それ以外は undefined */
+export function minsOk(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= MINS_MAX ? n : undefined;
+}
+
+/** その日のリストがないときに作る形（勉強ホームの空の日と同じ欄） */
+export function newTodayDoc(items, at) {
+  return { items, hide: [], show: [], off: { sig: '', took: [], skip: false, fix: false }, meta: {}, snap: [], at };
+}
+
+const rawItems = (raw) => (isObj(raw) && Array.isArray(raw.items) ? raw.items : []);
+
+/** 足す：もう入っていれば null（何も書かない）。そうでなければ書く欄 { items } */
+export function todayAdd(raw, entry) {
+  const items = rawItems(raw);
+  if (items.some((e) => isObj(e) && e.id === entry.id)) return null;
+  return { items: [...items, entry] };
+}
+
+/** 共通テストの項目の時間（分）を入れる・変える。mins が undefined なら外す。その項目がなければ null */
+export function todaySetMins(raw, id, mins) {
+  const items = rawItems(raw);
+  const i = items.findIndex((e) => isObj(e) && e.id === id && e.k === 'kyotsu');
+  if (i < 0) return null;
+  const e = { ...items[i] };
+  const m = cleanMins(mins);
+  if (m) e.mins = m;
+  else delete e.mins;
+  return { items: items.map((x, j) => (j === i ? e : x)) };
+}
+
+/** 共通テストの項目を外す（勉強ホームの × と同じく meta のその行も消す）。その項目がなければ null */
+export function todayRemove(raw, id) {
+  const items = rawItems(raw);
+  if (!items.some((e) => isObj(e) && e.id === id && e.k === 'kyotsu')) return null;
+  const meta = isObj(raw.meta) ? { ...raw.meta } : {};
+  delete meta[id];
+  return { items: items.filter((e) => !(isObj(e) && e.id === id)), meta };
 }
