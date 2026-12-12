@@ -2598,7 +2598,7 @@ export function startApp(env){
     if (mc) {
       h += '<div class="tdyyh"><span class="tdypt">年度から選ぶ</span>' + (cur.modes.length > 1 ? '<span class="seg">' + cur.modes.map(function(m){ return '<button type="button" aria-pressed="' + (m.g === mc.g) + '" data-tdyg="' + m.g + '">' + esc(m.tag) + "</button>"; }).join("") + "</span>" : "") + "</div>";
       h += kyYearGroups(mc.list).map(function(grp){
-        return '<div class="tdykyg"><span class="tdykyt">' + esc(grp.tag) + '</span><div class="tdyyears is-ky">' + grp.cells.map(function(c){ var it = c.it, sub = [c.sub, yearState(it)].filter(Boolean).join(" ・ ");
+        return '<div class="tdykyg"><span class="tdykyt">' + esc(grp.tag) + '</span><div class="tdyyears is-ky">' + grp.cells.map(function(c){ var it = c.it, sub = c.sub;
           return '<button type="button" class="tdyyear' + (it.w === 2 ? " done" : "") + '" data-tdyy="' + c.i + '"' + (it.have ? " disabled" : "") + ' aria-label="' + esc([it.e != null ? it.e : it.l, yearState(it)].filter(Boolean).join(" ・ ")) + '"><span>' + esc(c.year) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; }).join("") + "</div></div>"; }).join("");
     }
     return h + "</div>";
