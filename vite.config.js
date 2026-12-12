@@ -1,6 +1,17 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { defineConfig } from 'vite';
+
+// 公開のたびに変わる版（GitHub Actions ではコミット）。本体に埋め込み、version.json にも書く（src/update.js）
+const BUILD_ID = process.env.GITHUB_SHA ? process.env.GITHUB_SHA.slice(0, 12) : 'dev';
+function versionFile() {
+  return {
+    name: 'kakomon-version',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) });
+    },
+  };
+}
 import { DATA_SITES } from './src/data-sites.js';
 
 /**
@@ -36,5 +47,6 @@ function dataSites() {
 export default defineConfig({
   base: './',
   build: { chunkSizeWarningLimit: 1500 },
-  plugins: [dataSites()],
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  plugins: [dataSites(), versionFile()],
 });
