@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHomeSum } from '../src/home-sum.js';
-import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, yearSub } from '../src/today.js';
+import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, yearSub, kyYearGroups, yearState } from '../src/today.js';
 
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 
@@ -179,5 +179,42 @@ describe('このページから今日のリストに足す（勉強ホームの�
     const raw = { items: [{ id: 'kt:r:geo', k: 'kyotsu', key: 'r:geo' }, { id: 'f', k: 'free', t: 'a' }], meta: { 'kt:r:geo': { p: 2 }, f: { p: 1 } } };
     expect(todayRemove(raw, 'kt:r:geo')).toEqual({ items: [raw.items[1]], meta: { f: { p: 1 } } });
     expect(todayRemove(raw, 'f')).toBe(null);
+  });
+});
+
+describe('年度のボタンを本試・追試ごとに（勉強ホームの kyYearGroups と同じ）', () => {
+  const mk = (e) => ({ l: '共テ ' + e, e });
+  it('本試・追試・ほかの試験の順にまとめ、年度だけにする。i は元の番号', () => {
+    const g = kyYearGroups([mk('2026 追試 地理総合，地理探究'), mk('2026 本試 地理総合，地理探究'), mk('2025 試作問題'), mk('2025 追試'), mk('2025 本試'), mk('2024 本試 地理B')]);
+    expect(g.map((x) => x.tag)).toEqual(['本試', '追試', '試作問題']);
+    expect(g[0].cells.map((c) => [c.year, c.sub, c.i])).toEqual([
+      ['2026', '', 1],
+      ['2025', '', 4],
+      ['2024', '', 5],
+    ]);
+    expect(g[1].cells.map((c) => [c.year, c.i])).toEqual([
+      ['2026', 0],
+      ['2025', 3],
+    ]);
+  });
+  it('同じ試験に同じ年度が2つあるときだけ科目名を残す', () => {
+    const g = kyYearGroups([mk('2021 本試 化学'), mk('2021 本試 化学基礎'), mk('2020 本試 化学')]);
+    expect(g[0].cells.map((c) => [c.year, c.sub])).toEqual([
+      ['2021', '化学'],
+      ['2021', '化学基礎'],
+      ['2020', ''],
+    ]);
+  });
+  it('「年度 試験」の形でない名前は最後の「その他」に、名前のまま', () => {
+    const g = kyYearGroups([{ l: 'サンプル問題' }, mk('2019 本試 国語')]);
+    expect(g.map((x) => x.tag)).toEqual(['本試', 'その他']);
+    expect(g[1].cells[0]).toMatchObject({ year: 'サンプル問題', sub: '', i: 0 });
+  });
+  it('状態の文', () => {
+    expect(yearState({ have: true, c: true })).toBe('入っています');
+    expect(yearState({ c: true })).toBe('次の回');
+    expect(yearState({ w: 2 })).toBe('解いた');
+    expect(yearState({ w: 1 })).toBe('途中');
+    expect(yearState({})).toBe('');
   });
 });

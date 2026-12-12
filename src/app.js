@@ -99,7 +99,7 @@ import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
-import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, yearHead, yearSub, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove } from "./today.js";
+import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove } from "./today.js";
 
 export function startApp(env){
   "use strict";
@@ -2597,8 +2597,9 @@ export function startApp(env){
     if (cur.pick.length) h += '<span class="tdypt">おすすめ</span><div class="tdychips">' + cur.pick.map(function(c, i){ return '<button type="button" class="tdychip" data-tdyp="' + i + '"><span aria-hidden="true">＋</span>' + esc(pickText(c)) + "</button>"; }).join("") + "</div>";
     if (mc) {
       h += '<div class="tdyyh"><span class="tdypt">年度から選ぶ</span>' + (cur.modes.length > 1 ? '<span class="seg">' + cur.modes.map(function(m){ return '<button type="button" aria-pressed="' + (m.g === mc.g) + '" data-tdyg="' + m.g + '">' + esc(m.tag) + "</button>"; }).join("") + "</span>" : "") + "</div>";
-      h += '<div class="tdyyears">' + mc.list.map(function(it, i){ var yh = yearHead(it.e != null ? it.e : it.l), sub = yearSub(it);
-        return '<button type="button" class="tdyyear' + (it.w === 2 ? " done" : "") + '" data-tdyy="' + i + '"' + (it.have ? " disabled" : "") + "><span>" + esc(yh[0]) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; }).join("") + "</div>";
+      h += kyYearGroups(mc.list).map(function(grp){
+        return '<div class="tdykyg"><span class="tdykyt">' + esc(grp.tag) + '</span><div class="tdyyears is-ky">' + grp.cells.map(function(c){ var it = c.it, sub = [c.sub, yearState(it)].filter(Boolean).join(" ・ ");
+          return '<button type="button" class="tdyyear' + (it.w === 2 ? " done" : "") + '" data-tdyy="' + c.i + '"' + (it.have ? " disabled" : "") + ' aria-label="' + esc([it.e != null ? it.e : it.l, yearState(it)].filter(Boolean).join(" ・ ")) + '"><span>' + esc(c.year) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; }).join("") + "</div></div>"; }).join("");
     }
     return h + "</div>";
   }
