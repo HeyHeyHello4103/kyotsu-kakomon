@@ -65,6 +65,7 @@
         判断の根拠は data/kk/g*.json（g：根拠、p：要点＝必要な知識）。類題は data/rev_g.json（地理の24回の中で、別の回の問）。
         資料：いくつかの問で使う図・表を、動かせる小窓（たためる）に切り出して出す。位置は src/shiryo.js（2021〜2026年）。
               ほかの図・表やセンター試験の回は「切り取る」で各自が足せる（この端末だけに ktx:sz:<回>-<大問> で保存）。
+              小窓の「拡大」か図を押すと、画面いっぱいに出して2本指・ホイールで部分的に拡大できる（src/zoom.js）。
         数表：数学の冊子についている正規分布表・三角比の表・常用対数表・平方根の表を、原子量と同じく道具の列の下に出す。
               数学はどの回にも4つすべて出す（冊子についている表が先。値と記録は src/suhyo.js）。表示のオン・オフは ktx:nt、選んだ表は ktx:ntk（ⅠA・ⅡBC ごと）、大きさは ktx:ntz。
   日本史（科目 nihon、回の id は h<年><m|s>。2015〜2024年は日本史B、2025年から歴史総合，日本史探究）：物理・化学と同じく、2021年以前は設問別（mode "d"、判断の根拠つき）、
@@ -93,6 +94,7 @@
 */
 import { nextRedo, effRedo, wasRedo, clearedRedo } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
+import { openZoom, cropBox } from "./zoom.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
@@ -915,6 +917,7 @@ export function startApp(env){
       var q = x.q && x.q.length ? "<small>" + x.q.map(function(n){ return "問" + n; }).join("・") + "</small>" : "";
       return '<button type="button" class="szt" data-szsel="' + i + '" aria-pressed="' + (i === S.szSel) + '">' + esc(x.n) + q + "</button>";
     }).join("");
+    $("szZoom").hidden = !cur;
     $("szGo").hidden = !cur; $("szDel").hidden = !(cur && cur.mine != null);
     var sig = c.e.id + "|" + c.d + "|" + S.szSel + "|" + JSON.stringify(items);
     if (win.dataset.sig !== sig) {
@@ -942,6 +945,39 @@ export function startApp(env){
   $("szBtn").addEventListener("click", function(){ szSetOn($("szWin").hidden); });
   $("szHide").addEventListener("click", function(){ szSetOn(false); });
   $("szTabs").addEventListener("click", function(ev){ var b = ev.target.closest("[data-szsel]"); if (!b) return; S.szSel = +b.dataset.szsel; szUpdate(); });
+  /* 拡大：小窓の資料を切り出した画像にして、画面いっぱいの拡大（src/zoom.js）で開く。この大問の資料が何枚かあれば ‹ › で切り替えられる。
+     切り出した画像は回・ページ・範囲ごとにこの画面を開いている間だけ取っておく */
+  var SZCROP = {};
+  function szCrop(eid, pi, url, r){
+    var key = eid + "|" + pi + "|" + r.join(",");
+    if (!SZCROP[key]) SZCROP[key] = new Promise(function(ok, ng){
+      var im = new Image();
+      im.onload = function(){
+        var b = cropBox(r, im.naturalWidth, im.naturalHeight), cv = document.createElement("canvas");
+        cv.width = b[2]; cv.height = b[3];
+        var ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, b[2], b[3]);
+        ctx.drawImage(im, b[0], b[1], b[2], b[3], 0, 0, b[2], b[3]);
+        cv.toBlob(function(bl){ if (bl) ok(URL.createObjectURL(bl)); else ng(new Error("crop")); }, "image/png");
+      };
+      im.onerror = function(){ ng(new Error("img")); };
+      im.src = url;
+    }).catch(function(err){ delete SZCROP[key]; throw err; });
+    return SZCROP[key];
+  }
+  function szZoom(){
+    var c = szCtx(), list = (S.szList || []).slice(), sel = S.szSel; if (!c || !list.length) return;
+    var eid = c.e.id;
+    Promise.all(list.map(function(x){
+      return pack(eid, pgSf(c.e.pages[x.pi])).then(function(buf){ return szCrop(eid, x.pi, pageURL(eid, x.pi, buf), x.r); }).catch(function(){ return ""; });
+    })).then(function(urls){
+      var items = [], start = 0;
+      list.forEach(function(x, i){ if (!urls[i]) return; if (i === sel) start = items.length; items.push({ src:urls[i], alt:x.n + (x.q && x.q.length ? "（" + x.q.map(function(n){ return "問" + n; }).join("・") + "）" : "") }); });
+      if (!items.length) { szHint("資料の画像を読み込めませんでした。開き直してください。"); return; }
+      openZoom(items, start);
+    });
+  }
+  $("szZoom").addEventListener("click", szZoom);
+  $("szRow").addEventListener("click", function(ev){ if (ev.target.closest(".szimg")) szZoom(); });
   $("szGo").addEventListener("click", function(){
     var x = (S.szList || [])[S.szSel];
     if (x && pageEl(x.pi)) scrollToPos(x.pi, Math.max(0, x.r[1] - 0.02), true); else if (x) szHint("この資料のページは、今開いている冊子の中にありません。");
