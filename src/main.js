@@ -9,6 +9,7 @@ import { adoptHomeLogin, auth, db } from './firebase.js';
 import { showError, showLoading, showLogin, showNeedKey, showNotMember, showVerify } from './gate.js';
 import { CODE_RE, defaultName, joinWithCode, normalizeCode } from './invite.js';
 import { createDb } from './store.js';
+import { saveWho } from './who.js';
 
 const KEY_DOC = () => doc(db, 'catalog', 'kakomon'); // 読むのは利用者、書くのは管理者（暗記カードのルールのまま）
 const emailOf = (user) => (user.email || '').toLowerCase();
@@ -191,6 +192,8 @@ function begin(user, member, opened) {
   document.getElementById('app').hidden = false;
   setupAccount({ user, member, keyDoc: KEY_DOC });
   startApp(env);
+  // 勉強ホームの管理者の一覧に名前が出るように（src/who.js）
+  void saveWho(db, auth, user.uid, member);
 }
 
 async function evaluate(user, my) {
