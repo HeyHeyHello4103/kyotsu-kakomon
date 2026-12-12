@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHomeSum } from '../src/home-sum.js';
-import { daiText, kyotsuPlan, kyotsuState, readTodayKy, studyDay, todayRows } from '../src/today.js';
+import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, yearSub } from '../src/today.js';
 
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 
@@ -80,7 +80,7 @@ describe('ノルマと済み（勉強ホームと同じ決まり）', () => {
     });
     const rows = todayRows(list, sum, '2026-12-12', (eid) => (eid === 'x' ? 'chem' : ''));
     expect(rows[0]).toMatchObject({ sub: '第2〜3問（2大問）・ 今日 1/2 大問', done: false, open: { s: 'chem', eid: 'x', dai: 3, timed: false } });
-    expect(rows[1]).toMatchObject({ sub: 'ホームで時間を入れると問題数が出ます ・ 0/5 問', open: { s: 'chem', review: true } });
+    expect(rows[1]).toMatchObject({ sub: '時間を入れると問題数が出ます ・ 0/5 問', open: { s: 'chem', review: true } });
     expect(rows[2]).toMatchObject({ done: false, open: null });
   });
 });
@@ -105,5 +105,79 @@ describe('このページのまとめと組み合わせる', () => {
     expect(st).toMatchObject({ done: 4, isDone: true });
     const st2 = kyotsuState(sum, { key: 'd:c2019m', n: 4, mins: 10 }, '2026-12-12');
     expect(st2).toMatchObject({ plan: [1], isDone: true });
+  });
+});
+
+describe('このページから今日のリストに足す（勉強ホームの「＋ 追加」の共通テストと同じ）', () => {
+  const sum = buildHomeSum({
+    day: '2026-12-12',
+    subjects: [
+      {
+        code: 'geo', name: '地理', kind: '設問別',
+        drill: [
+          { id: 'g2019', label: '2019 本試', y: 2019, total: 30, done: 30, today: 0, last: '2026-12-01' },
+          { id: 'g2020', label: '2020 本試', y: 2020, total: 30, done: 3, today: 0, last: '2026-12-02' },
+          { id: 'g2021', label: '2021 本試', y: 2021, total: 30, done: 0, today: 0, last: '' },
+        ],
+        timed: [{ id: 'g2022', label: '2022 本試', y: 2022, total: 6, done: false, today: 0, last: '', dais: [{ n: 1, m: 12, w: false, t: false }] }],
+        redo: [{ n: 1, m: 2, w: false, t: false }],
+      },
+      { code: 'jp', name: '国語', kind: '大問別', drill: [{ id: 'j2020', label: '2020 本試', y: 2020, total: 5, done: 0, today: 0, last: '' }], timed: [], redo: null },
+    ],
+  });
+
+  it('科目ごとに、おすすめ（解き直しが先）と年度（新しい順・通しは別）', () => {
+    const B = kyotsuBrowse(pickSum(sum), []);
+    expect(B.map((b) => b.s)).toEqual(['geo', 'jp']);
+    const geo = B[0];
+    expect(geo.pick.map((c) => c.k)).toEqual(['r:geo', 'd:g2020']);
+    expect(geo.pick.map(pickText)).toEqual(['解き直し', '次の回 2020 本試']);
+    expect(geo.modes.map((m) => m.tag)).toEqual(['設問別', '通し']);
+    expect(geo.modes[0].list.map((it) => it.k)).toEqual(['d:g2021', 'd:g2020', 'd:g2019']);
+    expect(geo.modes[0].list.map(yearSub)).toEqual(['', '次の回', '解いた']);
+    expect(B[1].modes[0].tag).toBe('大問別');
+  });
+
+  it('入っている回はおすすめから消え、年度には「入っています」', () => {
+    const B = kyotsuBrowse(pickSum(sum), ['kt:d:g2020']);
+    expect(B[0].pick.map((c) => c.k)).toEqual(['r:geo']);
+    const it = B[0].modes[0].list.find((x) => x.k === 'd:g2020');
+    expect(it.have).toBe(true);
+    expect(yearSub(it)).toBe('入っています');
+  });
+
+  it('項目の形は勉強ホームの kyotsuEntry と同じ', () => {
+    const it = pickSum(sum).items.find((x) => x.k === 't:g2022');
+    expect(kyotsuEntry(it)).toEqual({ id: 'kt:t:g2022', k: 'kyotsu', key: 't:g2022', label: '共テ 地理 2022 本試（通し）', u: '大問', n: 6 });
+    expect(yearHead('2024 本試 地理B')).toEqual(['2024 本試', '地理B']);
+    expect(yearHead('2024')).toEqual(['2024', '']);
+  });
+
+  it('足す：ほかの欄は変えない。もう入っていれば書かない。リストがなければホームの空の日と同じ形', () => {
+    const en = { id: 'kt:d:g2020', k: 'kyotsu', key: 'd:g2020', label: 'x', u: '問', n: 30 };
+    const raw = { items: [{ id: 'free:1', k: 'free', t: 'a', done: true }], hide: ['h'], meta: { 'free:1': { p: 1 } }, off: { sig: 's', took: [], skip: false, fix: true } };
+    expect(todayAdd(raw, en)).toEqual({ items: [raw.items[0], en] });
+    expect(todayAdd({ items: [en] }, en)).toBe(null);
+    expect(todayAdd(null, en)).toEqual({ items: [en] });
+    expect(newTodayDoc([en], 5)).toEqual({ items: [en], hide: [], show: [], off: { sig: '', took: [], skip: false, fix: false }, meta: {}, snap: [], at: 5 });
+  });
+
+  it('時間：1〜480分。共通テストの項目だけ', () => {
+    const raw = { items: [{ id: 'kt:r:geo', k: 'kyotsu', key: 'r:geo', label: 'x', u: '問', n: 3 }, { id: 'f', k: 'free', t: '共テ', done: false }] };
+    expect(todaySetMins(raw, 'kt:r:geo', 40).items[0].mins).toBe(40);
+    expect(todaySetMins(raw, 'kt:r:geo', 999).items[0].mins).toBe(480);
+    expect('mins' in todaySetMins({ items: [{ ...raw.items[0], mins: 30 }] }, 'kt:r:geo', undefined).items[0]).toBe(false);
+    expect(todaySetMins(raw, 'f', 10)).toBe(null);
+    expect(minsDigits('４５分')).toBe('45');
+    expect(minsDigits('12345')).toBe('123');
+    expect(minsOk('0')).toBe(undefined);
+    expect(minsOk('480')).toBe(480);
+    expect(minsOk('481')).toBe(undefined);
+  });
+
+  it('外す：meta のその行も消す（勉強ホームの × と同じ）。自分で書いた項目は外さない', () => {
+    const raw = { items: [{ id: 'kt:r:geo', k: 'kyotsu', key: 'r:geo' }, { id: 'f', k: 'free', t: 'a' }], meta: { 'kt:r:geo': { p: 2 }, f: { p: 1 } } };
+    expect(todayRemove(raw, 'kt:r:geo')).toEqual({ items: [raw.items[1]], meta: { f: { p: 1 } } });
+    expect(todayRemove(raw, 'f')).toBe(null);
   });
 });

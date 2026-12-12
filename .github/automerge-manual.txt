@@ -20,6 +20,8 @@ src/account.js
 
 # 記録の保存先（Firestore の置き場所と形）
 src/store.js
+# 勉強ホームの今日のリストに書く所
+src/today-store.js
 
 # 鍵と暗号、データの置き場
 src/crypto.js
