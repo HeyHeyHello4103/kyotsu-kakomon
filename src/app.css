@@ -279,13 +279,13 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 /* スマホでは戻す・進めるを下の段（一覧・前・次の後ろ）へ */
 @media (max-width:520px){
   .tools > .tbr{order:1}
-  .tools > #navg,.tools > #timer,.tools > #tmPause,.tools > #auBar{order:2}
+  .tools > #navg,.tools > #timer,.tools > #tmPause,.tools > #auBar,.tools > #kvSeg{order:2}
   .tools > #undo,.tools > #redo{order:3}
   .tools > .r2{order:4}
 }
 /* 解くあいだは帯をたたんで小さくしておける（タイマーとひらくボタンだけ残す） */
 .tools.mini{width:max-content;max-width:100%;padding:4px 6px;gap:6px}
-.tools.mini > :not(#tCol):not(#timer):not(#auBar):not(#ntBox){display:none}
+.tools.mini > :not(#tCol):not(#timer):not(#auBar):not(#ntBox):not(#kvSeg){display:none}
 /* 道具をたたんでも、数学の数表は出したまま（そのときは帯の幅を元に戻す）。地理の資料は帯の外の小窓 */
 .tools.mini:has(> #ntBox:not([hidden])){width:auto}
 .tools.mini > #ntBox{max-width:calc(100vw - 24px)}
@@ -318,6 +318,8 @@ html,.paper-scroll{touch-action:pan-x pan-y}
 /* 国語：縦書きの冊子なので、ページを右から左へ横に並べて左右にスライドする */
 body.hz .stack{flex-direction:row-reverse;align-items:flex-start}
 body.hz .pg{flex:none}
+/* 国語の本文・設問の切り替え：境目のページは左右どちらかを .stack の外へはみ出させて切る（上下ははみ出したまま。問の印が上に出るため） */
+body.hz .stack.kvcut{overflow-x:clip}
 .pg{position:relative;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .pg img{display:block;width:100%;height:100%;max-width:none;pointer-events:none}
 .pg canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

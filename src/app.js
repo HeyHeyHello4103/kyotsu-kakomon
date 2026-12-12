@@ -98,6 +98,7 @@ import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
+import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, yearHead, yearSub, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove } from "./today.js";
 
 export function startApp(env){
@@ -702,9 +703,17 @@ export function startApp(env){
   function applyScale(s, keepCanvas){
     S.scale = s; var W = Math.round(1000 * s);
     if (S.hz) {
-      var ps = pages(), g = W * 0.03;
-      stack.style.width = Math.round(ps.length * W + Math.max(0, ps.length - 1) * g) + "px"; stack.style.gap = g.toFixed(2) + "px";
-      ps.forEach(function(pg){ pg.style.width = W + "px"; pg.style.height = (W * (+pg.dataset.ar)).toFixed(2) + "px"; });
+      /* 国語の本文・設問の切り替え（kvMark）で隠したページは数えず、境目のページは見せる幅だけ数える。はみ出す分は .stack.kvcut で切る */
+      var ps = pages(), g = W * 0.03, vis = 0, sum = 0, cut = false;
+      ps.forEach(function(pg){
+        pg.style.width = W + "px"; pg.style.height = (W * (+pg.dataset.ar)).toFixed(2) + "px";
+        var c = pg.dataset.cut || "", hide = W * (1 - (+pg.dataset.keep || 1));
+        pg.style.marginLeft = c === "l" ? (-hide).toFixed(2) + "px" : ""; pg.style.marginRight = c === "r" ? (-hide).toFixed(2) + "px" : "";
+        if (pg.hidden) return;
+        vis++; sum += c ? W - hide : W; if (c) cut = true;
+      });
+      stack.classList.toggle("kvcut", cut);
+      stack.style.width = Math.round(sum + Math.max(0, vis - 1) * g) + "px"; stack.style.gap = g.toFixed(2) + "px";
     } else {
     stack.style.width = W + "px"; stack.style.gap = (W * 0.012).toFixed(2) + "px";
     pages().forEach(function(pg){ pg.style.width = ""; pg.style.height = (W * (+pg.dataset.ar)).toFixed(2) + "px"; });
@@ -805,7 +814,7 @@ export function startApp(env){
   }
   $("tCol").addEventListener("click", function(){ setMini(!$("tools").classList.contains("mini")); });
   setMini(!!lsGet("ktx:tmini", false), true);
-  $("toQ").addEventListener("click", function(){ var f = stack.querySelector(".pg"); if (f) scrollToPos(+f.dataset.k, 0, true); });
+  $("toQ").addEventListener("click", function(){ var f = stack.querySelector(".pg:not([hidden])"); if (f) scrollToPos(+f.dataset.k, 0, true); });
   document.addEventListener("keydown", function(e){
     var t = e.target; if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT")) return;
     if (!(e.ctrlKey || e.metaKey) || !S.sess) return;
@@ -1107,6 +1116,78 @@ export function startApp(env){
     var th = tb.tHead && tb.tHead.rows[0].children[ci]; if (th) th.classList.add("on");
   });
 
+  /* ---------- 国語：本文と設問を切り替える（src/kv.js。2026-12-12 ユーザーの希望） ----------
+     1つの大問を開いたとき、帯の「全体・本文・設問」で、本文のページだけ・設問のページだけを出す。
+     見ていた位置は本文・設問ごとに覚えておき、切り替えると戻る（S.kvPos：右端からの距離）。
+     一度「本文」か「設問」を選ぶと、次に開く大問は「本文」から始まる（この端末に ktx:kv）。「全体」を選ぶと元に戻る。
+     書き込み・記録は変えない（ページを隠して、境目のページの見せる幅を変えるだけ）。 */
+  S.kvSp = null; S.kvView = "all"; S.kvPos = {};
+  var KVINK = {};   /* 回-ページ → 境目より右に字があるか（画像を一度見たら覚える） */
+  function kvOne(){ var s = S.sess; return !!s && (s.type === "b" || (s.type === "t" && !!s.dais && s.dais.length === 1)); }
+  function kvNoInk(sp){   /* 境目より右に字が無い：そのページはまるごと設問 */
+    sp.b = null; sp.hon = sp.hon.filter(function(k){ return k !== sp.mid; });
+    return sp.hon.length ? sp : null;
+  }
+  function kvInit(e, pis, marks){
+    var sp = e.s === "koku" && S.hz && kvOne() ? kvSplit(pis, marks) : null;
+    if (sp && sp.b !== null && KVINK[e.id + "-" + sp.mid] === false) sp = kvNoInk(sp);
+    S.kvSp = sp; S.kvPos = {};
+    S.kvView = sp && lsGet("ktx:kv", false) ? "hon" : "all";
+    kvMark();
+  }
+  function kvMark(){
+    pages().forEach(function(pg){
+      var sh = kvShow(S.kvSp, S.kvView, +pg.dataset.k);
+      pg.hidden = !sh; pg.dataset.cut = sh ? sh.cut : ""; pg.dataset.keep = sh ? String(sh.keep) : "1";
+    });
+    kvUi();
+  }
+  function kvUi(){
+    var on = !!(S.kvSp && S.sess);
+    $("kvSeg").hidden = !on;
+    document.querySelectorAll("[data-kv]").forEach(function(b){ b.setAttribute("aria-pressed", String(on && b.dataset.kv === S.kvView)); });
+  }
+  function kvFromRight(){ return Math.max(0, sc.scrollWidth - sc.clientWidth - sc.scrollLeft); }
+  function kvToRight(r){ sc.scrollLeft = Math.max(0, sc.scrollWidth - sc.clientWidth - (r || 0)); }
+  /* 切り替える。keep：今の位置を右端からの距離のまま保つ（境目のページだけが変わったとき） */
+  function kvSet(v, how){
+    if (!S.kvSp || !S.sess) v = "all";
+    var r = kvFromRight();
+    if (S.kvView !== v) S.kvPos[S.kvView] = r;
+    S.kvView = v; hzT = null;
+    kvMark(); layout();
+    if (how === "keep") kvToRight(r); else if (how !== "none") kvToRight(S.kvPos[v] || 0);
+  }
+  $("kvSeg").addEventListener("click", function(ev){
+    var b = ev.target.closest("[data-kv]"); if (!b || !S.kvSp) return;
+    var v = b.dataset.kv; if (v === S.kvView) return;
+    lsSet("ktx:kv", v !== "all");
+    kvSet(v);
+  });
+  /* 今の切り替えで見えない所（問の印・先頭など）へ動くときは、それが見える方に切り替える */
+  function kvReveal(pi, x){
+    var sp = S.kvSp; if (!sp || S.kvView === "all") return;
+    var sh = kvShow(sp, S.kvView, pi), hasX = typeof x === "number";
+    if (sh && !(hasX && sh.cut === "l" && x < sp.b) && !(hasX && sh.cut === "r" && x > sp.b)) return;
+    var inQ = sp.q.indexOf(pi) >= 0 && !(pi === sp.mid && sp.b !== null && hasX && x > sp.b);
+    kvSet(inQ ? "q" : "hon", "none");
+  }
+  /* 境目のページの画像を読んだら、境目より右に字があるかを見る。無ければそのページはまるごと設問にする */
+  function kvCheck(eid, pg){
+    var sp = S.kvSp, key = eid + "-" + sp.mid; if (sp.b === null || KVINK[key] != null) return;
+    var img = pg.querySelector("img"), b = sp.b;
+    function look(){
+      if (S.kvSp !== sp || !img.naturalWidth) return;
+      try {
+        var w = 240, h = Math.max(1, Math.round(w * img.naturalHeight / img.naturalWidth)), c = document.createElement("canvas");
+        c.width = w; c.height = h; var ctx = c.getContext("2d"); ctx.drawImage(img, 0, 0, w, h);
+        KVINK[key] = inkRight(ctx.getImageData(0, 0, w, h).data, w, h, b);
+      } catch (_) { return; }
+      if (KVINK[key] === false && S.kvSp === sp) { S.kvSp = kvNoInk(sp); if (!S.kvSp) S.kvView = "all"; kvSet(S.kvView, "keep"); }
+    }
+    if (img.complete && img.naturalWidth) look(); else img.addEventListener("load", look, { once:true });
+  }
+
   /* ---------- 冊子を並べる ---------- */
   function buildPaper(eid, pis, marks){
     var e = S.EX[eid]; setHz(e.s === "koku");
@@ -1116,6 +1197,7 @@ export function startApp(env){
       var mk = (marks || []).filter(function(m){ return m.pi === pi; }).map(function(m){ return '<span class="qmark' + (m.est ? " est" : "") + (m.x != null ? " vx" : "") + '" style="' + (m.x != null ? "left:" + (m.x * 100).toFixed(2) + "%;" : "") + "top:" + (m.y * 100).toFixed(2) + '%">' + esc(m.t) + "</span>"; }).join("");
       return '<div class="pg" data-k="' + pi + '" data-ar="' + ar + '"><img alt="' + esc(exFull(e) + " 問題冊子 " + (i + 1) + "ページ目") + '" decoding="async" draggable="false">' + mk + '<span class="pnum">' + (i + 1) + "/" + pis.length + "</span></div>";
     }).join("");
+    kvInit(e, pis, marks);
     $("empty").hidden = true; sc.hidden = false;
     awUpdate(); szUpdate(); ntUpdate();
     layout();
@@ -1128,11 +1210,12 @@ export function startApp(env){
     Object.keys(sfs).forEach(function(sf){
       pack(eid, sf).then(function(buf){
         if (token !== S.paperTok) return;
-        pages().forEach(function(pg){ var k = +pg.dataset.k; if (pgSf(e.pages[k]) === sf) pg.querySelector("img").src = pageURL(eid, k, buf); });
+        pages().forEach(function(pg){ var k = +pg.dataset.k; if (pgSf(e.pages[k]) === sf) { pg.querySelector("img").src = pageURL(eid, k, buf); if (S.kvSp && k === S.kvSp.mid) kvCheck(eid, pg); } });
       }).catch(function(){ if (token === S.paperTok) { $("empty").textContent = "問題冊子の画像を読み込めませんでした。ページを開き直してください。"; $("empty").hidden = false; } });
     });
   }
   function scrollToPos(pi, y, smooth, x){
+    kvReveal(pi, x);
     var pg = pageEl(pi); if (!pg) return;
     var r = pg.getBoundingClientRect(), th = $("tools").offsetHeight || 50;
     if (S.hz) {   /* 横並び：ページの右端（問の列）が見える所まで左右に動かす */
@@ -1857,7 +1940,7 @@ export function startApp(env){
     if (s.tm) { tickFn(); tmSave(); }
     if (s.hold) { s.inkBuf = S.ink; if (s.hold.ng) holdInk(s); }   /* 前回の書き込みをしまえる前に離れたら、書いたものはしまえたあとで保存する */
     if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
-    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; awUpdate(); szUpdate(); ntUpdate(); auUpdate();
+    S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; S.kvSp = null; kvUi(); awUpdate(); szUpdate(); ntUpdate(); auUpdate();
     timerShow();
   }
   function submitTimed(){

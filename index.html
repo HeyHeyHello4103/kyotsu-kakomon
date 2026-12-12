@@ -132,6 +132,12 @@
       <div class="grp nav" id="navg" role="group" aria-label="移動"></div>
       <span class="timer" id="timer" hidden><span id="tmv">0:00</span><span class="tgt" id="tmt"></span></span>
       <button type="button" class="tb" id="tmPause" hidden>一時停止</button>
+      <!-- 国語：本文のページだけ・設問のページだけを出す（src/kv.js） -->
+      <div class="seg kvseg" id="kvSeg" role="group" aria-label="本文と設問の切り替え" hidden>
+        <button type="button" data-kv="all" aria-pressed="true" title="本文と設問をつなげて出す">全体</button>
+        <button type="button" data-kv="hon" aria-pressed="false" title="本文のページだけを出す">本文</button>
+        <button type="button" data-kv="q" aria-pressed="false" title="設問のページだけを出す">設問</button>
+      </div>
       <!-- リスニングの音声（大問別はその大問の部分だけ、通しは最初から最後まで） -->
       <!-- 形は東大リスニングと同じ：−10・丸い再生ボタン・+10、速度は 0.8〜1.5倍（この端末に覚える） -->
       <div class="aubar" id="auBar" role="group" aria-label="音声" hidden>
