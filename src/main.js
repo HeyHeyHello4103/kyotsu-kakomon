@@ -1,7 +1,7 @@
 // 起動：ログイン → 利用登録の確認 → 問題データの鍵 → 本体（app.js）
 import './app.css';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, waitForPendingWrites } from 'firebase/firestore';
 import { setupAccount } from './account.js';
 import { startApp } from './app.js';
 import { decrypt, encUrl, fetchPlain, importKey, setKey } from './crypto.js';
@@ -10,6 +10,7 @@ import { showError, showLoading, showLogin, showNeedKey, showNotMember, showVeri
 import { CODE_RE, defaultName, joinWithCode, normalizeCode } from './invite.js';
 import { createDb } from './store.js';
 import { saveWho } from './who.js';
+import { watchUpdates } from './update.js';
 
 const KEY_DOC = () => doc(db, 'catalog', 'kakomon'); // 読むのは利用者、書くのは管理者（暗記カードのルールのまま）
 const emailOf = (user) => (user.email || '').toLowerCase();
@@ -201,6 +202,8 @@ function begin(user, member, opened) {
   startApp(env);
   // 勉強ホームの管理者の一覧に名前が出るように（src/who.js）
   void saveWho(db, auth, user.uid, member);
+  // 新しい版を公開したら、区切りのよいところで読み直す（src/update.js）
+  watchUpdates({ current: typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : '', settle: () => waitForPendingWrites(db) });
 }
 
 async function evaluate(user, my) {
