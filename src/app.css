@@ -499,7 +499,6 @@ body.ans-open .top > .acct-btn{order:-1}
 .tmres.over{color:var(--ng)}
 
 /* 答え合わせ済みの問・大問を開いたときの選ぶ画面と、しまった前の書き込み（2026-12-05） */
-.opengate p { margin: 0; }
 .archbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); border: 1px solid var(--rule); font-size: 13px; }
 .archl .tb { margin-left: 6px; }
 
