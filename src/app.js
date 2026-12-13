@@ -101,7 +101,7 @@ import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
-import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide } from "./today.js";
+import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy } from "./today.js";
 
 export function startApp(env){
   "use strict";
@@ -2614,10 +2614,11 @@ export function startApp(env){
      ここで答えた行は勉強ホームの案から消え、勉強ホームで決めたあとはここにも出ない。
      進みはこのページの記録から作るまとめ（buildHomeSum）で数えるので、解いたらすぐ反映される。
      見出しを押すと閉じたり開いたりできる（この端末だけに ktx:tdyopen で覚える）。 */
-  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false, catLast:{}, offer:null, offWatch:false, pick:{}, kmin:{} };
+  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false, catLast:{}, offer:null, kyo:null, offWatch:false, pick:{}, kmin:{} };
   function tdySync(){
     if (!env.today) return;
-    if (!TDY.offWatch && env.today.watchOffer) { TDY.offWatch = true; try { env.today.watchOffer(function(raw){ TDY.offer = readOffer(raw); renderToday(); }); } catch (_) {} }
+    if (!TDY.offWatch && env.today.watchOffer) { TDY.offWatch = true; try { env.today.watchOffer(function(raw){ TDY.offer = readOffer(raw); renderToday(); }); } catch (_) {}
+      if (env.today.watchKyOffer) { try { env.today.watchKyOffer(function(raw){ TDY.kyo = readOffer(raw); renderToday(); }); } catch (_) {} } }
     var d = studyDay(Date.now()); if (d === TDY.day) return;
     if (TDY.off) { try { TDY.off(); } catch (_) {} TDY.off = null; }
     TDY.day = d; TDY.raw = null; TDY.edit = "";
@@ -2677,7 +2678,7 @@ export function startApp(env){
     }).join("") + "</ol>";
     var t = tdyOffTotal(o);
     h += '<div class="tdyoa"><span class="tdyn" id="tdyoT">合計 ' + esc(fmtMins(t)) + '</span><button type="button" class="tb pri" id="tdyOffGo"' + (all ? "" : " disabled") + ">決める</button></div>";
-    h += '<p class="note">○×を全部選ぶと決められます。決めた項目は勉強ホームの今日やることにも入ります。' + (o.other ? "共通テスト以外の案は勉強ホームで決めます。" : "") + "</p></div>";
+    h += '<p class="note">○×を全部選ぶと決められます。' + (o.own ? "時間は目安です。変えるとノルマも変わります。" : "決めた項目は勉強ホームの今日やることにも入ります。") + (o.other ? "共通テスト以外の案は勉強ホームで決めます。" : "") + "</p></div>";
     return h;
   }
   function renderToday(){
@@ -2688,10 +2689,13 @@ export function startApp(env){
     if (inEl) TDY.editV = inEl.value;
     var list = readTodayKy(TDY.raw);
     var sum = null;
-    if (TDY.add || TDY.offer || list.some(function(e){ return e.k === "kyotsu"; })) { try { sum = buildHomeSum(homeSumModel()); } catch (_) { sum = null; } }
-    var ps = TDY.offer && sum ? pickSum(sum) : null;
-    var orows = ps ? kyOfferRows(TDY.offer, TDY.raw, TDY.day, ps) : [];
-    var off = orows.length ? { rows:orows, sum:sum, ps:ps, other:TDY.offer.items.length > orows.length } : null;
+    // 共通テスト専用の案（kyoffer）がその日の分ならそれだけを出す。ない日は勉強ホームの案の共テの行（前からの形）
+    var own = !!(TDY.kyo && TDY.kyo.day === TDY.day);
+    if (TDY.add || TDY.offer || own || list.some(function(e){ return e.k === "kyotsu"; })) { try { sum = buildHomeSum(homeSumModel()); } catch (_) { sum = null; } }
+    var ps = (own || TDY.offer) && sum ? pickSum(sum) : null;
+    var orows = !ps ? [] : own ? kyOwnRows(TDY.kyo, TDY.raw, TDY.day, ps) : kyOfferRows(TDY.offer, TDY.raw, TDY.day, ps);
+    if (own) orows.forEach(function(r){ if (TDY.kmin[r.t] === undefined && r.m) TDY.kmin[r.t] = String(r.m); });
+    var off = orows.length ? { rows:orows, sum:sum, ps:ps, own:own, other:!own && TDY.offer.items.length > orows.length } : null;
     S.tdyOff = off;
     var ofo = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.tdyom : undefined;
     var rows = todayRows(list, sum, TDY.day, function(eid){ return S.EX[eid] ? S.EX[eid].s : ""; });
@@ -2762,9 +2766,9 @@ export function startApp(env){
   function tdyDecide(o){
     if (!o.rows.every(function(r){ return TDY.pick[r.t] !== undefined; })) return;
     var picks = o.rows.map(function(r){ return { t:r.t, yes:TDY.pick[r.t] === true, mins:TDY.kmin[r.t] || "" }; });
-    var offer = TDY.offer, d = TDY.day, ps = o.ps;
+    var offer = o.own ? TDY.kyo : TDY.offer, d = TDY.day, ps = o.ps;
     var n = picks.filter(function(p){ return p.yes; }).length;
-    tdyWrite(function(raw){ return todayDecide(raw, offer, picks, d, ps); }, n ? "今日やることに決めました（" + n + "つ）" : "今日の共通テストの案は入れないことにしました");
+    tdyWrite(function(raw){ return o.own ? todayDecideKy(raw, offer, picks, d, ps) : todayDecide(raw, offer, picks, d, ps); }, n ? "今日やることに決めました（" + n + "つ）" : "今日の共通テストの案は入れないことにしました");
   }
   document.addEventListener("input", function(ev){
     var oi = ev.target && ev.target.dataset && ev.target.dataset.tdyom;

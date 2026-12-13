@@ -491,3 +491,71 @@ export function todayDecide(raw, offer, picks, day, ps, mkId = newFreeId) {
   const fix = offer.items.every((t) => took.includes(t) || no.includes(t));
   return { items, meta, off: { sig, took, no, skip: fix && took.length === 0, fix } };
 }
+
+/*
+  共通テスト専用の毎朝の案（users/{uid}/kyoffer/today。2026-12-13〜。本人の希望「ホームとは関係なく、共通テストのとこだけで完結させたい」）。
+  毎朝5:30にサーバー（勉強ホームの tools/claude-offer）が、共テの候補の名前そのままの行と目安の分を書く（勉強ホームの案には共テの行を入れない）。
+  ○×の返事は今日のリストの koff に書く（勉強ホームの案の off とは別。形は off と同じ { sig, took, no, skip, fix }）。
+  決めた行は共通テストの項目として今日のリストに入る（勉強ホームの今日やることにも出る）。
+*/
+
+/** 共テ専用の案の返事（今日のリストの koff） */
+export function readKyOff(raw) {
+  return readOff(isObj(raw) ? { off: raw.koff } : null);
+}
+
+/** 共テ専用の案のうち、候補の名前と合う行（決める対象）。{ t, it, m: 目安の分（なければ null） } */
+function kyOwnAll(kyo, ps) {
+  if (!kyo || !ps) return [];
+  const out = [];
+  kyo.items.forEach((t, i) => {
+    const want = normT(t);
+    const it = ps.items.find((x) => normT(x.l) === want);
+    if (it) out.push({ t, it, m: kyo.mins[i] ?? null });
+  });
+  return out;
+}
+
+/** このページに出す共テ専用の案の行（まだ答えていないもの） */
+export function kyOwnRows(kyo, raw, day, ps) {
+  if (!kyo || kyo.day !== day) return [];
+  const left = new Set(offerLeft(kyo, day, readKyOff(raw)));
+  return kyOwnAll(kyo, ps).filter((r) => left.has(r.t));
+}
+
+/**
+ * 共テ専用の案を決める。picks は [{ t, yes, mins }]（今出ている行）。返すのは { items, meta, koff }、変えることがなければ null。
+ * ○の行は共通テストの項目として足す（時間が入っていればその分）。並び（meta の p）は案の順
+ */
+export function todayDecideKy(raw, kyo, picks, day, ps) {
+  if (!kyo || kyo.day !== day) return null;
+  const sig = offerSig(kyo);
+  const prev = readKyOff(raw);
+  if (prev.fix && prev.sig === sig) return null;
+  const all = kyOwnAll(kyo, ps);
+  const left = new Set(offerLeft(kyo, day, prev));
+  const ans = (Array.isArray(picks) ? picks : []).filter((x) => x && left.has(x.t) && all.some((r) => r.t === x.t));
+  if (!ans.length) return null;
+  const same = prev.sig === sig && !prev.fix;
+  const took = [...new Set([...(same ? prev.took : []), ...ans.filter((x) => x.yes).map((x) => x.t)])];
+  const no = [...new Set([...(same ? prev.no : []), ...ans.filter((x) => !x.yes).map((x) => x.t)])];
+  const order = kyo.items.filter((t) => took.includes(t));
+  const pOf = (t) => order.indexOf(t) + 1;
+  const items = [...rawItems(raw)];
+  const meta = isObj(raw) && isObj(raw.meta) ? { ...raw.meta } : {};
+  for (const r of all) {
+    if (!took.includes(r.t)) continue;
+    const id = kyotsuId(r.it.k);
+    const x = ans.find((a) => a.t === r.t);
+    const km = x ? minsOk(x.mins) : null;
+    const at = items.findIndex((e) => isObj(e) && e.id === id);
+    if (x) {
+      const en = kyotsuEntry(r.it);
+      if (at < 0) items.push(km ? { ...en, mins: km } : en);
+      else if (km && items[at].k === 'kyotsu') items[at] = { ...items[at], mins: km };
+    }
+    if (x || isObj(meta[id])) meta[id] = { ...(isObj(meta[id]) ? meta[id] : {}), p: pOf(r.t) };
+  }
+  const fix = all.every((r) => took.includes(r.t) || no.includes(r.t));
+  return { items, meta, koff: { sig, took, no, skip: fix && took.length === 0, fix } };
+}

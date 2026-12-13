@@ -312,3 +312,55 @@ describe('毎朝の Claude の案をこのページでも決める（勉強ホ�
     expect(todayDecide(fixed, offer, [{ t: '共テ地理の解き直し', yes: true }], day, ps, mk)).toBeNull();
   });
 });
+
+import { kyOwnRows, todayDecideKy, readKyOff } from '../src/today.js';
+
+describe('共通テスト専用の毎朝の案（kyoffer。勉強ホームの案とは別）', () => {
+  const day = '2026-12-13';
+  const ds = [
+    { n: 1, m: 15, w: false, t: false },
+    { n: 2, m: 15, w: false, t: false },
+    { n: 3, m: 20, w: false, t: false },
+  ];
+  const sum = {
+    day,
+    items: [
+      { k: 'd:k2020', l: '共テ 2020 本試 国語（大問別）', u: '大問', n: 3, t: 0, c: 1, ds },
+      { k: 'r:chiri', l: '共テ 地理（解き直し）', u: '問', n: 40, t: 0, c: 1, ds: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, m: 2, w: true, t: false })) },
+    ],
+    cat: [],
+  };
+  const ps = pickSum(sum);
+  const kyo = readOffer({ day, items: ['共テ 地理（解き直し）', '共テ 2020 本試 国語（大問別）', '共テ 2019 本試 数学（通し）'], mins: [20, 30, 60] });
+
+  it('候補と合う行だけを、目安の分つきで出す（合わない行は出さない）', () => {
+    expect(kyOwnRows(kyo, null, day, ps).map((r) => [r.t, r.m, r.it.k])).toEqual([
+      ['共テ 地理（解き直し）', 20, 'r:chiri'],
+      ['共テ 2020 本試 国語（大問別）', 30, 'd:k2020'],
+    ]);
+    expect(kyOwnRows(kyo, null, '2026-12-14', ps)).toEqual([]);
+  });
+
+  it('決めると共テの項目を足し、返事は koff に書く（勉強ホームの案の off は変えない）', () => {
+    const raw = { items: [], meta: {}, off: { sig: 'x', took: ['a'], skip: false, fix: true } };
+    const w = todayDecideKy(raw, kyo, [{ t: '共テ 地理（解き直し）', yes: false, mins: '20' }, { t: '共テ 2020 本試 国語（大問別）', yes: true, mins: '45' }], day, ps);
+    expect(w.items).toEqual([{ id: 'kt:d:k2020', k: 'kyotsu', key: 'd:k2020', label: '共テ 2020 本試 国語（大問別）', u: '大問', n: 3, mins: 45 }]);
+    expect(w.meta).toEqual({ 'kt:d:k2020': { p: 1 } });
+    expect(w.koff).toEqual({ sig: offerSig(kyo), took: ['共テ 2020 本試 国語（大問別）'], no: ['共テ 地理（解き直し）'], skip: false, fix: true });
+    expect(w.off).toBeUndefined();
+    const after = { ...raw, items: w.items, meta: w.meta, koff: w.koff };
+    expect(readKyOff(after).fix).toBe(true);
+    expect(kyOwnRows(kyo, after, day, ps)).toEqual([]);
+    expect(todayDecideKy(after, kyo, [{ t: '共テ 地理（解き直し）', yes: true }], day, ps)).toBeNull();
+  });
+
+  it('全部×なら skip。もう入っている回は時間を入れ替えるだけ', () => {
+    const w = todayDecideKy(null, kyo, [{ t: '共テ 地理（解き直し）', yes: false }, { t: '共テ 2020 本試 国語（大問別）', yes: false }], day, ps);
+    expect(w.koff).toMatchObject({ fix: true, skip: true, took: [] });
+    const raw = { items: [{ id: 'kt:d:k2020', k: 'kyotsu', key: 'd:k2020', label: 'x', u: '大問', n: 3, mins: 10 }], meta: {} };
+    const w2 = todayDecideKy(raw, kyo, [{ t: '共テ 2020 本試 国語（大問別）', yes: true, mins: '40' }], day, ps);
+    expect(w2.items).toHaveLength(1);
+    expect(w2.items[0].mins).toBe(40);
+    expect(w2.koff.fix).toBe(false);
+  });
+});
