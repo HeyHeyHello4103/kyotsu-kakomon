@@ -231,3 +231,84 @@ describe('kyCatGroups（「＋ 追加」の科目を教科にまとめる）', (
     expect(kyCatGroups(null)).toEqual([]);
   });
 });
+
+import { readOffer, offerSig, readOff, offerLeft, matchKyOffer, isKyOfferText, kyOfferRows, kyOfferQuota, todayDecide } from '../src/today.js';
+
+describe('毎朝の Claude の案をこのページでも決める（勉強ホームと同じ返事の形）', () => {
+  const day = '2026-12-13';
+  const ds = [
+    { n: 1, m: 15, w: false, t: false },
+    { n: 2, m: 15, w: false, t: false },
+    { n: 3, m: 20, w: false, t: false },
+  ];
+  const sum = {
+    day,
+    items: [
+      { k: 'd:k2020', l: '共テ 2020 本試 国語（大問別）', u: '大問', n: 3, t: 0, c: 1, ds },
+      { k: 'r:chiri', l: '共テ 地理（解き直し）', u: '問', n: 40, t: 0, c: 1, ds: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, m: 2, w: true, t: false })) },
+    ],
+    cat: [],
+  };
+  const ps = pickSum(sum);
+  const offer = readOffer({ day, items: ['和文英訳 東大', '共テ 2020 本試 国語（大問別）', '共テ地理の解き直し', '共テ 物理の復習（苦手だけ）'], mins: [30, 0, 0, 0] });
+  const mk = () => 'fX';
+
+  it('案を読む（形が違うところは捨てる）', () => {
+    expect(readOffer({ day, items: ['  a  b ', 'a b', 3, ''] })).toEqual({ day, items: ['a b'], mins: [null], note: '' });
+    expect(readOffer({ day, items: [] })).toBeNull();
+    expect(offerSig(offer).split('\n')[0]).toBe(day);
+  });
+
+  it('共通テストの行だけをここに出す（回の名前・科目が1つの解き直し・「共テ」の復習の文）', () => {
+    expect(matchKyOffer('共テ地理の解き直し', ps)?.k).toBe('r:chiri');
+    expect(matchKyOffer('共テ 物理の復習（苦手だけ）', ps)).toBeNull();
+    expect(isKyOfferText('共テ 物理の復習（苦手だけ）', ps)).toBe(true);
+    expect(isKyOfferText('和文英訳 東大', ps)).toBe(false);
+    expect(kyOfferRows(offer, null, day, ps).map((r) => r.t)).toEqual(['共テ 2020 本試 国語（大問別）', '共テ地理の解き直し', '共テ 物理の復習（苦手だけ）']);
+    expect(kyOfferRows(offer, null, '2026-12-14', ps)).toEqual([]);
+  });
+
+  it('時間を入れるとノルマが出る', () => {
+    expect(kyOfferQuota(sum, ps.items[0], 30, day)).toBe('第1〜2問（2大問）');
+    expect(kyOfferQuota(sum, ps.items[1], 20, day)).toBe('11問');
+    expect(kyOfferQuota(sum, null, 20, day)).toBeNull();
+  });
+
+  it('決めると、勉強ホームと同じ形の項目と返事を書く。共テ以外の行が残るので fix にはしない', () => {
+    const picks = [
+      { t: '共テ 2020 本試 国語（大問別）', yes: true, mins: '30' },
+      { t: '共テ地理の解き直し', yes: false, mins: '' },
+      { t: '共テ 物理の復習（苦手だけ）', yes: true, mins: '20' },
+    ];
+    const w = todayDecide(null, offer, picks, day, ps, mk);
+    expect(w.items).toEqual([
+      { id: 'kt:d:k2020', k: 'kyotsu', key: 'd:k2020', label: '共テ 2020 本試 国語（大問別）', u: '大問', n: 3, mins: 30 },
+      { id: 'fX2', k: 'free', t: '共テ 物理の復習（苦手だけ）', done: false },
+    ]);
+    expect(w.meta).toEqual({ 'kt:d:k2020': { p: 1 }, fX2: { m: 20, p: 2 } });
+    expect(w.off).toEqual({ sig: offerSig(offer), took: ['共テ 2020 本試 国語（大問別）', '共テ 物理の復習（苦手だけ）'], no: ['共テ地理の解き直し'], skip: false, fix: false });
+    // 答えた行はもう出ない。共テ以外の行は勉強ホームに残る
+    const raw = { ...newTodayDoc(w.items, 1), meta: w.meta, off: w.off };
+    expect(kyOfferRows(offer, raw, day, ps)).toEqual([]);
+    expect(offerLeft(offer, day, readOff(raw))).toEqual(['和文英訳 東大']);
+    // 同じ案にもう一度は書かない
+    expect(todayDecide(raw, offer, picks, day, ps, mk)).toBeNull();
+  });
+
+  it('案が全部共テなら、全部答えたところで決めたことにする（全部×なら skip）', () => {
+    const o2 = readOffer({ day, items: ['共テ 2020 本試 国語（大問別）', '共テ地理の解き直し'] });
+    const w = todayDecide(null, o2, [{ t: o2.items[0], yes: false }, { t: o2.items[1], yes: false }], day, ps, mk);
+    expect(w.off).toMatchObject({ fix: true, skip: true, took: [] });
+    expect(w.items).toEqual([]);
+  });
+
+  it('もう入っている回は、入れた時間に入れ替える。勉強ホームで決めた後は書かない', () => {
+    const raw = { items: [{ id: 'kt:d:k2020', k: 'kyotsu', key: 'd:k2020', label: 'x', u: '大問', n: 3, mins: 10 }], meta: {}, off: { sig: '', took: [], skip: false, fix: false } };
+    const w = todayDecide(raw, offer, [{ t: '共テ 2020 本試 国語（大問別）', yes: true, mins: '40' }], day, ps, mk);
+    expect(w.items).toHaveLength(1);
+    expect(w.items[0].mins).toBe(40);
+    const fixed = { ...raw, off: { sig: offerSig(offer), took: [], skip: false, fix: true } };
+    expect(kyOfferRows(offer, fixed, day, ps)).toEqual([]);
+    expect(todayDecide(fixed, offer, [{ t: '共テ地理の解き直し', yes: true }], day, ps, mk)).toBeNull();
+  });
+});

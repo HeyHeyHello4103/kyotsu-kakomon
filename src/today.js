@@ -344,3 +344,150 @@ export function todayRemove(raw, id) {
   delete meta[id];
   return { items: items.filter((e) => !(isObj(e) && e.id === id)), meta };
 }
+
+/* ---------- 毎朝の Claude の案を、このページでも選んで決める（本人の希望・2026-12-13「共テ側でも決められるように」
+  「こっちにちゃんと共通テストの内容は全部出て時間決定したりするのもこっちでできるようにして」） ----------
+  案は users/{uid}/inbox/{合言葉}（合言葉は users/{uid}/home/offer の code）。勉強ホーム（src/today/logic.ts の readOffer・offerSig・offerLeft・
+  isKyOfferText・matchKyotsu・matchKyRedo と、TodayList.tsx の decideOffer）と同じ決まりで、案のうち共通テストの行だけをここに出す。
+  ○×と時間を選んで「決める」と、ホームで決めたときと同じ形の項目を同じリストに書く。返事はその日のリストの off に書く：
+    sig 答えた案の中身・took ○にした案・no ×にした案・skip 全部×・fix 案の全部に答えた（勉強ホームで決めたときも fix）。
+  ここで答えた行は勉強ホームの案から消え、勉強ホームで決めたあとはここにも出ない（二重にならない）。
+  案に共通テスト以外の行があれば、それは勉強ホームで決める（ここで共テの行だけ答えても fix にはしない）。 */
+
+const OFFER_MAX = 8;
+const normT = (t) => String(t).replace(/\s+/g, ' ').trim();
+const strList = (v) => (Array.isArray(v) ? [...new Set(v.filter((t) => typeof t === 'string'))] : []);
+
+/** users/{uid}/inbox/{合言葉} を読む（勉強ホームの readOffer と同じ。ログインなしで書ける場所なので、形が違うところは捨てる） */
+export function readOffer(raw) {
+  if (!isObj(raw) || typeof raw.day !== 'string' || !Array.isArray(raw.items)) return null;
+  const rawMins = Array.isArray(raw.mins) ? raw.mins : [];
+  const items = [];
+  const mins = [];
+  raw.items.forEach((t, i) => {
+    if (typeof t !== 'string' || items.length >= OFFER_MAX) return;
+    const s = normT(t).slice(0, FREE_MAX);
+    if (!s || items.includes(s)) return;
+    items.push(s);
+    mins.push(cleanMins(rawMins[i]) ?? null);
+  });
+  if (!items.length) return null;
+  const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 200) : '';
+  return { day: raw.day, items, mins, note };
+}
+
+export const offerSig = (o) => o.day + '\n' + o.items.join('\n');
+
+/** その日のリストの、案への返事 */
+export function readOff(raw) {
+  const o = isObj(raw) && isObj(raw.off) ? raw.off : {};
+  return { sig: typeof o.sig === 'string' ? o.sig : '', took: strList(o.took), no: strList(o.no), skip: o.skip === true, fix: o.fix === true };
+}
+
+/** まだ答えていない案（勉強ホームの offerLeft と同じ） */
+export function offerLeft(o, day, off) {
+  if (!o || o.day !== day || off.fix) return [];
+  if (off.sig !== offerSig(o)) return o.items;
+  if (off.skip) return [];
+  return o.items.filter((t) => !off.took.includes(t) && !off.no.includes(t));
+}
+
+/** 共通テストの回・解き直しの名前の形（src/home-sum.js が付ける「共テ … （設問別・大問別・通し・解き直し）」） */
+const KY_LABEL = /^共テ .+（(設問別|大問別|通し|解き直し)）$/;
+
+/** 案の文が共通テストの回・解き直しの名前と同じならその項目。「共テ地理の解き直し…」のような文は、科目が1つに決まればその科目の解き直し（勉強ホームの matchKyotsu・matchKyRedo） */
+export function matchKyOffer(t, ps) {
+  if (!ps) return null;
+  const want = normT(t);
+  const same = ps.items.find((it) => normT(it.l) === want);
+  if (same) return same;
+  const s = String(t).trim();
+  if (!/^共テ/.test(s) || !/解き直し|復習/.test(s)) return null;
+  const hit = ps.items.filter((it) => {
+    if (!isKyRedo(it.k)) return false;
+    const name = it.l.replace(/^共テ\s*/, '').replace(/（解き直し）$/, '');
+    return name.split(/[，,・]/).some((p) => p.trim().length >= 2 && s.includes(p.trim().slice(0, 2)));
+  });
+  return hit.length === 1 ? hit[0] : null;
+}
+
+/** 共通テストの案の行か（勉強ホームの isKyOfferText と同じ） */
+export function isKyOfferText(t, ps) {
+  const s = String(t).trim();
+  return !!matchKyOffer(s, ps) || KY_LABEL.test(s) || (/^共テ/.test(s) && /解き直し|復習/.test(s));
+}
+
+/** このページに出す案の行：まだ答えていない共通テストの行。{ t: 文, it: 回・解き直しの項目（なければ null） } */
+export function kyOfferRows(offer, raw, day, ps) {
+  return offerLeft(offer, day, readOff(raw))
+    .filter((t) => isKyOfferText(t, ps))
+    .map((t) => ({ t, it: matchKyOffer(t, ps) }));
+}
+
+/** 案の行に入れた時間のノルマの文（回は「第1〜3問（3大問）」、解き直しは「16問」）。大問ごとの記録がなければ null（勉強ホームの kyQuota） */
+export function kyOfferQuota(sum, it, mins, day) {
+  if (!it || !mins) return null;
+  const st = kyotsuState(sum, { key: it.k, n: it.n, u: it.u, mins }, day);
+  if (!st.plan) return null;
+  return isKyRedo(it.k) ? `${st.need}${it.u}` : `${daiText(st.plan)}（${st.need}大問）`;
+}
+
+/** 自分で書く項目の id（勉強ホームの newEntryId と同じ形） */
+export function newFreeId(now = Date.now()) {
+  return 'f' + now.toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+/**
+ * 案を決める。picks は [{ t, yes, mins }]（ここに出した行への○×と、入れた時間）。書く欄 { items, meta, off } か、書かないなら null。
+ * 勉強ホームの decideOffer と同じ形の項目にする：回・解き直しは共通テストの項目（時間は項目の mins）、それ以外の共テの文は自分で書く項目（時間は meta の m）。
+ * 順番（meta の p）は、○にした案（前に答えた分も）を案の順に 1, 2, 3…。案がもう変わっていた・勉強ホームで決めた後なら null
+ */
+export function todayDecide(raw, offer, picks, day, ps, mkId = newFreeId) {
+  if (!offer || offer.day !== day) return null;
+  const sig = offerSig(offer);
+  const prev = readOff(raw);
+  if (prev.fix && prev.sig === sig) return null;
+  const left = new Set(offerLeft(offer, day, prev));
+  const ans = (Array.isArray(picks) ? picks : []).filter((x) => x && left.has(x.t));
+  if (!ans.length) return null;
+  const same = prev.sig === sig && !prev.fix;
+  const took = [...new Set([...(same ? prev.took : []), ...ans.filter((x) => x.yes).map((x) => x.t)])];
+  const no = [...new Set([...(same ? prev.no : []), ...ans.filter((x) => !x.yes).map((x) => x.t)])];
+  const order = offer.items.filter((t) => took.includes(t));
+  const pOf = (t) => order.indexOf(t) + 1;
+  let items = [...rawItems(raw)];
+  const meta = isObj(raw) && isObj(raw.meta) ? { ...raw.meta } : {};
+  const keyOf = (t) => {
+    const it = matchKyOffer(t, ps);
+    if (it) return kyotsuId(it.k);
+    const f = items.find((e) => isObj(e) && e.k === 'free' && e.t === t);
+    return f ? f.id : null;
+  };
+  ans.forEach((x, i) => {
+    if (!x.yes) return;
+    const km = minsOk(x.mins);
+    const it = matchKyOffer(x.t, ps);
+    let id;
+    if (it) {
+      const en = kyotsuEntry(it);
+      id = en.id;
+      const at = items.findIndex((e) => isObj(e) && e.id === id);
+      if (at < 0) items.push(km ? { ...en, mins: km } : en);
+      else if (km && items[at].k === 'kyotsu') items[at] = { ...items[at], mins: km };
+      meta[id] = { p: pOf(x.t) };
+    } else {
+      const f = items.find((e) => isObj(e) && e.k === 'free' && e.t === x.t);
+      id = f ? f.id : mkId() + i;
+      if (!f) items.push({ id, k: 'free', t: x.t, done: false });
+      meta[id] = km ? { m: km, p: pOf(x.t) } : { p: pOf(x.t) };
+    }
+  });
+  // 前に○にした案の順番も、案の順に付け直す
+  for (const t of took) {
+    if (ans.some((x) => x.t === t)) continue;
+    const id = keyOf(t);
+    if (id && isObj(meta[id])) meta[id] = { ...meta[id], p: pOf(t) };
+  }
+  const fix = offer.items.every((t) => took.includes(t) || no.includes(t));
+  return { items, meta, off: { sig, took, no, skip: fix && took.length === 0, fix } };
+}

@@ -612,3 +612,17 @@ button.tdymb{cursor:pointer;background:var(--paper);color:var(--accent);border-c
 .zm-nav:first-child{margin-right:8px}
 .zm-nav:last-child{margin-left:8px}
 .zm-hint{margin:0;padding:0 16px max(10px,env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:#9a998f}
+/* 毎朝の Claude の案（共通テストの行。src/today.js の kyOfferRows・todayDecide）。勉強ホームの「Claudeの案」と同じ：番号・文と時間・○× */
+.tdyoff{background:var(--paper);border:1px solid var(--accent);border-radius:10px;padding:8px 10px 10px;display:grid;gap:6px}
+.tdyol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.tdyoli{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;border:1px solid var(--rule);border-radius:7px;padding:6px 8px;min-height:44px}
+.tdyoli.is-off .tdyname{color:var(--muted);text-decoration:line-through}
+.tdyob{display:grid;gap:4px;min-width:0}
+.tdyok{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tdyoin{width:56px;min-height:36px;box-sizing:border-box;border:1px solid var(--rule);border-radius:7px;padding:0 8px;font-size:16px;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
+.tdyox{display:inline-flex;gap:4px}
+.tdyo{width:40px;height:40px;border:1px solid var(--rule);border-radius:999px;background:var(--paper);color:var(--muted);font-size:17px;font-weight:700;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.tdyo.on{background:var(--accentbg);border-color:var(--accent);color:var(--accent)}
+.tdyo.is-x.on{background:var(--soft);border-color:var(--faint);color:var(--ink)}
+.tdyoa{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.tdyoa .tb[disabled]{opacity:.45}
