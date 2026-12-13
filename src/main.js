@@ -1,4 +1,6 @@
 // 起動：ログイン → 利用登録の確認 → 問題データの鍵 → 本体（app.js）
+// 見るだけモード（管理者が利用者の画面を見る。src/spectate.js）のときは、ほかより先に端末の保存を差し替える
+import { SPECTATE, showSpectateBar, stopSpectate } from './spectate.js';
 import './app.css';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, waitForPendingWrites } from 'firebase/firestore';
@@ -173,6 +175,14 @@ async function saveHome(uid, sum, md) {
 }
 
 function begin(user, member, opened) {
+  // 見るだけモード（src/spectate.js）：始めた管理者がログインしていて、管理者のときだけ。違えばやめて開き直す
+  if (SPECTATE && (member.role !== 'admin' || user.uid !== SPECTATE.by)) {
+    stopSpectate();
+    location.reload();
+    return;
+  }
+  // 記録を読む人（見るだけモードなら見る人。書き込みは src/firestore-guard.js が止める）
+  const uid = SPECTATE ? SPECTATE.uid : user.uid;
   started = user.uid;
   setKey(opened.key);
   // 最初の「問題の一覧」は確かめたときに読んだものを使う
@@ -186,18 +196,20 @@ function begin(user, member, opened) {
       }
       return fetchPlain(path, init);
     },
-    db: createDb(db, user.uid),
+    db: createDb(db, uid),
+    // 見るだけモードでも変えない（この端末の保存はページの中だけの入れ物に替わっていて、はじめは空。src/spectate.js）
     lsPrefix: 'kk:' + user.uid + ':',
-    saveHome: (sum, md) => saveHome(user.uid, sum, md),
+    // 見るだけモードでは、勉強ホームに渡すまとめを作らない
+    saveHome: SPECTATE ? null : (sum, md) => saveHome(uid, sum, md),
     // 勉強ホームの今日のリスト users/{uid}/today/{学習日}。共通テストの項目はここからも足せる（src/today.js・src/today-store.js。本人の希望・2026-12-12）
-    today: todayStore(db, user.uid),
+    today: todayStore(db, uid),
   };
   document.getElementById('gate').hidden = true;
   document.getElementById('app').hidden = false;
-  setupAccount({ user, member, keyDoc: KEY_DOC });
+  setupAccount({ user, member, keyDoc: KEY_DOC, spectate: SPECTATE });
   startApp(env);
-  // 勉強ホームの管理者の一覧に名前が出るように（src/who.js）
-  void saveWho(db, auth, user.uid, member);
+  // 勉強ホームの管理者の一覧に名前が出るように（src/who.js）。見るだけモードでは書かない
+  if (!SPECTATE) void saveWho(db, auth, user.uid, member);
   // 新しい版を公開したら、区切りのよいところで読み直す（src/update.js）
   watchUpdates({ current: typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : '', settle: () => waitForPendingWrites(db) });
 }
@@ -357,6 +369,7 @@ function startQuick(q) {
     },
   );
 }
+showSpectateBar('../anki-cards/#/admin/progress');
 if (quick) startQuick(quick);
 
 onAuthStateChanged(auth, (user) => {

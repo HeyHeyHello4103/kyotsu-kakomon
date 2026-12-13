@@ -24,7 +24,7 @@ function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-export function setupAccount({ user, member, keyDoc }) {
+export function setupAccount({ user, member, keyDoc, spectate = null }) {
   const $ = (id) => document.getElementById(id);
   const dlg = $('acct');
   let onOpen = () => {};
@@ -37,7 +37,12 @@ export function setupAccount({ user, member, keyDoc }) {
     dlg.hidden = true;
     $('acctBtn').focus();
   };
-  $('acctWho').textContent = `${user.email}${member.role === 'admin' ? '（管理者）' : ''} でログインしています`;
+  $('acctWho').textContent = spectate
+    ? `${spectate.name}さんの画面を見るだけで開いています（ここで操作しても保存されません）。ログインは ${user.email}（管理者）です`
+    : `${user.email}${member.role === 'admin' ? '（管理者）' : ''} でログインしています`;
+  // 見るだけモード（src/spectate.js）：書き込む操作（取り込み・招待コード・鍵）は出さない。書き出しは見る人の記録を書き出す
+  const recUid = spectate ? spectate.uid : user.uid;
+  if (spectate) $('impGo').closest('section').hidden = true;
   $('acctBtn').addEventListener('click', open);
   $('acctClose').addEventListener('click', close);
   dlg.addEventListener('click', (e) => {
@@ -94,7 +99,7 @@ export function setupAccount({ user, member, keyDoc }) {
   $('expGo').addEventListener('click', async () => {
     $('expGo').disabled = true;
     try {
-      const data = await exportAll(db, user.uid);
+      const data = await exportAll(db, recUid);
       const d = new Date();
       const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
       download(`kakomon-${ymd}.json`, JSON.stringify(data));
@@ -106,7 +111,7 @@ export function setupAccount({ user, member, keyDoc }) {
   });
 
   // 招待コード（管理者）。窓を開いたときに読み直す
-  if (member.role === 'admin') {
+  if (member.role === 'admin' && !spectate) {
     $('acctInv').hidden = false;
     const invMsg = (t, kind = '') => {
       $('invMsg').textContent = t;
@@ -178,7 +183,7 @@ export function setupAccount({ user, member, keyDoc }) {
   }
 
   // 鍵（管理者）
-  if (member.role === 'admin') {
+  if (member.role === 'admin' && !spectate) {
     $('acctAdmin').hidden = false;
     $('keyShow').addEventListener('click', async () => {
       const el = $('keyVal');
