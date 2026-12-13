@@ -1489,9 +1489,18 @@ export function startApp(env){
   }
   /* 一覧の右端の「合計」のマス。全部の大問を解き終えたら得点率の色と解いた日、途中なら解いた問の割合 */
   function totalCell(e){
+    if (revOn()) return revTotalCell(e);
     var t = examTotal(e), sub = t.all ? md(t.last) : t.n ? Math.round(t.n / t.qn * 100) + "%" : "";
     var lab = exLabel(e) + " 合計 " + (t.n ? t.tot + "点" : "記録なし") + "（" + t.full + "点満点" + (t.all ? "" : "、途中") + "）";
     return '<td><span class="cell ' + (t.all ? shade(t.tot, t.full) : "empty") + '" aria-label="' + esc(lab) + '"><span class="n">' + (t.n ? t.tot : "") + "<small>/" + t.full + "</small></span>" + (sub ? '<span class="s' + (t.all ? "" : " faint") + '">' + esc(sub) + "</span>" : "") + "</span></td>";
+  }
+  /* 「復習」の印が付いた問だけを出しているときは、マスに大問の点数（「8/20」「/20」）ではなく、残っている復習の問の数を出す
+     （2026-12-13 ユーザーの希望「復習モードの残り個数が点数換算なんやけど問題数表示にできん？」）。
+     印は間違えた日より後に解き直すと外れるので、この数がそのまま残りの数になる。マスの色はそのまま大問の得点率 */
+  function revNum(n){ return n + "<small>問</small>"; }
+  function revTotalCell(e){
+    var n = e.dai.reduce(function(a, d){ return a + d.qs.filter(hitQ).length; }, 0);
+    return '<td><span class="cell" aria-label="' + esc(exLabel(e) + " 合計 復習の問 残り" + n + "問") + '"><span class="n">' + revNum(n) + "</span></span></td>";
   }
   /* ---------- 課程ごとの区切り（一覧の表・記録の進み具合） ----------
      行には年と本試・追試だけを出し、課程が変わるところで区切って、左の列に「現行課程」「旧課程」「以前の課程」を出す（2026-12-09 ユーザーの希望）。
@@ -1552,8 +1561,8 @@ export function startApp(env){
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; continue; }
         any = true;
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length;
-        var sc = daiScore(d), sub = S.filt.length || revOn() ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
-        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small></span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+        var sc = daiScore(d), rvc = revOn(), sub = S.filt.length || rvc ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       }
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
@@ -1589,9 +1598,9 @@ export function startApp(env){
         var ids = d.qs.filter(hitQ);
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; return; }
         any = true;
-        var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d);
-        var sub = S.filt.length || revOn() ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
-        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small></span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+        var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d), rvc = revOn();
+        var sub = S.filt.length || rvc ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       });
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
