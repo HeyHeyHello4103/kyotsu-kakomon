@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 // 公開のたびに変わる版（GitHub Actions ではコミット）。本体に埋め込み、version.json にも書く（src/update.js）
@@ -48,5 +49,10 @@ export default defineConfig({
   base: './',
   build: { chunkSizeWarningLimit: 1500 },
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  // 見るだけモード（src/spectate.js）のあいだ Firestore に書かないよう、firebase/firestore を書き込みを包んだもの
+  // （src/firestore-guard.js）に差し替える。中身は @firebase/firestore のまま
+  resolve: {
+    alias: [{ find: /^firebase\/firestore$/, replacement: fileURLToPath(new URL('./src/firestore-guard.js', import.meta.url)) }],
+  },
   plugins: [dataSites(), versionFile()],
 });
