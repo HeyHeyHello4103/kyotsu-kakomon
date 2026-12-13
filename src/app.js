@@ -101,7 +101,7 @@ import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
-import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove } from "./today.js";
+import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide } from "./today.js";
 
 export function startApp(env){
   "use strict";
@@ -2608,12 +2608,16 @@ export function startApp(env){
      「共テ」で始まる自分で書いた項目を、ホームと同じノルマと済みの印で出す。
      「＋ 追加」で、勉強ホームの「＋ 追加」の共通テストと同じ選び方で項目を足せる。共通テストの項目は、ここでも時間を入れて（ノルマが出る）外せる
      （本人の希望・2026-12-12「共通テストのほうでも今日やることリストを追加できるようにできんかな」）。書くのは同じリストなので、勉強ホームにもそのまま出る。
-     自分で書いた項目の丸と、朝の案を決めるのは勉強ホームで。
+     自分で書いた項目の丸は勉強ホームで。
+     毎朝の Claude の案のうち共通テストの行は、ここでも○×と時間を選んで「決める」で今日のリストに入れられる（本人の希望・2026-12-13
+     「共テ側でも決められるように」「こっちにちゃんと共通テストの内容は全部出て時間決定したりするのもこっちでできるようにして」。src/today.js の todayDecide）。
+     ここで答えた行は勉強ホームの案から消え、勉強ホームで決めたあとはここにも出ない。
      進みはこのページの記録から作るまとめ（buildHomeSum）で数えるので、解いたらすぐ反映される。
      見出しを押すと閉じたり開いたりできる（この端末だけに ktx:tdyopen で覚える）。 */
-  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false, catLast:{} };
+  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false, catLast:{}, offer:null, offWatch:false, pick:{}, kmin:{} };
   function tdySync(){
     if (!env.today) return;
+    if (!TDY.offWatch && env.today.watchOffer) { TDY.offWatch = true; try { env.today.watchOffer(function(raw){ TDY.offer = readOffer(raw); renderToday(); }); } catch (_) {} }
     var d = studyDay(Date.now()); if (d === TDY.day) return;
     if (TDY.off) { try { TDY.off(); } catch (_) {} TDY.off = null; }
     TDY.day = d; TDY.raw = null; TDY.edit = "";
@@ -2653,6 +2657,29 @@ export function startApp(env){
     else h = '<button type="button" class="tdym tdymb" data-tdyt="' + i + '" aria-label="' + esc(r.label) + (r.mins ? "の時間を変える（今は" + fmtMins(r.mins) + "）" : "に使う時間を入れる") + '">' + (r.mins ? esc(fmtMins(r.mins)) : "時間") + "</button>";
     return h + '<button type="button" class="tdyx" data-tdyx="' + i + '" aria-label="' + esc(r.label) + 'を外す" title="外す">×</button>';
   }
+  /* 毎朝の Claude の案のうち、まだ答えていない共通テストの行（○×・時間・ノルマ・決める）。勉強ホームの「Claudeの案」と同じ並び */
+  function tdyOffQuota(o, r){
+    var m = minsOk(TDY.kmin[r.t] || "");
+    if (!m) return "時間を入れるとノルマが出ます";
+    var q = kyOfferQuota(o.sum, r.it, m, TDY.day);
+    return q ? "今日のノルマ " + q : r.it ? "一度解くとノルマが出ます" : fmtMins(m) + "（時間で区切ります）";
+  }
+  function tdyOffTotal(o){ return o.rows.reduce(function(a, r){ return a + (TDY.pick[r.t] === true ? (minsOk(TDY.kmin[r.t] || "") || 0) : 0); }, 0); }
+  function tdyOffHtml(o){
+    var all = o.rows.every(function(r){ return TDY.pick[r.t] !== undefined; });
+    var h = '<div class="tdyoff" role="group" aria-label="Claudeの案"><span class="tdypt">Claudeの案</span><ol class="tdyol">';
+    h += o.rows.map(function(r, i){
+      var v = TDY.pick[r.t];
+      var k = v === false ? "" : '<span class="tdyok"><input type="text" class="tdyoin" data-tdyom="' + i + '" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="分" aria-label="' + esc(r.t) + 'に使う時間（分）" value="' + esc(TDY.kmin[r.t] || "") + '"><span class="tdysub" id="tdyoq' + i + '">' + esc(tdyOffQuota(o, r)) + "</span></span>";
+      return '<li class="tdyoli' + (v === false ? " is-off" : "") + '"><span class="tdyp">' + (i + 1) + '</span><span class="tdyob"><span class="tdyname">' + esc(r.t) + "</span>" + k + '</span><span class="tdyox" role="group" aria-label="' + esc(r.t) + '">' +
+        '<button type="button" class="tdyo' + (v === true ? " on" : "") + '" data-tdyo="' + i + '" data-v="1" aria-pressed="' + (v === true) + '" aria-label="やる">○</button>' +
+        '<button type="button" class="tdyo is-x' + (v === false ? " on" : "") + '" data-tdyo="' + i + '" data-v="0" aria-pressed="' + (v === false) + '" aria-label="やらない">×</button></span></li>';
+    }).join("") + "</ol>";
+    var t = tdyOffTotal(o);
+    h += '<div class="tdyoa"><span class="tdyn" id="tdyoT">合計 ' + esc(fmtMins(t)) + '</span><button type="button" class="tb pri" id="tdyOffGo"' + (all ? "" : " disabled") + ">決める</button></div>";
+    h += '<p class="note">○×を全部選ぶと決められます。決めた項目は勉強ホームの今日やることにも入ります。' + (o.other ? "共通テスト以外の案は勉強ホームで決めます。" : "") + "</p></div>";
+    return h;
+  }
   function renderToday(){
     var box = $("tdy"); if (!box) return;
     if (!env.today || !S.data || S.mode !== "db" || (S.view !== "t" && S.view !== "r")) { box.hidden = true; return; }
@@ -2661,13 +2688,19 @@ export function startApp(env){
     if (inEl) TDY.editV = inEl.value;
     var list = readTodayKy(TDY.raw);
     var sum = null;
-    if (TDY.add || list.some(function(e){ return e.k === "kyotsu"; })) { try { sum = buildHomeSum(homeSumModel()); } catch (_) { sum = null; } }
+    if (TDY.add || TDY.offer || list.some(function(e){ return e.k === "kyotsu"; })) { try { sum = buildHomeSum(homeSumModel()); } catch (_) { sum = null; } }
+    var ps = TDY.offer && sum ? pickSum(sum) : null;
+    var orows = ps ? kyOfferRows(TDY.offer, TDY.raw, TDY.day, ps) : [];
+    var off = orows.length ? { rows:orows, sum:sum, ps:ps, other:TDY.offer.items.length > orows.length } : null;
+    S.tdyOff = off;
+    var ofo = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.tdyom : undefined;
     var rows = todayRows(list, sum, TDY.day, function(eid){ return S.EX[eid] ? S.EX[eid].s : ""; });
     if (TDY.edit && !rows.some(function(r){ return r.id === TDY.edit && r.k === "kyotsu" && !r.done; })) TDY.edit = "";
     var done = rows.filter(function(r){ return r.done; }).length, open = lsGet("ktx:tdyopen", true) !== false;
     var mins = rows.reduce(function(a, r){ return a + (r.mins || 0); }, 0);
-    var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">' + (open ? "▽" : "▷") + '</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyhr"><span class="tdyn">' + (rows.length ? done + " / " + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") : "まだありません") + '</span><button type="button" class="tb" id="tdyAddB" aria-expanded="' + TDY.add + '" aria-controls="tdyAdd">＋ 追加</button></span></div>';
+    var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">' + (open ? "▽" : "▷") + '</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyhr"><span class="tdyn">' + (rows.length ? done + " / " + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") : off ? "Claudeの案から選べます" : "まだありません") + '</span><button type="button" class="tb" id="tdyAddB" aria-expanded="' + TDY.add + '" aria-controls="tdyAdd">＋ 追加</button></span></div>';
     if (TDY.add) h += tdyAddHtml(sum);
+    if (open && off) h += tdyOffHtml(off);
     if (open && rows.length) {
       h += '<ul class="tdyl" id="tdyList">' + rows.map(function(r, i){
         var inner = '<span class="tdyck' + (r.done ? " on" : "") + '" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span class="tdyb"><span class="tdyname">' + (r.p ? '<span class="tdyp">' + r.p + "</span>" : "") + esc(r.label) + '</span><span class="tdysub">' + esc(r.sub) + "</span></span>";
@@ -2680,6 +2713,7 @@ export function startApp(env){
     }
     box.innerHTML = h; box.hidden = false; S.tdyRows = rows;
     if (TDY.edit) { var ni = $("tdyIn"); if (ni && (focused || TDY.editFocus)) { ni.focus(); TDY.editFocus = false; } }
+    if (ofo !== undefined) { var oi = box.querySelector('[data-tdyom="' + ofo + '"]'); if (oi) { oi.focus(); var L = oi.value.length; try { oi.setSelectionRange(L, L); } catch (_) {} } }
   }
   /* 今日のリストを書く（src/today.js の todayAdd・todaySetMins・todayRemove を、読んだその時の中身に当てる） */
   function tdyWrite(fn, ok){
@@ -2720,9 +2754,29 @@ export function startApp(env){
     x = t.closest("[data-tdyy]"); if (x && S.tdyPick) { if (!x.disabled) tdyAdd(S.tdyPick.list[+x.dataset.tdyy]); return; }
     x = t.closest("[data-tdyt]"); if (x && S.tdyRows) { var rt = S.tdyRows[+x.dataset.tdyt]; if (rt) { TDY.edit = rt.id; TDY.editV = rt.mins ? String(rt.mins) : ""; TDY.editFocus = true; renderToday(); } return; }
     x = t.closest("[data-tdyx]"); if (x && S.tdyRows) { var rx = S.tdyRows[+x.dataset.tdyx]; if (rx) { if (TDY.edit === rx.id) TDY.edit = ""; tdyWrite(function(raw){ return todayRemove(raw, rx.id); }, "今日やることから外しました：" + rx.label); } return; }
+    x = t.closest("[data-tdyo]"); if (x && S.tdyOff) { var ro = S.tdyOff.rows[+x.dataset.tdyo]; if (ro) { TDY.pick[ro.t] = x.dataset.v === "1"; renderToday(); } return; }
+    if (t.closest("#tdyOffGo") && S.tdyOff) { tdyDecide(S.tdyOff); return; }
     var b = t.closest("[data-tdy]"); if (b && S.tdyRows) tdyGo(S.tdyRows[+b.dataset.tdy]);
   });
-  document.addEventListener("input", function(ev){ if (ev.target && ev.target.id === "tdyIn") { var v = minsDigits(ev.target.value); if (v !== ev.target.value) ev.target.value = v; TDY.editV = v; } });
+  /* 案を決める（src/today.js の todayDecide を、読んだその時のリストに当てる） */
+  function tdyDecide(o){
+    if (!o.rows.every(function(r){ return TDY.pick[r.t] !== undefined; })) return;
+    var picks = o.rows.map(function(r){ return { t:r.t, yes:TDY.pick[r.t] === true, mins:TDY.kmin[r.t] || "" }; });
+    var offer = TDY.offer, d = TDY.day, ps = o.ps;
+    var n = picks.filter(function(p){ return p.yes; }).length;
+    tdyWrite(function(raw){ return todayDecide(raw, offer, picks, d, ps); }, n ? "今日やることに決めました（" + n + "つ）" : "今日の共通テストの案は入れないことにしました");
+  }
+  document.addEventListener("input", function(ev){
+    var oi = ev.target && ev.target.dataset && ev.target.dataset.tdyom;
+    if (oi !== undefined && S.tdyOff) {
+      var ro = S.tdyOff.rows[+oi]; if (!ro) return;
+      var v0 = minsDigits(ev.target.value); if (v0 !== ev.target.value) ev.target.value = v0;
+      TDY.kmin[ro.t] = v0;
+      var q = $("tdyoq" + oi); if (q) q.textContent = tdyOffQuota(S.tdyOff, ro);
+      var tt = $("tdyoT"); if (tt) tt.textContent = "合計 " + fmtMins(tdyOffTotal(S.tdyOff));
+      return;
+    }
+    if (ev.target && ev.target.id === "tdyIn") { var v = minsDigits(ev.target.value); if (v !== ev.target.value) ev.target.value = v; TDY.editV = v; } });
   document.addEventListener("submit", function(ev){
     if (!ev.target || ev.target.id !== "tdyTime") return;
     ev.preventDefault();
