@@ -4,6 +4,7 @@
   変えるのは src/today.js が返す欄（items と、外すときの meta）と at だけ。ほかの欄はそのまま。
   その日のリストがなければ、勉強ホームの空の日と同じ形で作る（newTodayDoc。案を決めたときの meta・off もその上に）。
   毎朝の Claude の案（users/{uid}/inbox/{合言葉}。合言葉は users/{uid}/home/offer の code）は読むだけ（watchOffer。2026-12-13）。
+  共通テスト専用の毎朝の案（users/{uid}/kyoffer/today。サーバーが書く）も読むだけ（watchKyOffer。2026-12-13）。
 */
 import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { newTodayDoc } from './today.js';
@@ -44,6 +45,13 @@ export function todayStore(db, uid) {
         if (offBox) offBox();
       };
     },
+    /** 共通テスト専用の今日の案。cb(raw|null) */
+    watchKyOffer: (cb) =>
+      onSnapshot(
+        doc(db, 'users', uid, 'kyoffer', 'today'),
+        (s) => cb(s.exists() ? s.data() : null),
+        () => cb(null),
+      ),
     /** change(raw) が返す欄を書く。null なら書かない。書いたら true */
     change: (day, change) =>
       runTransaction(db, async (tx) => {
