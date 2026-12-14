@@ -197,7 +197,10 @@
   <!-- 記録 -->
   <section id="v-l" class="view" hidden>
     <div class="stats" id="lStats"></div>
-    <h2>分野ごとの正答率</h2>
+    <p class="note" id="lNote"></p>
+    <!-- 正答率を初回の結果で数えるか、最新の結果で数えるか（分野ごとの正答率と回ごとの進み具合。はじめは初回。2026-12-14） -->
+    <div class="bar2 lbasis"><span class="lbk" id="lBasisK">正答率の数え方</span><span class="seg" id="lBasis" role="group" aria-labelledby="lBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></div>
+    <h2 id="lFieldsH">分野ごとの正答率（初回の結果）</h2>
     <div class="bars" id="lFields"></div>
     <h2 id="lProgH">回ごとの進み具合（設問別）</h2>
     <div class="bars" id="lProg"></div>

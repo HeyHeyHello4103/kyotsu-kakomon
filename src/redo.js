@@ -47,6 +47,30 @@ export function wasRedo(r) {
   return h.slice(0, -1).some((x) => x.got < x.max);
 }
 
+/*
+  初回の結果（2026-12-14 利用者の声「復習して正解になった問は、もともと合っていた問と同じ扱い？初回正解率は見られる？」）：
+  記録の画面の「最新が正解」・分野ごとの正答率は最新の結果で数えるので、解き直して正解になった問も正解に入る。
+  それとは別に、はじめて答え合わせしたときの結果（記録 q の各問の f = { d, got, max }）で「初回で正解」を数える。
+  ・f は最初の答え合わせで付け、あとの解き直しでは変えない（hist は新しい12回分しか残さないので、古い結果が押し出されても初回が分かるように）。
+  ・f ができる前の記録は、hist のいちばん古い結果を初回とみなす（12回より多く解き直した問だけは、本当の初回が残っていない）。
+    そういう記録も、次に答え合わせしたときに、その時点の hist のいちばん古い結果を f に写す。
+*/
+
+/** 初回の答え合わせの結果 { d, got, max }。なければ null */
+export function firstResult(r) {
+  if (!r) return null;
+  if (r.f) return r.f;
+  const h = r.hist && r.hist.length ? r.hist[0] : null;
+  return h ? { d: h.d || "", got: h.got, max: h.max } : null;
+}
+
+/** 答え合わせのとき、hist に今回の結果 h を足す前に呼ぶ。まだ初回の結果がなければ付ける（あれば変えない） */
+export function noteFirst(r, h) {
+  if (!r || r.f) return;
+  const f = firstResult(r) || (h ? { d: h.d || "", got: h.got, max: h.max } : null);
+  if (f) r.f = f;
+}
+
 /**
  * 解き直して正解した問か。一度解き直しに入り、いまは解き直しになく（rs は effRedo の結果）、
  * 最後の答え合わせが正解で、答え合わせ済みなら根拠に×がない。nX は根拠の×の数。

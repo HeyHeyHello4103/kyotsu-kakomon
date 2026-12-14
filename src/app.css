@@ -393,7 +393,12 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .btrack .bo{background:var(--ok)} .btrack .bp{background:var(--yl)} .btrack .bx{background:var(--ng)}
 .brow .bv{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .brow .lnk{font-size:14px;text-align:left}
+/* 記録の画面の「正答率の数え方」（最新の結果・初回の結果） */
+.lbasis .lbk{font-size:13px;color:var(--muted)}
 @media (max-width:520px){
+  #lStats{grid-template-columns:repeat(3,minmax(0,1fr))}   /* 記録の3つの数（解いた問・初回で正解・最新が正解）はスマホでも1段に */
+  #lStats .stat{padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between}
+  #lStats .k span{display:inline-block}   /* 「（設問別）」の途中で折り返さない */
   .brow{grid-template-columns:minmax(0,1fr) auto}
   .brow .btrack{grid-column:1 / -1;grid-row:2}
   .tools{gap:4px 6px;padding:6px 8px}
