@@ -364,3 +364,37 @@ describe('共通テスト専用の毎朝の案（kyoffer。勉強ホームの案
     expect(w2.koff.fix).toBe(false);
   });
 });
+
+import { readKyOffer, kyOwnState } from '../src/today.js';
+
+describe('共テ専用の案：候補が変わっても行を消さない・様子を出す（2026-12-14）', () => {
+  const day = '2026-12-14';
+  const sum = { day, items: [{ k: 'd:k2021', l: '共テ 2021 本試 国語（大問別）', u: '大問', n: 3, t: 0, c: 1, ds: [] }], cat: [] };
+  const ps = pickSum(sum);
+  const raw = { day, items: ['共テ 2020 本試 国語（大問別）', '共テ 地理（解き直し）', '共テ 2021 本試 国語（大問別）'], mins: [40, 30, 20], its: [{ k: 'd:k2020', u: '大問', n: 3 }, null, { k: 'd:k2021', u: '大問', n: 3 }] };
+  it('見出しを読み、名前が合わなくても案を作ったときの回で行を出す', () => {
+    const kyo = readKyOffer(raw);
+    expect(kyo.its).toEqual([{ k: 'd:k2020', u: '大問', n: 3 }, null, { k: 'd:k2021', u: '大問', n: 3 }]);
+    const rows = kyOwnRows(kyo, null, day, ps);
+    expect(rows.map((r) => [r.t, r.it.k, r.m])).toEqual([
+      ['共テ 2020 本試 国語（大問別）', 'd:k2020', 40],
+      ['共テ 2021 本試 国語（大問別）', 'd:k2021', 20],
+    ]);
+    const w = todayDecideKy(null, kyo, rows.map((r) => ({ t: r.t, yes: true, mins: String(r.m) })), day, ps);
+    expect(w.items.map((e) => [e.id, e.label, e.mins])).toEqual([
+      ['kt:d:k2020', '共テ 2020 本試 国語（大問別）', 40],
+      ['kt:d:k2021', '共テ 2021 本試 国語（大問別）', 20],
+    ]);
+    expect(w.koff.fix).toBe(true);
+  });
+  it('様子：答えていない／全部×／決めた／合う行がない／その日の案がない', () => {
+    const kyo = readKyOffer(raw);
+    expect(kyOwnState(kyo, null, day, ps)).toBe('open');
+    expect(kyOwnState(kyo, null, '2026-12-15', ps)).toBe('none');
+    const sig = offerSig(kyo);
+    expect(kyOwnState(kyo, { koff: { sig, took: [], no: [], skip: true, fix: true } }, day, ps)).toBe('skip');
+    expect(kyOwnState(kyo, { koff: { sig, took: ['x'], no: [], skip: false, fix: true } }, day, ps)).toBe('done');
+    const old = readKyOffer({ day, items: ['共テ 地理（解き直し）'] });
+    expect(kyOwnState(old, null, day, ps)).toBe('nomatch');
+  });
+});
