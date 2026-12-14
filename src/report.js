@@ -10,8 +10,8 @@
       name: 科目名,
       unit: "問" | "大問"（解き直しを数える単位）,
       timed: { total: 通しの回の数, attempts: [{ label, date, got, max, el(ミリ秒), part: "" | "第2問" など }] }（新しい順）,
-      drill: { kind: "設問別" | "大問別", exams: [{ label, y, total: 問の数, done: 解いた問, ok: 最新が正解の問 }] },
-      fields: [{ big, name, o, p, x, total }]（o 正解・p 部分点・x 不正解。最新の結果で数える）,
+      drill: { kind: "設問別" | "大問別", exams: [{ label, y, total: 問の数, done: 解いた問, ok: 最新が正解の問, first: 初回で正解の問 }] },
+      fields: [{ big, name, o, p, x, fo, total }]（o 正解・p 部分点・x 不正解。最新の結果で数える。fo は解いた問のうち初回で正解だった問）,
       ox: { pt: 答えは合ったが根拠に×がある問, byField: { 分野名: 根拠に×がある問の数 } },
       redo: { due: 今日の解き直し, later: あとの予定 },
     }],
@@ -66,23 +66,24 @@ function drillPart(sj, out) {
   const kind = sj.drill.kind;
   const started = ex.filter((e) => e.done > 0), full = ex.filter((e) => e.total > 0 && e.done >= e.total);
   const tot = ex.reduce((s, e) => s + e.total, 0), done = ex.reduce((s, e) => s + e.done, 0), ok = ex.reduce((s, e) => s + e.ok, 0);
+  const first = ex.reduce((s, e) => s + (e.first || 0), 0);
   out.push("", "### " + kind + "（1" + (kind === "大問別" ? "大問" : "問") + "ずつ解いたもの）");
   if (!started.length) { out.push("まだ解いていません（" + ex.length + "回分あります）。"); return; }
   out.push("- 解いた回：" + started.length + "回分 / " + ex.length + "回分（" + yearRange(started.map((e) => e.y)) + "、本試・追試などは別に数える）");
   out.push("- 全問解き終えた回：" + full.length + "回分" + (full.length ? "（" + full.map((e) => e.label).join("・") + "）" : ""));
-  out.push("- 解いた問：" + done + " / " + tot + "問、最新の結果が正解：" + ok + "問（" + pct(ok, done) + "）");
-  out.push("", "| 回 | 解いた問 | 最新が正解 | 正答率 |", "|---|---|---|---|");
-  for (const e of started) out.push("| " + [cell(e.label), e.done + " / " + e.total, e.ok, pct(e.ok, e.done)].join(" | ") + " |");
+  out.push("- 解いた問：" + done + " / " + tot + "問、最新の結果が正解：" + ok + "問（" + pct(ok, done) + "）、初回で正解：" + first + "問（" + pct(first, done) + "）");
+  out.push("", "| 回 | 解いた問 | 最新が正解 | 正答率 | 初回で正解 |", "|---|---|---|---|---|");
+  for (const e of started) out.push("| " + [cell(e.label), e.done + " / " + e.total, e.ok, pct(e.ok, e.done), e.first || 0].join(" | ") + " |");
 }
 
 function fieldPart(sj, out) {
   const fs = sj.fields.filter((f) => f.o + f.p + f.x > 0);
   if (!fs.length) return;
   out.push("", "### 分野ごとの正答率（その分野の問の最新の結果。通し・" + sj.drill.kind + "の両方）");
-  out.push("", "| 分野 | 正答率 | 正解 / 解いた問 | 部分点 | 不正解 | その分野の全問数 |", "|---|---|---|---|---|---|");
+  out.push("", "| 分野 | 正答率 | 正解 / 解いた問 | 部分点 | 不正解 | 初回の正答率 | その分野の全問数 |", "|---|---|---|---|---|---|---|");
   for (const f of fs) {
     const n = f.o + f.p + f.x;
-    out.push("| " + [cell((f.big ? f.big + "：" : "") + f.name), pct(f.o, n), f.o + " / " + n, f.p, f.x, f.total].join(" | ") + " |");
+    out.push("| " + [cell((f.big ? f.big + "：" : "") + f.name), pct(f.o, n), f.o + " / " + n, f.p, f.x, pct(f.fo || 0, n), f.total].join(" | ") + " |");
   }
   const weak = fs.filter((f) => f.o + f.p + f.x >= 5).sort((a, b) => a.o / (a.o + a.p + a.x) - b.o / (b.o + b.p + b.x)).slice(0, 3);
   if (weak.length) out.push("", "- 正答率の低い分野（解いた問が5問以上のもの）：" + weak.map((f) => f.name + "（" + pct(f.o, f.o + f.p + f.x) + "）").join("・"));
@@ -104,6 +105,7 @@ export function buildReport(model) {
   out.push("共通テスト・センター試験の過去問を解いて自動採点するサイトの記録です。");
   out.push("「通し演習」は1回分（国語・英語は大問1つずつ）を時間を測って解いたもの、「設問別・大問別」は1問（1大問）ずつ解いたものです。");
   out.push("正答率は、問ごとの最新の結果で数えています（部分点は正解に入れず、別に数えます）。");
+  out.push("「初回」は、その問をはじめて解いたときの結果です（解き直して正解になった問は、最新では正解、初回では正解に入りません）。");
   out.push("", "## 全体");
   if (!subs.length) { out.push("- まだ記録がありません。"); return out.join("\n") + "\n"; }
   out.push("- 記録のある科目：" + subs.map((s) => s.name).join("・"));

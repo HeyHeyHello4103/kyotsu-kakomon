@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRedo, effRedo, wasRedo, clearedRedo, RS_DAYS } from "../src/redo.js";
+import { nextRedo, effRedo, wasRedo, clearedRedo, firstResult, noteFirst, RS_DAYS } from "../src/redo.js";
 
 // 解き直しの予定の決まり（src/redo.js）
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
@@ -72,5 +72,31 @@ describe("解き直して正解した問", () => {
     expect(clearedRedo(null, 0, null)).toBe(false);
     expect(clearedRedo(rec({ hist: [], wr: true }), 0, null)).toBe(false);
     expect(wasRedo(null)).toBe(false);
+  });
+});
+
+describe("初回の結果（記録の画面の「初回で正解」）", () => {
+  const ng = { a: 1, d: "2026-12-06", got: 0, max: 3, src: "d" };
+  const ok = { a: 2, d: "2026-12-10", got: 3, max: 3, src: "d" };
+  it("f があればそれ、なければ hist のいちばん古い結果", () => {
+    expect(firstResult({ hist: [ng, ok] })).toEqual({ d: "2026-12-06", got: 0, max: 3 });
+    expect(firstResult({ hist: [ok], f: { d: "2026-11-01", got: 1, max: 3 } })).toEqual({ d: "2026-11-01", got: 1, max: 3 });
+    expect(firstResult({ hist: [] })).toBeNull();
+    expect(firstResult(null)).toBeNull();
+  });
+  it("はじめての答え合わせで付き、解き直して正解しても変わらない", () => {
+    const r = { hist: [], f: null };
+    noteFirst(r, ng); r.hist.push(ng);
+    expect(r.f).toEqual({ d: "2026-12-06", got: 0, max: 3 });
+    noteFirst(r, ok); r.hist.push(ok);
+    expect(r.f).toEqual({ d: "2026-12-06", got: 0, max: 3 });
+    expect(firstResult(r).got).toBe(0);
+  });
+  it("f ができる前の記録は、次の答え合わせで hist のいちばん古い結果を写す（12回分より古い結果が押し出されても残る）", () => {
+    const r = { hist: [ng, ok] };
+    const h3 = { a: 3, d: "2026-12-13", got: 3, max: 3, src: "d" };
+    noteFirst(r, h3); r.hist.push(h3); r.hist = r.hist.slice(-2);
+    expect(r.hist[0]).toBe(ok);
+    expect(firstResult(r)).toEqual({ d: "2026-12-06", got: 0, max: 3 });
   });
 });
