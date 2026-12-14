@@ -42,7 +42,7 @@
         解き直して正解した問：一度解き直しに入り、解き直して答えも根拠も全部○になって外れた問を、復習の画面のいちばん下に新しく正解した順で出す
         （2026-12-10 ユーザーの希望）。解き直しに入ったことは q の各問の wr に残す（決まりは src/redo.js の clearedRedo）。ここから開いた問は、この一覧の中で前・次に進む。
         初回の結果：q の各問の f（はじめて答え合わせしたときの { d, got, max }。解き直しでは変えない）。記録の画面の「初回で正解」と、
-        「正答率の数え方」を初回の結果にしたときの分野ごとの正答率・回ごとの進み具合に使う（firstOf。2026-12-14 利用者の声）。
+        分野ごとの正答率・回ごとの進み具合に使う（firstOf。はじめは初回の結果で数え、「正答率の数え方」で最新の結果に切り替えられる。2026-12-14 利用者の声）。
         設問全体の印：○＝正解で根拠も全部○、△＝正解だが根拠が怪しい（×あり）、×＝答えが違う。
         開いた問の上に、その回の問を大問ごとに色で並べる：緑（○）＝正解で根拠も全部○、黄（△）＝正解だが根拠が怪しい、藍（×）＝答えが違う、点線＝途中。
   英語（科目 eigo、回の id は e<年><m|s>。センター試験は筆記、共通テストはリーディング）：国語と同じく 2021年以前は大問別（mode "b"）、2022〜2026年は大問ごとに時間を測る（mode "t"・per:1）。
@@ -2495,8 +2495,9 @@ export function startApp(env){
     return hf;
   }
   function fullOk(h){ return !!h && h.got >= h.max; }
-  /* 記録の画面の分野ごとの正答率・回ごとの進み具合を、最新の結果と初回の結果のどちらで数えるか（"n" 最新・"f" 初回。この端末に ktx:lb） */
-  S.lb = lsGet("ktx:lb", "n") === "f" ? "f" : "n";
+  /* 記録の画面の分野ごとの正答率・回ごとの進み具合を、初回の結果と最新の結果のどちらで数えるか（"f" 初回・"n" 最新。この端末に ktx:lb）。
+     はじめは初回の結果（2026-12-14 尾田さんがカードで選んだ：同じ問の解き直しは答えを覚えている分だけ正解しやすいので、本番の力に近い初回を基本にする） */
+  S.lb = lsGet("ktx:lb", "f") === "n" ? "n" : "f";
   function renderLog(){
     if (!$("aiBox").hidden) aiOpen();   /* 開いている学習記録も、記録が変わったら作り直す */
     var ids = S.QORD.filter(function(id){ return S.EX[S.Q[id].e].s === S.subj; });
@@ -2505,13 +2506,13 @@ export function startApp(env){
     var up = dn.filter(function(id){ return fullOk(latestOf(id)) && !fullOk(firstOf(id)); }).length;   /* 初回は正解でなく、最新が正解 */
     var pc = function(v){ return dn.length ? Math.round(v / dn.length * 100) + "<small>%</small>" : "—"; };
     $("lStats").innerHTML = '<div class="stat"><div class="k">解いた問<span>（' + (bSubj(S.subj) ? "大問別" : "設問別") + '）</span></div><div class="v">' + dn.length + "<small>/ " + dq.length + "</small></div></div>" +
-      '<div class="stat"><div class="k">最新が正解</div><div class="v">' + pc(ok) + "</div></div>" +
-      '<div class="stat"><div class="k">初回で正解</div><div class="v">' + pc(fo) + "</div></div>";
-    $("lNote").textContent = "「最新が正解」は解き直しの結果も入れた割合、「初回で正解」ははじめて解いたときの結果で数えた割合です。" + (dn.length ? "初回は正解でなく、いまは正解の問：" + up + "問" : "");
+      '<div class="stat"><div class="k">初回で正解</div><div class="v">' + pc(fo) + "</div></div>" +
+      '<div class="stat"><div class="k">最新が正解</div><div class="v">' + pc(ok) + "</div></div>";
+    $("lNote").textContent = "「初回で正解」ははじめて解いたときの結果、「最新が正解」は解き直しの結果も入れて数えた割合です。" + (dn.length ? "初回は正解でなく、解き直して正解した問：" + up + "問" : "");
     var first = S.lb === "f", resOf = first ? firstOf : latestOf;
     document.querySelectorAll("#lBasis [data-lb]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.lb === S.lb)); });
-    $("lFieldsH").textContent = first ? "分野ごとの正答率（初回の結果）" : "分野ごとの正答率";
-    $("lProgH").textContent = "回ごとの進み具合（" + (bSubj(S.subj) ? "大問別" : "設問別") + (first ? "・初回の結果" : "") + "）";
+    $("lFieldsH").textContent = "分野ごとの正答率（" + (first ? "初回" : "最新") + "の結果）";
+    $("lProgH").textContent = "回ごとの進み具合（" + (bSubj(S.subj) ? "大問別" : "設問別") + "・" + (first ? "初回" : "最新") + "の結果）";
     var by = {}, total = {};
     ids.forEach(function(id){
       S.Q[id].t.forEach(function(t){ total[t] = (total[t] || 0) + 1; });
@@ -2522,7 +2523,7 @@ export function startApp(env){
       return '<div class="bh">' + esc(g.big) + "</div>" + g.items.map(function(x){
         var a = by[x.id] || { o:0, p:0, x:0 }, n = a.o + a.p + a.x, tot = total[x.id] || 0;
         var po = n ? a.o / n * 100 : 0, pp = n ? a.p / n * 100 : 0, px = n ? a.x / n * 100 : 0;
-        return '<div class="brow"><button type="button" class="lnk bn" data-fopen="' + x.id + '">' + esc(x.name) + '</button><span class="btrack" role="img" aria-label="' + esc(x.name + (first ? " 初回の結果" : "") + " 正解" + a.o + "・部分点" + a.p + "・不正解" + a.x) + '"><span class="bo" style="width:' + po.toFixed(1) + '%"></span><span class="bp" style="width:' + pp.toFixed(1) + '%"></span><span class="bx" style="width:' + px.toFixed(1) + '%"></span></span><span class="bv">' + (n ? Math.round(po) + "%（" + a.o + "/" + n + "）" : "—") + " 全" + tot + "</span></div>";
+        return '<div class="brow"><button type="button" class="lnk bn" data-fopen="' + x.id + '">' + esc(x.name) + '</button><span class="btrack" role="img" aria-label="' + esc(x.name + (first ? " 初回の結果" : " 最新の結果") + " 正解" + a.o + "・部分点" + a.p + "・不正解" + a.x) + '"><span class="bo" style="width:' + po.toFixed(1) + '%"></span><span class="bp" style="width:' + pp.toFixed(1) + '%"></span><span class="bx" style="width:' + px.toFixed(1) + '%"></span></span><span class="bv">' + (n ? Math.round(po) + "%（" + a.o + "/" + n + "）" : "—") + " 全" + tot + "</span></div>";
       }).join("");
     }).join("");
     var LG = eraGroups(drillExams()), lshow = eraShow(LG);   /* 課程ごとに区切る（表と同じ） */
