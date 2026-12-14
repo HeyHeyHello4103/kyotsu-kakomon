@@ -283,11 +283,19 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
   .tools > #undo,.tools > #redo{order:3}
   .tools > .r2{order:4}
 }
-/* 解くあいだは帯をたたんで小さくしておける（タイマーとひらくボタンだけ残す） */
-.tools.mini{width:max-content;max-width:100%;padding:4px 6px;gap:6px}
-.tools.mini > :not(#tCol):not(#timer):not(#auBar):not(#ntBox):not(#kvSeg){display:none}
+/* 解くあいだは帯をたたんで小さくしておける（ひらくボタン・読む書く・ペンと消しゴム・タイマーなどだけ残す。読む書くとペンは 2026-12-14 利用者の声で足した）。
+   幅は中身に合わせ、画面より広くはしない（入りきらなければ折り返す）。ひらくボタン▼はいつも左端 */
+.tools.mini{justify-self:start;max-width:100%;padding:4px 6px;gap:6px}
+.tools.mini > :not(#tCol):not(#modeSeg):not(#penGrp):not(.tbr):not(#timer):not(#auBar):not(#ntBox):not(#kvSeg){display:none}
+.tools.mini > #tCol{order:-1}
+.tools.mini > .tbr{display:none}
+/* 国語で1段に入りきらない幅では、▼・読む書く・ペン の段と、タイマー・全体本文設問 の段に分ける（全体本文設問だけが下の段に残らないように） */
+@media (max-width:680px){
+  .tools.mini:has(> #kvSeg:not([hidden])){row-gap:3px}   /* 段の区切り（高さ0）の上下で 3+3 = ほかの段の間と同じ 6px */
+  .tools.mini:has(> #kvSeg:not([hidden])) > .tbr{display:block;margin:0}
+}
 /* 道具をたたんでも、数学の数表は出したまま（そのときは帯の幅を元に戻す）。地理の資料は帯の外の小窓 */
-.tools.mini:has(> #ntBox:not([hidden])){width:auto}
+.tools.mini:has(> #ntBox:not([hidden])){justify-self:stretch}
 .tools.mini > #ntBox{max-width:calc(100vw - 24px)}
 .tools.mini #ntBox .szbar{display:none}
 .zpct{font-size:12px;color:var(--muted);min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
