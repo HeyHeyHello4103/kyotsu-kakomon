@@ -42,7 +42,7 @@
         解き直して正解した問：一度解き直しに入り、解き直して答えも根拠も全部○になって外れた問を、復習の画面のいちばん下に新しく正解した順で出す
         （2026-12-10 ユーザーの希望）。解き直しに入ったことは q の各問の wr に残す（決まりは src/redo.js の clearedRedo）。ここから開いた問は、この一覧の中で前・次に進む。
         初回の結果：q の各問の f（はじめて答え合わせしたときの { d, got, max }。解き直しでは変えない）。記録の画面の「初回で正解」と、
-        「正答率の数え方」を初回の結果にしたときの分野ごとの正答率・回ごとの進み具合に使う（firstOf。2026-12-14 利用者の声）。
+        分野ごとの正答率・回ごとの進み具合の棒で「初回で正解」と「解き直して正解」を色で分けるのに使う（firstOf・resKind。2026-12-14 利用者の声）。
         設問全体の印：○＝正解で根拠も全部○、△＝正解だが根拠が怪しい（×あり）、×＝答えが違う。
         開いた問の上に、その回の問を大問ごとに色で並べる：緑（○）＝正解で根拠も全部○、黄（△）＝正解だが根拠が怪しい、藍（×）＝答えが違う、点線＝途中。
   英語（科目 eigo、回の id は e<年><m|s>。センター試験は筆記、共通テストはリーディング）：国語と同じく 2021年以前は大問別（mode "b"）、2022〜2026年は大問ごとに時間を測る（mode "t"・per:1）。
@@ -2495,42 +2495,49 @@ export function startApp(env){
     return hf;
   }
   function fullOk(h){ return !!h && h.got >= h.max; }
-  /* 記録の画面の分野ごとの正答率・回ごとの進み具合を、最新の結果と初回の結果のどちらで数えるか（"n" 最新・"f" 初回。この端末に ktx:lb） */
-  S.lb = lsGet("ktx:lb", "n") === "f" ? "f" : "n";
+  /* 記録の画面の棒の区分（最新の結果で数え、正解は初回で正解と解き直して正解に分ける）：
+     o 初回で正解・r 解き直して正解（初回は正解でなく、最新が正解）・p 部分点・x 不正解。記録がなければ null
+     （2026-12-14 尾田さんと相談：復習で正解した問を、もともと正解だった問と色で分けて両方を同時に見せる） */
+  function resKind(id){
+    var h = latestOf(id); if (!h) return null;
+    if (h.got >= h.max) return fullOk(firstOf(id)) ? "o" : "r";
+    return h.got > 0 ? "p" : "x";
+  }
+  function barHtml(a, n, label){
+    var w = function(v){ return (n ? v / n * 100 : 0).toFixed(1); };
+    return '<span class="btrack"' + (label ? ' role="img" aria-label="' + esc(label) + '"' : "") + '><span class="bo" style="width:' + w(a.o) + '%"></span><span class="br" style="width:' + w(a.r) + '%"></span><span class="bp" style="width:' + w(a.p) + '%"></span><span class="bx" style="width:' + w(a.x) + '%"></span></span>';
+  }
+  function pct(v, n){ return Math.round(v / n * 100) + "%"; }
   function renderLog(){
     if (!$("aiBox").hidden) aiOpen();   /* 開いている学習記録も、記録が変わったら作り直す */
     var ids = S.QORD.filter(function(id){ return S.EX[S.Q[id].e].s === S.subj; });
-    var dq = ids.filter(drillQ), dn = dq.filter(function(id){ return latestOf(id); }), ok = dn.filter(function(id){ return fullOk(latestOf(id)); }).length;
-    var fo = dn.filter(function(id){ return fullOk(firstOf(id)); }).length;
-    var up = dn.filter(function(id){ return fullOk(latestOf(id)) && !fullOk(firstOf(id)); }).length;   /* 初回は正解でなく、最新が正解 */
+    var dq = ids.filter(drillQ), dn = dq.filter(function(id){ return latestOf(id); });
+    var ok = dn.filter(function(id){ return fullOk(latestOf(id)); }).length, fo = dn.filter(function(id){ return fullOk(firstOf(id)); }).length;
+    var up = dn.filter(function(id){ return resKind(id) === "r"; }).length;   /* 初回は正解でなく、最新が正解 */
     var pc = function(v){ return dn.length ? Math.round(v / dn.length * 100) + "<small>%</small>" : "—"; };
     $("lStats").innerHTML = '<div class="stat"><div class="k">解いた問<span>（' + (bSubj(S.subj) ? "大問別" : "設問別") + '）</span></div><div class="v">' + dn.length + "<small>/ " + dq.length + "</small></div></div>" +
-      '<div class="stat"><div class="k">最新が正解</div><div class="v">' + pc(ok) + "</div></div>" +
-      '<div class="stat"><div class="k">初回で正解</div><div class="v">' + pc(fo) + "</div></div>";
-    $("lNote").textContent = "「最新が正解」は解き直しの結果も入れた割合、「初回で正解」ははじめて解いたときの結果で数えた割合です。" + (dn.length ? "初回は正解でなく、いまは正解の問：" + up + "問" : "");
-    var first = S.lb === "f", resOf = first ? firstOf : latestOf;
-    document.querySelectorAll("#lBasis [data-lb]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.lb === S.lb)); });
-    $("lFieldsH").textContent = first ? "分野ごとの正答率（初回の結果）" : "分野ごとの正答率";
-    $("lProgH").textContent = "回ごとの進み具合（" + (bSubj(S.subj) ? "大問別" : "設問別") + (first ? "・初回の結果" : "") + "）";
+      '<div class="stat"><div class="k">初回で正解</div><div class="v">' + pc(fo) + "</div></div>" +
+      '<div class="stat"><div class="k">最新が正解</div><div class="v">' + pc(ok) + "</div></div>";
+    $("lNote").textContent = "「初回で正解」ははじめて解いたときの結果、「最新が正解」は解き直しの結果も入れて数えた割合です。" + (dn.length ? "初回は正解でなく、解き直して正解した問：" + up + "問" : "");
     var by = {}, total = {};
     ids.forEach(function(id){
       S.Q[id].t.forEach(function(t){ total[t] = (total[t] || 0) + 1; });
-      var h = resOf(id); if (!h) return;
-      S.Q[id].t.forEach(function(t){ var a = by[t] = by[t] || { o:0, p:0, x:0 }; if (h.got >= h.max) a.o++; else if (h.got > 0) a.p++; else a.x++; });
+      var k = resKind(id); if (!k) return;
+      S.Q[id].t.forEach(function(t){ var a = by[t] = by[t] || { o:0, r:0, p:0, x:0 }; a[k]++; });
     });
     $("lFields").innerHTML = S.data.subjects[S.subj].fields.map(function(g){
       return '<div class="bh">' + esc(g.big) + "</div>" + g.items.map(function(x){
-        var a = by[x.id] || { o:0, p:0, x:0 }, n = a.o + a.p + a.x, tot = total[x.id] || 0;
-        var po = n ? a.o / n * 100 : 0, pp = n ? a.p / n * 100 : 0, px = n ? a.x / n * 100 : 0;
-        return '<div class="brow"><button type="button" class="lnk bn" data-fopen="' + x.id + '">' + esc(x.name) + '</button><span class="btrack" role="img" aria-label="' + esc(x.name + (first ? " 初回の結果" : "") + " 正解" + a.o + "・部分点" + a.p + "・不正解" + a.x) + '"><span class="bo" style="width:' + po.toFixed(1) + '%"></span><span class="bp" style="width:' + pp.toFixed(1) + '%"></span><span class="bx" style="width:' + px.toFixed(1) + '%"></span></span><span class="bv">' + (n ? Math.round(po) + "%（" + a.o + "/" + n + "）" : "—") + " 全" + tot + "</span></div>";
+        var a = by[x.id] || { o:0, r:0, p:0, x:0 }, n = a.o + a.r + a.p + a.x, tot = total[x.id] || 0;
+        var lab = x.name + " 初回で正解" + a.o + "・解き直して正解" + a.r + "・部分点" + a.p + "・不正解" + a.x;
+        return '<div class="brow"><button type="button" class="lnk bn" data-fopen="' + x.id + '">' + esc(x.name) + "</button>" + barHtml(a, n, lab) +
+          '<span class="bv">' + (n ? "初回" + pct(a.o, n) + " → いま" + pct(a.o + a.r, n) + "<small>" + n + "問中・全" + tot + "問</small>" : "—<small>全" + tot + "問</small>") + "</span></div>";
       }).join("");
     }).join("");
     var LG = eraGroups(drillExams()), lshow = eraShow(LG);   /* 課程ごとに区切る（表と同じ） */
     $("lProg").innerHTML = LG.map(function(g){ return (lshow ? '<div class="bh">' + ERA_LAB[g.era] + (g.sub ? "　" + esc(g.sub) : "") + "</div>" : "") + g.items.map(function(e){
-      var qs = ids.filter(function(id){ return S.Q[id].e === e.id; }), o = 0, p = 0, x = 0;
-      qs.forEach(function(id){ var h = resOf(id); if (!h) return; if (h.got >= h.max) o++; else if (h.got > 0) p++; else x++; });
-      var n = qs.length || 1, w = function(v){ return (v / n * 100).toFixed(1); };
-      return '<div class="brow"><span class="bn">' + esc(exLabel(e)) + '</span><span class="btrack"><span class="bo" style="width:' + w(o) + '%"></span><span class="bp" style="width:' + w(p) + '%"></span><span class="bx" style="width:' + w(x) + '%"></span></span><span class="bv">' + (o + p + x) + " / " + qs.length + "問</span></div>";
+      var qs = ids.filter(function(id){ return S.Q[id].e === e.id; }), a = { o:0, r:0, p:0, x:0 };
+      qs.forEach(function(id){ var k = resKind(id); if (k) a[k]++; });
+      return '<div class="brow"><span class="bn">' + esc(exLabel(e)) + "</span>" + barHtml(a, qs.length) + '<span class="bv">' + (a.o + a.r + a.p + a.x) + " / " + qs.length + "問</span></div>";
     }).join(""); }).join("");
   }
   /* ---------- AIに渡す学習記録（全科目。文章にするのは src/report.js） ---------- */
@@ -2847,10 +2854,6 @@ export function startApp(env){
     var url = URL.createObjectURL(new Blob([$("aiText").value], { type:"text/markdown;charset=utf-8" })), a = document.createElement("a");
     a.href = url; a.download = "学習記録_共通テスト_" + today() + ".md"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
-  });
-  $("lBasis").addEventListener("click", function(e){
-    var b = e.target.closest("[data-lb]"); if (!b || b.dataset.lb === S.lb) return;
-    S.lb = b.dataset.lb === "f" ? "f" : "n"; lsSet("ktx:lb", S.lb); renderLog();
   });
   $("lFields").addEventListener("click", function(e){
     var b = e.target.closest("[data-fopen]"); if (!b) return;

@@ -387,16 +387,17 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .rrow .rd{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .bars{display:grid;gap:5px;background:var(--tool);border:1px solid var(--rule);border-radius:10px;padding:10px 14px}
 .bh{font-size:13px;font-weight:700;margin-top:4px}
-.brow{display:grid;grid-template-columns:12em minmax(0,1fr) 8.5em;gap:10px;align-items:center;font-size:14px}
+.brow{display:grid;grid-template-columns:12em minmax(0,1fr) 11em;gap:10px;align-items:center;font-size:14px}
 .brow .bn{overflow-wrap:anywhere}
 .btrack{height:10px;border-radius:4px;background:var(--soft);overflow:hidden;display:flex}
 .btrack .bo{background:var(--ok)} .btrack .bp{background:var(--yl)} .btrack .bx{background:var(--ng)}
+.btrack .br{background:var(--ok);opacity:.45}   /* 解き直して正解（初回は正解でなく、最新が正解） */
+.legend .lg-o{background:var(--ok);border-color:var(--ok)} .legend .lg-r{background:var(--ok);border-color:var(--ok);opacity:.45} .legend .lg-p{background:var(--yl);border-color:var(--yl)} .legend .lg-x{background:var(--ng);border-color:var(--ng)}
+.brow .bv small{display:block;font-size:12px;color:var(--muted)}
 .brow .bv{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .brow .lnk{font-size:14px;text-align:left}
-/* 記録の画面の「正答率の数え方」（最新の結果・初回の結果） */
-.lbasis .lbk{font-size:13px;color:var(--muted)}
 @media (max-width:520px){
-  #lStats{grid-template-columns:repeat(3,minmax(0,1fr))}   /* 記録の3つの数（解いた問・最新が正解・初回で正解）はスマホでも1段に */
+  #lStats{grid-template-columns:repeat(3,minmax(0,1fr))}   /* 記録の3つの数（解いた問・初回で正解・最新が正解）はスマホでも1段に */
   #lStats .stat{padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between}
   #lStats .k span{display:inline-block}   /* 「（設問別）」の途中で折り返さない */
   .brow{grid-template-columns:minmax(0,1fr) auto}
