@@ -103,7 +103,7 @@ import { mcBtnHtml } from "./mcard.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
-import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy } from "./today.js";
+import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
 export function startApp(env){
   "use strict";
@@ -2657,7 +2657,7 @@ export function startApp(env){
   function tdySync(){
     if (!env.today) return;
     if (!TDY.offWatch && env.today.watchOffer) { TDY.offWatch = true; try { env.today.watchOffer(function(raw){ TDY.offer = readOffer(raw); renderToday(); }); } catch (_) {}
-      if (env.today.watchKyOffer) { try { env.today.watchKyOffer(function(raw){ TDY.kyo = readOffer(raw); renderToday(); }); } catch (_) {} } }
+      if (env.today.watchKyOffer) { try { env.today.watchKyOffer(function(raw){ TDY.kyo = readKyOffer(raw); renderToday(); }); } catch (_) {} } }
     var d = studyDay(Date.now()); if (d === TDY.day) return;
     if (TDY.off) { try { TDY.off(); } catch (_) {} TDY.off = null; }
     TDY.day = d; TDY.raw = null; TDY.edit = "";
@@ -2744,6 +2744,12 @@ export function startApp(env){
     var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">' + (open ? "▽" : "▷") + '</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyhr"><span class="tdyn">' + (rows.length ? done + " / " + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") : off ? "Claudeの案から選べます" : "まだありません") + '</span><button type="button" class="tb" id="tdyAddB" aria-expanded="' + TDY.add + '" aria-controls="tdyAdd">＋ 追加</button></span></div>';
     if (TDY.add) h += tdyAddHtml(sum);
     if (open && off) h += tdyOffHtml(off);
+    // 共テ専用の案があるのに出す行がないとき、わけを一行出す（全部×にした・候補と合わない）
+    if (open && own && !off && !rows.length) {
+      var kst = kyOwnState(TDY.kyo, TDY.raw, TDY.day, ps);
+      if (kst === "skip") h += '<p class="note">今日の共通テストの案は、全部×にしました。「＋ 追加」から足せます。</p>';
+      else if (kst === "nomatch") h += '<p class="note">今日の共通テストの案の行が、いまの候補と合いませんでした。「＋ 追加」から選べます。</p>';
+    }
     if (open && rows.length) {
       h += '<ul class="tdyl" id="tdyList">' + rows.map(function(r, i){
         var inner = '<span class="tdyck' + (r.done ? " on" : "") + '" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span class="tdyb"><span class="tdyname">' + (r.p ? '<span class="tdyp">' + r.p + "</span>" : "") + esc(r.label) + '</span><span class="tdysub">' + esc(r.sub) + "</span></span>";

@@ -504,16 +504,47 @@ export function readKyOff(raw) {
   return readOff(isObj(raw) ? { off: raw.koff } : null);
 }
 
-/** 共テ専用の案のうち、候補の名前と合う行（決める対象）。{ t, it, m: 目安の分（なければ null） } */
+/**
+ * 共テ専用の案を読む（readOffer と同じ決まりに、行ごとの回・解き直しの見出し its を足す）。
+ * its[i] は案を作ったときの候補 { k, u, n }（2026-12-14〜。ない古い案もある）
+ */
+export function readKyOffer(raw) {
+  const o = readOffer(raw);
+  if (!o) return null;
+  const src = isObj(raw) && Array.isArray(raw.items) ? raw.items.map((t) => (typeof t === 'string' ? normT(t).slice(0, FREE_MAX) : null)) : [];
+  const rawIts = isObj(raw) && Array.isArray(raw.its) ? raw.its : [];
+  o.its = o.items.map((t) => {
+    const x = rawIts[src.indexOf(t)];
+    return isObj(x) && typeof x.k === 'string' && x.k ? { k: x.k, u: x.u === '大問' ? '大問' : '問', n: Math.max(0, Math.round(num(x.n))) } : null;
+  });
+  return o;
+}
+
+/**
+ * 共テ専用の案の行を、いまの候補の回・解き直しに当てる（決める対象）。{ t, it, m: 目安の分（なければ null） }
+ * 名前が同じ候補 → 案を作ったときと同じ回（its の k）→ 案を作ったときの見出しのまま、の順で探す。
+ * 朝に案を作った後でその回を解き進めて候補が変わっても、行を消さないため
+ */
 function kyOwnAll(kyo, ps) {
-  if (!kyo || !ps) return [];
+  if (!kyo) return [];
+  const list = ps && Array.isArray(ps.items) ? ps.items : [];
   const out = [];
   kyo.items.forEach((t, i) => {
     const want = normT(t);
-    const it = ps.items.find((x) => normT(x.l) === want);
+    const meta = Array.isArray(kyo.its) ? kyo.its[i] : null;
+    const it = list.find((x) => normT(x.l) === want) || (meta && list.find((x) => x.k === meta.k)) || (meta ? { k: meta.k, l: t, u: meta.u, n: meta.n } : null);
     if (it) out.push({ t, it, m: kyo.mins[i] ?? null });
   });
   return out;
+}
+
+/** 共テ専用の案の今の様子：'none'（その日の案がない）／'open'（答えていない行がある）／'skip'（全部×）／'done'（決めた）／'nomatch'（候補と合う行がない） */
+export function kyOwnState(kyo, raw, day, ps) {
+  if (!kyo || kyo.day !== day) return 'none';
+  const off = readKyOff(raw);
+  if (off.fix && off.sig === offerSig(kyo)) return off.skip ? 'skip' : 'done';
+  if (!kyOwnAll(kyo, ps).length) return 'nomatch';
+  return kyOwnRows(kyo, raw, day, ps).length ? 'open' : 'done';
 }
 
 /** このページに出す共テ専用の案の行（まだ答えていないもの） */
