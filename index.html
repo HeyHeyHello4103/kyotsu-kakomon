@@ -112,11 +112,11 @@
   <section id="paper" class="view" hidden>
     <div class="tools" id="tools" role="toolbar" aria-label="書き込みの道具">
       <!-- 上の段：読む・書く、ペン、全部消す、戻す・進める、たたむ -->
-      <div class="seg" role="group" aria-label="モード">
+      <div class="seg" id="modeSeg" role="group" aria-label="モード">
         <button type="button" id="m-read" aria-pressed="true">読む</button>
         <button type="button" id="m-write" aria-pressed="false">書く</button>
       </div>
-      <div class="grp" role="group" aria-label="ペン">
+      <div class="grp" id="penGrp" role="group" aria-label="ペン">
         <button type="button" class="sw k" data-tool="k" aria-pressed="true" aria-label="黒のペン"><i></i></button>
         <button type="button" class="sw r" data-tool="r" aria-pressed="false" aria-label="赤のペン"><i></i></button>
         <button type="button" class="sw b" data-tool="b" aria-pressed="false" aria-label="青のペン"><i></i></button>
