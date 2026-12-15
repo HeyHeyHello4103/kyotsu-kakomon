@@ -143,6 +143,7 @@ select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:
 .drow .dl.ex{min-width:9.5em}
 .qc{min-width:32px;height:32px;border-radius:7px;border:1px solid var(--rule);background:var(--paper);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;padding:0 4px}
 .qc.s-ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)}
+.qc.s-rok{background:var(--ok);border-color:var(--ok);color:var(--paper);font-weight:700}   /* 解き直して正解：はじめから正解（薄い緑）と分けて濃い緑で塗る */
 .qc.s-pt{background:var(--ylbg);border-color:var(--yl);color:var(--ylfg)}
 .qc.s-ng{background:var(--ngbg);border-color:var(--ng);color:var(--ng)}
 .qc.s-prog{border-style:dashed;border-color:var(--muted)}
@@ -153,7 +154,7 @@ select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:
 .qchips .drow.cur .dl{color:var(--ink);font-weight:700}
 .qlegend{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--muted);margin-top:2px}
 .qlegend i{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid var(--rule);background:var(--paper);vertical-align:-1px;margin-right:3px}
-.qlegend i.s-ok{background:var(--okbg);border-color:var(--ok)} .qlegend i.s-pt{background:var(--ylbg);border-color:var(--yl)} .qlegend i.s-mis{background:var(--accentbg);border-color:var(--accent)} .qlegend i.s-prog{border-style:dashed;border-color:var(--muted)} .qlegend i.rv{border-radius:50%;background:var(--yl);border-color:var(--yl)}
+.qlegend i.s-ok{background:var(--okbg);border-color:var(--ok)} .qlegend i.s-rok{background:var(--ok);border-color:var(--ok)} .qlegend i.s-pt{background:var(--ylbg);border-color:var(--yl)} .qlegend i.s-mis{background:var(--accentbg);border-color:var(--accent)} .qlegend i.s-prog{border-style:dashed;border-color:var(--muted)} .qlegend i.rv{border-radius:50%;background:var(--yl);border-color:var(--yl)}
 .gl{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
 .gi{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:start;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper)}
 .gi .gt{font-size:14px;line-height:1.7}
@@ -165,7 +166,7 @@ select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:
 .ghelp{font-size:13px;color:var(--muted);margin:2px 0 0}
 .gcnt{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px}
 .gres{display:inline-block;font-size:12px;font-weight:500;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid var(--rule)}
-.gres.s-ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)} .gres.s-pt{background:var(--ylbg);border-color:var(--yl);color:var(--ylfg)} .gres.s-mis{background:var(--accentbg);border-color:var(--accent);color:var(--accent)} .gres.s-prog,.gres.s-new{display:none}
+.gres.s-ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)} .gres.s-rok{background:var(--ok);border-color:var(--ok);color:var(--paper)} .gres.s-pt{background:var(--ylbg);border-color:var(--yl);color:var(--ylfg)} .gres.s-mis{background:var(--accentbg);border-color:var(--accent);color:var(--accent)} .gres.s-prog,.gres.s-new{display:none}
 .gi .mcb{display:none;grid-column:1/-1;justify-self:start;padding:4px 10px;border-radius:7px;border:1px solid var(--accent);background:var(--paper);color:var(--accent);font-size:13px}
 .gi.m-x .mcb{display:inline-block} .gi .mcb:disabled{border-color:var(--rule);color:var(--muted)}
 .gp{margin:8px 0 0;font-size:14px;line-height:1.7;padding:6px 10px;border-left:3px solid var(--accent);background:var(--soft)}
