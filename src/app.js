@@ -1414,7 +1414,10 @@ export function startApp(env){
     var f = $("rsf"); if (f) { f.hidden = !rs; f.textContent = rs ? "解き直し " + md(rs.due) + "〜" : ""; }
     var tb = $("toggleRs") || $("bRs"); if (tb) tb.textContent = rs ? "解き直しから外す" : "解き直しに入れる";
   }
-  var QST = { "new":"未着手", "prog":"途中", "ok":"○ 正解で根拠も全部○", "pt":"△ 正解だが根拠が怪しい", "mis":"× 答えが違う" };
+  /* 問の番号のボタン（問題を開いたときの一覧）の状態。rok は「解き直して正解」：一度解き直しに入った問（src/redo.js の wasRedo）を
+     解き直して、答えも根拠も全部○になったもの。はじめから正解の ok（薄い緑）と分けて、濃い緑で塗る
+     （2026-12-16 尾田さん「問題開いた時の一覧表は復習済みはそれ用にまた別の色」。手で解き直しに入れた印 rsm があるあいだは ok のまま） */
+  var QST = { "new":"未着手", "prog":"途中", "ok":"○ 正解で根拠も全部○", "rok":"○ 解き直して正解（根拠も全部○）", "pt":"△ 正解だが根拠が怪しい", "mis":"× 答えが違う" };
   function qState(id){
     var r = S.rec[id]; if (!r || (!r.done && !Object.keys(r.pick).length && !r.hist.length)) return "new";
     if (!r.done) return "prog";
@@ -1422,8 +1425,9 @@ export function startApp(env){
     var G = kkOf(id), c = oxCount(r);
     if (c.x) return "pt";
     if (G && c.o < G.g.length) return "prog";   /* 根拠にまだ印をつけていない */
-    return "ok";
+    return wasRedo(r) && !r.rsm ? "rok" : "ok";
   }
+  var QLEG = '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-rok"></i>解き直して正解</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span><span><i class="rv"></i>類題で復習</span></div>';
   function chipsHtml(q){
     var e = S.EX[q.e];
     return '<div class="chips qchips" id="qchips">' + e.dai.map(function(d){
@@ -1431,7 +1435,7 @@ export function startApp(env){
         var x = S.Q[id], st = qState(id), rv = rqOf(id);
         return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (id === q.id ? ' aria-current="true"' : "") + ' title="第' + d.n + "問 問" + x.q + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="第' + d.n + "問 問" + x.q + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + x.q + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
       }).join("") + "</div>";
-    }).join("") + '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span>' + '<span><i class="rv"></i>類題で復習</span>' + "</div></div>";
+    }).join("") + QLEG + "</div>";
   }
   /* ---------- 新課程の書き方での読み替え（化学の旧課程の熱化学方程式・旧用語） ----------
      data/dh.json：設問id → { eq:[{o:冊子の式, n:新課程の式}], w:[用語・量の読み替え], a:答えの対応, k:旧課程の形式の問 }。
@@ -1654,7 +1658,7 @@ export function startApp(env){
         var x = S.Q[id], st = qState(id), rv = rqOf(id);
         return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (S.sess && S.sess.qid === id ? ' aria-current="true"' : "") + ' title="' + esc(qLab(x)) + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="' + esc(daiName(e, d.n) + " " + qLab(x)) + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + esc(qShort(x)) + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
       }).join("") + "</div>";
-    }).join("") + '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span><span><i class="rv"></i>類題で復習</span></div></div>';
+    }).join("") + QLEG + "</div>";
   }
   function renderBHead(){
     var s = S.sess, e = S.EX[s.eid], d = daiOf(s.eid, s.d);
