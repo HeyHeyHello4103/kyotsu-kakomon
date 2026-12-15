@@ -1471,10 +1471,12 @@ export function startApp(env){
     else if (b.id === "dNext") stepQ(1);
     else if (b.id === "bPrev" || b.id === "bNext") bStep(b.id === "bPrev" ? -1 : 1);
   });
-  /* 一覧のマスは大問ごとの得点（その大問の各問の最新の結果を足したもの）。押すとまだ解いていない問から開く */
+  /* 一覧のマスは大問ごとの得点（その大問の各問の結果を足したもの）。押すとまだ解いていない問から開く。
+     足す結果は「点数」の切り替え（S.lb）に従う：初回なら各問をはじめて答え合わせした結果（src/redo.js の firstResult）、最新なら最後の結果。
+     （2026-12-16 尾田さん「友達に2回目以降の結果しか出てない」。それまでは最新の結果だけで、解き直すと初回の点数が一覧から消えていた） */
   function daiScore(d){
-    var got = 0, mx = 0, n = 0, last = "";
-    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; var h = r.hist[r.hist.length - 1]; got += h.got; mx += h.max; n++; if (h.d > last) last = h.d; });
+    var got = 0, mx = 0, n = 0, last = "", first = S.lb !== "n";
+    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; var h = first ? firstResult(r) : r.hist[r.hist.length - 1]; if (!h) return; got += h.got; mx += h.max; n++; if (h.d > last) last = h.d; });
     return { got:got, max:mx, n:n, all:n === d.qs.length, last:last };
   }
   /* 1回分の合計：各大問の最新の結果を足したもの。満点は選択でない大問の配点＋選択問題1つ分（どの回も100点・国語英語は200点）。
@@ -2279,7 +2281,10 @@ export function startApp(env){
     return r >= 1 ? "g5" : r >= 0.9 ? "g4" : r >= 0.8 ? "g3" : r >= 0.7 ? "g2" : r >= 0.6 ? "g1" : "g0";
   }
   function attemptsOf(eid){ return Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return a.e === eid; }).sort(function(a, b){ return b.ts - a.ts; }); }
+  /* 通しの表のマスに出す結果：「点数」の切り替え（S.lb）が初回ならいちばん古い通し、最新ならいちばん新しい通し（as は attemptsOf の新しい順） */
+  function pickAtt(as){ return (S.lb !== "n" ? as[as.length - 1] : as[0]) || null; }
   function renderGrid(){
+    syncBasis();
     if (perSubj(S.subj)) return renderGridK();
     var ex = timedExams(), nd = Math.max.apply(null, ex.map(function(e){ return e.dai.length; }));
     var h = '<th scope="col">回</th>';
@@ -2295,7 +2300,7 @@ export function startApp(env){
       for (var n = 1; n <= nd; n++) {
         var d = e.dai.filter(function(x){ return x.n === n; })[0];
         if (!d) { rh += "<td></td>"; continue; }
-        var a = at[0];
+        var a = pickAtt(at);
         if (a) {
           var g = grade(e, a.picks, [n]);
           tot += g.sc[n]; tmax += g.mx[n];
@@ -2323,8 +2328,8 @@ export function startApp(env){
   }
   /* 1回分の満点：選択でない大問の配点＋選択問題 seln 問分（配点の高い順） */
   function fullPts(e){ var f = 0, sp = []; e.dai.forEach(function(x){ if (x.sel) sp.push(x.pts); else f += x.pts; }); sp.sort(function(a, b){ return b - a; }).slice(0, e.seln || 1).forEach(function(v){ f += v; }); return f; }
-  /* 国語の2022〜2026年：大問ごとに時間を測る。マスは大問ごとの最新の結果（点数とかかった時間） */
-  function lastAttD(eid, n){ return attemptsOf(eid).filter(function(a){ return a.dais.indexOf(n) >= 0; })[0] || null; }
+  /* 国語の2022〜2026年：大問ごとに時間を測る。マスは大問ごとの結果（点数とかかった時間。初回か最新かは「点数」の切り替え） */
+  function attD(eid, n){ return pickAtt(attemptsOf(eid).filter(function(a){ return a.dais.indexOf(n) >= 0; })); }
   function renderGridK(){
     var ex = timedExams(); KCOLS = kcolsOf(ex); var h = '<th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>';
     var R = [];
@@ -2335,7 +2340,7 @@ export function startApp(env){
         var d = e.dai.filter(function(x){ return dcol(x) === c; })[0];
         if (!d) { rh += "<td></td>"; return; }
         full += d.pts;
-        var dr = S.dr[scopeKey(e.id, [d.n])], a = lastAttD(e.id, d.n), lab = exLabel(e) + " " + daiName(e, d.n);
+        var dr = S.dr[scopeKey(e.id, [d.n])], a = attD(e.id, d.n), lab = exLabel(e) + " " + daiName(e, d.n);
         if (dr) { all = all && !!a; if (a) { var g0 = grade(e, a.picks, [d.n]); tot += g0.sc[d.n]; tmax += g0.mx[d.n]; tel += a.el; }
           rh += '<td><button type="button" class="cell empty draft" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、途中から続ける") + '"><span class="n">/' + d.pts + '</span><span class="s">途中 ' + fmtT(dr.el) + "</span></button></td>"; return; }
         if (a) {
@@ -2496,8 +2501,18 @@ export function startApp(env){
   }
   function fullOk(h){ return !!h && h.got >= h.max; }
   /* 記録の画面の分野ごとの正答率・回ごとの進み具合を、初回の結果と最新の結果のどちらで数えるか（"f" 初回・"n" 最新。この端末に ktx:lb）。
-     はじめは初回の結果（2026-12-14 尾田さんがカードで選んだ：同じ問の解き直しは答えを覚えている分だけ正解しやすいので、本番の力に近い初回を基本にする） */
+     はじめは初回の結果（2026-12-14 尾田さんがカードで選んだ：同じ問の解き直しは答えを覚えている分だけ正解しやすいので、本番の力に近い初回を基本にする）。
+     演習の一覧の表（大問の点数・合計・マスの色）も同じ設定に従い、一覧の上の「点数」でも切り替えられる（2026-12-16 尾田さんがカードで選んだ） */
   S.lb = lsGet("ktx:lb", "f") === "n" ? "n" : "f";
+  function syncBasis(){
+    document.querySelectorAll("#lBasis [data-lb], #tBasis [data-lb]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.lb === (S.lb === "n" ? "n" : "f"))); });
+  }
+  function setBasis(v){
+    v = v === "n" ? "n" : "f"; if (v === S.lb) return;
+    S.lb = v; lsSet("ktx:lb", v); syncBasis();
+    if (S.view === "l") renderLog();
+    else if (S.view === "t") { renderGrid(); renderDGrid(); }
+  }
   function renderLog(){
     if (!$("aiBox").hidden) aiOpen();   /* 開いている学習記録も、記録が変わったら作り直す */
     var ids = S.QORD.filter(function(id){ return S.EX[S.Q[id].e].s === S.subj; });
@@ -2510,7 +2525,7 @@ export function startApp(env){
       '<div class="stat"><div class="k">最新が正解</div><div class="v">' + pc(ok) + "</div></div>";
     $("lNote").textContent = "「初回で正解」ははじめて解いたときの結果、「最新が正解」は解き直しの結果も入れて数えた割合です。" + (dn.length ? "初回は正解でなく、解き直して正解した問：" + up + "問" : "");
     var first = S.lb === "f", resOf = first ? firstOf : latestOf;
-    document.querySelectorAll("#lBasis [data-lb]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.lb === S.lb)); });
+    syncBasis();
     $("lFieldsH").textContent = "分野ごとの正答率（" + (first ? "初回" : "最新") + "の結果）";
     $("lProgH").textContent = "回ごとの進み具合（" + (bSubj(S.subj) ? "大問別" : "設問別") + "・" + (first ? "初回" : "最新") + "の結果）";
     var by = {}, total = {};
@@ -2855,9 +2870,8 @@ export function startApp(env){
     a.href = url; a.download = "学習記録_共通テスト_" + today() + ".md"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
   });
-  $("lBasis").addEventListener("click", function(e){
-    var b = e.target.closest("[data-lb]"); if (!b || b.dataset.lb === S.lb) return;
-    S.lb = b.dataset.lb === "f" ? "f" : "n"; lsSet("ktx:lb", S.lb); renderLog();
+  ["lBasis", "tBasis"].forEach(function(k){
+    $(k).addEventListener("click", function(e){ var b = e.target.closest("[data-lb]"); if (b) setBasis(b.dataset.lb); });
   });
   $("lFields").addEventListener("click", function(e){
     var b = e.target.closest("[data-fopen]"); if (!b) return;
