@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRedo, effRedo, wasRedo, clearedRedo, firstResult, noteFirst, RS_DAYS } from "../src/redo.js";
+import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS } from "../src/redo.js";
 
 // 解き直しの予定の決まり（src/redo.js）
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
@@ -55,6 +55,15 @@ describe("解き直して正解した問", () => {
     const r = rec({ hist: [{ d: "2026-12-07", got: 3, max: 3 }, ok], wr: true });
     expect(clearedRedo(r, 0, null)).toBe(true);
     expect(clearedRedo({ ...r, wr: false }, 0, null)).toBe(false);
+  });
+  it("根拠に×を付けてから○に直しただけ（wr は付いたが、答え合わせは1回）の問は、解き直していないので入らない", () => {
+    const once = rec({ hist: [ok], wr: true });
+    expect(wasRedo(once)).toBe(true);
+    expect(didRedo(once)).toBe(false);
+    expect(clearedRedo(once, 0, null)).toBe(false);
+    expect(didRedo(rec({ hist: [{ d: "2026-12-07", got: 3, max: 3 }, ok], wr: true }))).toBe(true);
+    expect(didRedo(rec())).toBe(true);
+    expect(didRedo(null)).toBe(false);
   });
   it("1回で正解した問・まだ解き直しにある問・最後が不正解の問は入らない", () => {
     expect(clearedRedo(rec({ hist: [ok] }), 0, null)).toBe(false);
