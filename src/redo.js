@@ -72,11 +72,21 @@ export function noteFirst(r, h) {
 }
 
 /**
- * 解き直して正解した問か。一度解き直しに入り、いまは解き直しになく（rs は effRedo の結果）、
+ * 解き直したことがあるか：一度解き直しに入り（wasRedo）、答え合わせが2回以上ある。
+ * 解き直しに入った印 wr は、正解した問の根拠に×を付けたときにも付き、あとで○に直しても残る。
+ * そのため wr だけで見ると、1回しか解いていない問も「解き直して正解」になっていた
+ * （2026-12-16 尾田さん「解き直してないやつでも解き直して正解って出とるときない？」）。
+ */
+export function didRedo(r) {
+  return wasRedo(r) && (r.hist || []).length >= 2;
+}
+
+/**
+ * 解き直して正解した問か。一度解き直しに入って解き直し（didRedo）、いまは解き直しになく（rs は effRedo の結果）、
  * 最後の答え合わせが正解で、答え合わせ済みなら根拠に×がない。nX は根拠の×の数。
  */
 export function clearedRedo(r, nX, rs) {
-  if (!r || rs || r.rsm || !wasRedo(r)) return false;
+  if (!r || rs || r.rsm || !didRedo(r)) return false;
   const h = r.hist && r.hist.length ? r.hist[r.hist.length - 1] : null;
   if (!h || !h.max || h.got < h.max) return false;
   return !(r.done && nX > 0);

@@ -94,7 +94,7 @@
         情報は通し（mode "t"）で、bd:1 があるので大問別（判断の根拠つき）でも解ける（isB）。冊子に空欄の枠があるので、設問の印は冊子に重ねない。
         分野の id は数学ⅠAが ma-、ⅡBCが mb-、情報が jo-。類題は data/rev_x.json・rev_y.json・rev_j.json。
 */
-import { nextRedo, effRedo, wasRedo, clearedRedo, firstResult, noteFirst } from "./redo.js";
+import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { openZoom, cropBox } from "./zoom.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
@@ -1414,9 +1414,10 @@ export function startApp(env){
     var f = $("rsf"); if (f) { f.hidden = !rs; f.textContent = rs ? "解き直し " + md(rs.due) + "〜" : ""; }
     var tb = $("toggleRs") || $("bRs"); if (tb) tb.textContent = rs ? "解き直しから外す" : "解き直しに入れる";
   }
-  /* 問の番号のボタン（問題を開いたときの一覧）の状態。rok は「解き直して正解」：一度解き直しに入った問（src/redo.js の wasRedo）を
-     解き直して、答えも根拠も全部○になったもの。はじめから正解の ok（薄い緑）と分けて、濃い緑で塗る
-     （2026-12-16 尾田さん「問題開いた時の一覧表は復習済みはそれ用にまた別の色」。手で解き直しに入れた印 rsm があるあいだは ok のまま） */
+  /* 問の番号のボタン（問題を開いたときの一覧）の状態。rok は「解き直して正解」：一度解き直しに入った問を
+     解き直して（答え合わせが2回以上。src/redo.js の didRedo）、答えも根拠も全部○になったもの。はじめから正解の ok（薄い緑）と分けて、濃い緑で塗る
+     （2026-12-16 尾田さん「問題開いた時の一覧表は復習済みはそれ用にまた別の色」。手で解き直しに入れた印 rsm があるあいだは ok のまま。
+     はじめは wasRedo だけで見ていて、根拠に×を付けてから○に直しただけの、1回しか解いていない問も濃い緑になっていた。同日に直した） */
   var QST = { "new":"未着手", "prog":"途中", "ok":"○ 正解で根拠も全部○", "rok":"○ 解き直して正解（根拠も全部○）", "pt":"△ 正解だが根拠が怪しい", "mis":"× 答えが違う" };
   function qState(id){
     var r = S.rec[id]; if (!r || (!r.done && !Object.keys(r.pick).length && !r.hist.length)) return "new";
@@ -1425,7 +1426,7 @@ export function startApp(env){
     var G = kkOf(id), c = oxCount(r);
     if (c.x) return "pt";
     if (G && c.o < G.g.length) return "prog";   /* 根拠にまだ印をつけていない */
-    return wasRedo(r) && !r.rsm ? "rok" : "ok";
+    return didRedo(r) && !r.rsm ? "rok" : "ok";
   }
   var QLEG = '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-rok"></i>解き直して正解</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span><span><i class="rv"></i>類題で復習</span></div>';
   function chipsHtml(q){
