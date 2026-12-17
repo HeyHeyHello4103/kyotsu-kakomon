@@ -2381,7 +2381,11 @@ export function startApp(env){
     var tRange = tys.length ? Math.min.apply(null, tys) + "〜" + Math.max.apply(null, tys) + "年" + (tx.some(function(e){ return e.ses === "試作問題"; }) ? "・試作問題" : "") : "2022〜2026年";
     var dRange = ys.length ? Math.min.apply(null, ys) + "〜" + Math.max.apply(null, ys) + "年" : "";
     /* 通しの見出しの年は、どの科目も通しに入っている回から作る（倫理・政経は 2025〜2026年） */
-    $("tFoldT").textContent = tRange + (k ? "（大問ごとに時間を測る）" : "（" + (mins.length ? mins.join("・") : "60") + "分通し）");
+    /* 年の範囲とかっこの中をそれぞれ1かたまりにして、かっこの前で折り返す（スマホで「（大」「問ごと…」と途中で切れないように。2026-12-17） */
+    var tParts = [tRange, k ? "（大問ごとに時間を測る）" : "（" + (mins.length ? mins.join("・") : "60") + "分通し）"].map(function(t){
+      var sp = document.createElement("span"); sp.className = "nobr"; sp.textContent = t; return sp;
+    });
+    $("tFoldT").replaceChildren(tParts[0], tParts[1]);
     /* 通しの回も設問別・大問別で解けるので、見出しの年は設問別・大問別の回から作る */
     $("dH").textContent = S.subj === "joho" ? "大問別（判断の根拠つき）" : (dRange || "2021年以前") + (b ? "（大問別）" : "（設問別）");
     $("tHistH").textContent = k ? "時間を測った結果" : "通しの結果";
@@ -2391,7 +2395,6 @@ export function startApp(env){
   /* 通し（2022〜2026年）の表は見出しを押して閉じておける。閉じた状態を覚えておく */
   function setFold(open, init){
     $("tGridW").hidden = !open; $("tFold").setAttribute("aria-expanded", String(open));
-    $("tFold").querySelector(".arr").textContent = open ? "▲" : "▼";
     if (!init) lsSet("ktx:tfold", open);
   }
   setFold(!!lsGet("ktx:tfold", false), true);
@@ -2688,8 +2691,9 @@ export function startApp(env){
   function tdyAddHtml(sum){
     var ps = pickSum(sum), have = Array.isArray(TDY.raw && TDY.raw.items) ? TDY.raw.items.map(function(e){ return e && e.id; }) : [];
     var B = kyotsuBrowse(ps, have);
-    var h = '<div class="tdyadd" id="tdyAdd"><div class="tdyaddh"><span class="tdypt">共通テストの項目を足す</span><button type="button" class="tb" id="tdyAddX">閉じる</button></div>';
-    if (!B.length) return h + '<p class="note">科目の記録がまだありません。一度解くと、次の回と年度から選べるようになります。</p></div>';
+    /* 題名と「閉じる」の置き方は勉強ホームの「今日やることに追加」と同じ（題名は上、閉じるは下に横いっぱい。2026-12-17 見た目の統一） */
+    var h = '<div class="tdyadd" id="tdyAdd"><b class="tdyaddt">今日やることに追加</b>', X = '<button type="button" class="tb tdyaddx" id="tdyAddX">閉じる</button>';
+    if (!B.length) return h + '<p class="note">科目の記録がまだありません。一度解くと、次の回と年度から選べるようになります。</p>' + X + '</div>';
     var cur = B.filter(function(b){ return b.s === TDY.sel; })[0] || B.filter(function(b){ return b.s === S.subj; })[0] || B.filter(function(b){ return b.pick.length; })[0] || B[0];
     var mc = cur.modes.filter(function(m){ return m.g === TDY.mode; })[0] || cur.modes[0];
     S.tdyPick = { pick:cur.pick, list:mc ? mc.list : [] };
@@ -2706,7 +2710,7 @@ export function startApp(env){
         return '<div class="tdykyg"><span class="tdykyt">' + esc(grp.tag) + '</span><div class="tdyyears is-ky">' + grp.cells.map(function(c){ var it = c.it, sub = c.sub;
           return '<button type="button" class="tdyyear' + (it.w === 2 ? " done" : "") + '" data-tdyy="' + c.i + '"' + (it.have ? " disabled" : "") + ' aria-label="' + esc([it.e != null ? it.e : it.l, yearState(it)].filter(Boolean).join(" ・ ")) + '"><span>' + esc(c.year) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; }).join("") + "</div></div>"; }).join("");
     }
-    return h + "</div>";
+    return h + X + "</div>";
   }
   /* 共通テストの項目の右側：時間（押すと入れ直せる。勉強ホームの KyTime と同じ 1〜480分）と、外す × */
   function tdyCtlHtml(r, i){
@@ -2727,7 +2731,7 @@ export function startApp(env){
   function tdyOffTotal(o){ return o.rows.reduce(function(a, r){ return a + (TDY.pick[r.t] === true ? (minsOk(TDY.kmin[r.t] || "") || 0) : 0); }, 0); }
   function tdyOffHtml(o){
     var all = o.rows.every(function(r){ return TDY.pick[r.t] !== undefined; });
-    var h = '<div class="tdyoff" role="group" aria-label="Claudeの案"><span class="tdypt">Claudeの案</span><ol class="tdyol">';
+    var h = '<div class="tdyoff" role="group" aria-label="AI案"><span class="tdypt">AI案</span><ol class="tdyol">';
     h += o.rows.map(function(r, i){
       var v = TDY.pick[r.t];
       var k = v === false ? "" : '<span class="tdyok"><input type="text" class="tdyoin" data-tdyom="' + i + '" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="分" aria-label="' + esc(r.t) + 'に使う時間（分）" value="' + esc(TDY.kmin[r.t] || "") + '"><span class="tdysub" id="tdyoq' + i + '">' + esc(tdyOffQuota(o, r)) + "</span></span>";
@@ -2761,15 +2765,18 @@ export function startApp(env){
     if (TDY.edit && !rows.some(function(r){ return r.id === TDY.edit && r.k === "kyotsu" && !r.done; })) TDY.edit = "";
     var done = rows.filter(function(r){ return r.done; }).length, open = lsGet("ktx:tdyopen", true) !== false;
     var mins = rows.reduce(function(a, r){ return a + (r.mins || 0); }, 0);
-    var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">' + (open ? "▽" : "▷") + '</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyhr"><span class="tdyn">' + (rows.length ? done + " / " + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") : off ? "Claudeの案から選べます" : "まだありません") + '</span><button type="button" class="tb" id="tdyAddB" aria-expanded="' + TDY.add + '" aria-controls="tdyAdd">＋ 追加</button></span></div>';
+    var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">▽</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyhr">' + (rows.length ? '<span class="tdyn tdycount">' + done + "/" + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") + "</span>" : off ? '<span class="tdyn">AI案から選べます</span>' : "") + '<button type="button" class="tb" id="tdyAddB" aria-expanded="' + TDY.add + '" aria-controls="tdyAdd">＋ 追加</button></span></div>';
     if (TDY.add) h += tdyAddHtml(sum);
     if (open && off) h += tdyOffHtml(off);
     // 共テ専用の案があるのに出す行がないとき、わけを一行出す（全部×にした・候補と合わない）
     if (open && own && !off && !rows.length) {
       var kst = kyOwnState(TDY.kyo, TDY.raw, TDY.day, ps);
-      if (kst === "skip") h += '<p class="note">今日の共通テストの案は、全部×にしました。「＋ 追加」から足せます。</p>';
+      if (kst === "skip") h += '<p class="note">今日の共通テストの案は、全部×にしました。「＋ 追加」から追加できます。</p>';
       else if (kst === "nomatch") h += '<p class="note">今日の共通テストの案の行が、いまの候補と合いませんでした。「＋ 追加」から選べます。</p>';
+      else h += '<p class="note">まだありません。「追加」から今日やることを入れられます。</p>';
     }
+    // 何もないときの一言は勉強ホームの今日やることと同じ（2026-12-17 見た目の統一）
+    else if (open && !off && !rows.length) h += '<p class="note">まだありません。「追加」から今日やることを入れられます。</p>';
     if (open && rows.length) {
       h += '<ul class="tdyl" id="tdyList">' + rows.map(function(r, i){
         var inner = '<span class="tdyck' + (r.done ? " on" : "") + '" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span class="tdyb"><span class="tdyname">' + (r.p ? '<span class="tdyp">' + r.p + "</span>" : "") + esc(r.label) + '</span><span class="tdysub">' + esc(r.sub) + "</span></span>";
@@ -2778,7 +2785,7 @@ export function startApp(env){
         var ctl = tdyCtlHtml(r, i);
         return '<li class="tdyli">' + row + (ctl ? '<span class="tdyctl">' + ctl + "</span>" : "") + "</li>";
       }).join("") + "</ul>";
-      h += '<p class="note">自分で書いた項目の丸は<a href="../anki-cards/">勉強ホーム</a>で付けます。ここで足した項目と時間は勉強ホームの今日やることにも出ます。</p>';
+      h += '<p class="note">自分で書いた項目の丸は<a href="../anki-cards/">勉強ホーム</a>で付けます。ここで追加した項目と時間は勉強ホームの今日やることにも出ます。</p>';
     }
     box.innerHTML = h; box.hidden = false; S.tdyRows = rows;
     if (TDY.edit) { var ni = $("tdyIn"); if (ni && (focused || TDY.editFocus)) { ni.focus(); TDY.editFocus = false; } }
@@ -2793,7 +2800,7 @@ export function startApp(env){
   function tdyAdd(it){
     if (!it) return;
     var en = kyotsuEntry(it);
-    tdyWrite(function(raw){ return todayAdd(raw, en); }, "今日やることに足しました：" + en.label);
+    tdyWrite(function(raw){ return todayAdd(raw, en); }, "今日やることに追加しました：" + en.label);
   }
   /* 行を押したとき：解き直しはその科目の復習の画面、回は今日まだ解いていないノルマの大問（通しの回は時間を測り始めないよう、その科目の一覧） */
   function tdyGo(r){
@@ -2863,7 +2870,7 @@ export function startApp(env){
     $("aiText").value = txt; $("aiBox").hidden = false; aiBtnShow(true);
   }
   /* 勉強ホームの学習状況と同じく、閉じているときは青い「作る」、開いているときは白い「閉じる」 */
-  function aiBtnShow(open){ var b = $("aiBtn"); b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "閉じる" : "作る"; b.classList.toggle("pri", !open); }
+  function aiBtnShow(open){ var b = $("aiBtn"); b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "閉じる" : "作成"; b.classList.toggle("pri", !open); }
   $("aiBtn").addEventListener("click", function(){ if ($("aiBox").hidden) aiOpen(); else { $("aiBox").hidden = true; aiBtnShow(false); } });
   $("aiCopy").addEventListener("click", function(){
     var ta = $("aiText"), done = function(){ toast("コピーしました。AIの入力欄に貼り付けてください"); };
@@ -2938,6 +2945,7 @@ export function startApp(env){
     document.querySelectorAll("#nav button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.v === navv)); });
     $("v-t").hidden = v !== "t"; $("v-x").hidden = v !== "x"; $("v-y").hidden = v !== "y"; $("v-r").hidden = v !== "r"; $("v-l").hidden = v !== "l";
     $("paper").hidden = !((v === "x" || v === "y") && S.sess);
+    $("saveNote").hidden = v === "x" || v === "y";
     setDrawer(S.drOpen);
     renderToday();
     if (v === "t") { renderGrid(); renderFilter(); renderDGrid(); setHash("t"); }
