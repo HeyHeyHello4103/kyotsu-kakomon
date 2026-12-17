@@ -39,7 +39,7 @@ export function setupAccount({ user, member, keyDoc, spectate = null }) {
   };
   $('acctWho').textContent = spectate
     ? `${spectate.name}さんの画面を見るだけで開いています（ここで操作しても保存されません）。ログインは ${user.email}（管理者）です`
-    : `${user.email}${member.role === 'admin' ? '（管理者）' : ''} でログインしています`;
+    : `${user.email}${member.role === 'admin' ? '（管理者）' : ''} でログイン中`;   // 勉強ホームの「○○ でログイン中」と同じ言い方（2026-12-17）
   // 見るだけモード（src/spectate.js）：書き込む操作（取り込み・招待コード・鍵）は出さない。書き出しは見る人の記録を書き出す
   const recUid = spectate ? spectate.uid : user.uid;
   if (spectate) $('impGo').closest('section').hidden = true;
