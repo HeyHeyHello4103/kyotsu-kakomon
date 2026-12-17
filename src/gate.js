@@ -64,7 +64,7 @@ export function showLoading(text = '読み込んでいます…') {
 export function showLogin() {
   let mode = 'in';
   body().innerHTML = `
-    <p class="note">登録した人だけが使えます。ログインすると、どの端末からでも続きから解けます。</p>
+    <p class="note">ログインすると、どの端末からでも続きから学習できます</p>
     <button type="button" class="btn gfull" id="gGoogle">${GOOGLE_ICON}<span>Googleでログイン</span></button>
     <div class="gor">またはメールアドレスで</div>
     <div class="seg gseg" role="group" aria-label="ログインか新規登録か">
