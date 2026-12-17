@@ -90,7 +90,7 @@
   <section id="v-t" class="view">
     <!-- 一覧の点数（大問のマス・合計・色）を初回の結果で出すか、最新の結果で出すか。記録の画面の「正答率の数え方」と同じ設定（ktx:lb。はじめは初回。2026-12-16） -->
     <div class="tvhead"><div class="legend" id="tLegend"></div><span class="bar2 lbasis"><span class="lbk" id="tBasisK">点数</span><span class="seg" id="tBasis" role="group" aria-labelledby="tBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></span></div>
-    <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span id="tFoldT">2022〜2026年（60分通し）</span><span class="arr" aria-hidden="true">▼</span></button></h2>
+    <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span class="arr" aria-hidden="true">▽</span><span id="tFoldT">2022〜2026年（60分通し）</span></button></h2>
     <div class="tblwrap" id="tGridW" hidden><table class="grid" id="tGrid"></table></div>
     <h2 id="dH">2021年以前（設問別）</h2>
     <div class="bar2"><button type="button" class="tb" id="fToggle" aria-expanded="false">分野で絞り込む</button></div>
@@ -207,14 +207,16 @@
     <div class="bars" id="lProg"></div>
     <!-- AIに渡す学習記録：勉強ホームの学習状況と同じく、いちばん下に「枠＋説明＋作る」 -->
     <section class="aiexp" aria-labelledby="aiH">
-      <div class="aihead"><h2 id="aiH">AIに渡す学習記録</h2><button type="button" class="tb pri" id="aiBtn" aria-expanded="false" aria-controls="aiBox">作る</button></div>
-      <p class="note">全科目の記録を、ChatGPT・Claude などのAIにそのまま貼って読める文章にします（記録の取り込みには使えません。取り込み用はアカウントの「書き出す」です）。暗記カードと過去問セットの記録は、勉強ホームの学習状況から出せます。</p>
+      <div class="aihead"><h2 id="aiH">AIに渡す学習記録</h2><button type="button" class="tb pri" id="aiBtn" aria-expanded="false" aria-controls="aiBox">作成</button></div>
+      <p class="note">全科目の記録を、ChatGPT・Claude などのAIにそのまま貼って読める文章にします（記録の取り込みには使えません。取り込み用はアカウントの「書き出す」です）。暗記カードの記録は、各カードのページのいちばん下の「記録を書き出す」から出せます。</p>
       <div id="aiBox" hidden>
         <textarea id="aiText" readonly spellcheck="false" rows="12" aria-label="AIに渡す学習記録"></textarea>
         <div class="aiacts"><button type="button" class="btn" id="aiCopy">コピー</button><button type="button" class="btn sub2" id="aiSave">ファイルで保存</button></div>
       </div>
     </section>
   </section>
+  <!-- ページのいちばん下の一言（勉強ホームのどのページとも同じ。docs/DESIGN.md。問題を解く画面では出さない） -->
+  <p class="savenote" id="saveNote">記録はアカウントに保存され、どの端末からでも続きができます</p>
 </div>
 
 <button type="button" class="fab" id="openAns" hidden aria-label="マークの欄をひらく" title="マークの欄をひらく">◀</button>
@@ -226,7 +228,7 @@
     <button type="button" class="szb" id="szZoom" title="この資料を画面いっぱいに出して拡大する">拡大</button>
     <button type="button" class="szb" id="szGo" title="冊子のこの資料の所へ移る">元の場所</button>
     <button type="button" class="szb" id="szDel" hidden title="この切り取りを消す">消す</button>
-    <button type="button" class="szb" id="szCut" aria-pressed="false" title="ページの一部を切り取って、この小窓に足す">切り取る</button>
+    <button type="button" class="szb" id="szCut" aria-pressed="false" title="ページの一部を切り取って、この小窓に追加">切り取る</button>
     <button type="button" class="szb szhide" id="szHide" title="小窓をたたむ（「資料」のつまみだけ残る）" aria-label="小窓をたたむ">－</button>
   </div>
   <p class="szhint" id="szHint" hidden></p>
@@ -275,12 +277,12 @@
     </section>
     <section class="acct-sec" id="acctInv" hidden>
       <h3>招待コード（管理者）</h3>
-      <p class="note">このコードを知っている人は、ログインしたあと自分で利用者として登録できます（勉強ホームの和文英訳 復習カードも使えるようになります）。もう使わないコードは「止める」を押してください。止めても、登録済みの人はそのまま使えます。</p>
+      <p class="note">このコードを知っている人は、ログインしたあと自分で利用者として登録できます（勉強ホームの英語 復習カードも使えるようになります）。もう使わないコードは「止める」を押してください。止めても、登録済みの人はそのまま使えます。</p>
       <ul class="invlist" id="invList"></ul>
       <div class="invnew">
         <input type="text" id="invCode" aria-label="新しい招待コード" spellcheck="false" autocapitalize="off" autocomplete="off">
         <input type="text" id="invNote" aria-label="メモ" placeholder="メモ（例：高校の友人）" maxlength="60" autocomplete="off">
-        <button type="button" class="btn" id="invMake">作る</button>
+        <button type="button" class="btn" id="invMake">作成</button>
       </div>
       <p class="note" id="invMsg" role="status"></p>
     </section>
