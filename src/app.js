@@ -2381,7 +2381,11 @@ export function startApp(env){
     var tRange = tys.length ? Math.min.apply(null, tys) + "〜" + Math.max.apply(null, tys) + "年" + (tx.some(function(e){ return e.ses === "試作問題"; }) ? "・試作問題" : "") : "2022〜2026年";
     var dRange = ys.length ? Math.min.apply(null, ys) + "〜" + Math.max.apply(null, ys) + "年" : "";
     /* 通しの見出しの年は、どの科目も通しに入っている回から作る（倫理・政経は 2025〜2026年） */
-    $("tFoldT").textContent = tRange + (k ? "（大問ごとに時間を測る）" : "（" + (mins.length ? mins.join("・") : "60") + "分通し）");
+    /* 年の範囲とかっこの中をそれぞれ1かたまりにして、かっこの前で折り返す（スマホで「（大」「問ごと…」と途中で切れないように。2026-12-17） */
+    var tParts = [tRange, k ? "（大問ごとに時間を測る）" : "（" + (mins.length ? mins.join("・") : "60") + "分通し）"].map(function(t){
+      var sp = document.createElement("span"); sp.className = "nobr"; sp.textContent = t; return sp;
+    });
+    $("tFoldT").replaceChildren(tParts[0], tParts[1]);
     /* 通しの回も設問別・大問別で解けるので、見出しの年は設問別・大問別の回から作る */
     $("dH").textContent = S.subj === "joho" ? "大問別（判断の根拠つき）" : (dRange || "2021年以前") + (b ? "（大問別）" : "（設問別）");
     $("tHistH").textContent = k ? "時間を測った結果" : "通しの結果";
