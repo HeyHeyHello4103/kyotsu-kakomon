@@ -41,7 +41,7 @@ function build() {
     <label class="tsl"><span>設問</span><select id="tsQ"></select></label>
     <label class="tsl"><span>どこが違うか</span><select id="tsKind">${KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
     <label class="tsl"><span>内容</span><textarea id="tsText" rows="5" maxlength="${MAXTEXT}" placeholder="例：問3の正解は③ではなく④だと思います。理由は…"></textarea></label>
-    <p class="note">回・大問・設問・開いていたページは自動で付きます。名前やメールは送られません。送った文は、サイトを直すときに読めるよう管理者とAIが読む置き場に入るので、個人のことは書かないでください。</p>
+    <p class="note">名前やメールは送られません。個人のことは書かないでください。</p>
     <div class="acts"><span class="sp"></span><button type="button" class="btn" id="tsSend">送る</button></div>
     <p class="note tsmsg" id="tsMsg" role="status"></p>
   </div>`;
@@ -165,7 +165,7 @@ export async function setupTeisei() {
   sec.className = 'acct-sec';
   sec.id = 'acctTs';
   sec.innerHTML = `<details id="tsAdm"><summary><h3>届いた訂正（管理者）</h3></summary>
-    <p class="note">利用者が冊子の画面の「訂正」から送ったものです。AIに「訂正を反映して」と頼むと、まだ済みにしていないものを読んで直します。AIが直したものは、管理者がサイトを開いたときに自動で済みになります。</p>
+    <p class="note">AIに「訂正を反映して」と頼むと直します。</p>
     <div class="acts"><button type="button" class="tb" id="tsReload">読み直す</button><button type="button" class="tb" id="tsCopy">AIに渡す文をコピー</button></div>
     <p class="note" id="tsAMsg" role="status"></p>
     <ul class="tslist" id="tsList"></ul></details>`;
