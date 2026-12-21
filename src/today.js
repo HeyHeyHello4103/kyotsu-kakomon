@@ -132,7 +132,7 @@ export function fmtMins(m) {
  */
 export function todayRows(list, sum, day, subjOf) {
   return list.map((e) => {
-    if (e.k === 'free') return { id: e.id, k: 'free', label: e.label, sub: '自分で書いた項目 ・ 済みはホームの丸で付けます', done: e.done, mins: e.mins, p: e.p, open: null };
+    if (e.k === 'free') return { id: e.id, k: 'free', label: e.label, sub: '済みはホームの丸で付けます', done: e.done, mins: e.mins, p: e.p, open: null };
     const st = kyotsuState(sum, e, day);
     const redo = isKyRedo(e.key);
     const what = redo ? '問題数' : '大問数';

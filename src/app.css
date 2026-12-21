@@ -655,5 +655,3 @@ button.tdymb{cursor:pointer;background:var(--paper);color:var(--accent);border-c
 .tdyoa{display:flex;align-items:center;justify-content:flex-end;gap:10px}
 .tdyoa .tb[disabled]{opacity:.45}
 
-/* ページのいちばん下の「記録はアカウントに保存され…」（勉強ホームの .save-note と同じ：12px・文字3・中央。2026-12-17 見た目の統一） */
-.savenote{margin:24px 0 0;font-size:12px;color:var(--faint);text-align:center}

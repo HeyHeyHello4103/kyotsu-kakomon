@@ -916,7 +916,7 @@ export function startApp(env){
     if (!on) { szCutOff(); szPlace(); return; }
     if (S.szSel >= items.length) S.szSel = Math.max(0, items.length - 1);
     var cur = items[S.szSel];
-    if (!S.szCut) szHint(items.length ? "" : "この大問には、いくつかの問で使う資料の登録がありません。「切り取る」で、ページの一部をこの小窓に出せます（この端末だけに保存）。");
+    if (!S.szCut) szHint(items.length ? "" : "資料の登録がありません。「切り取る」でページの一部を出せます。");
     $("szTabs").innerHTML = items.map(function(x, i){
       var q = x.q && x.q.length ? "<small>" + x.q.map(function(n){ return "問" + n; }).join("・") + "</small>" : "";
       return '<button type="button" class="szt" data-szsel="' + i + '" aria-pressed="' + (i === S.szSel) + '">' + esc(x.n) + q + "</button>";
@@ -1045,7 +1045,7 @@ export function startApp(env){
     if (szMine(c).length >= SZMAX) { szHint("切り取りは1つの大問に " + SZMAX + " つまでです。いらないものを × で消してください。"); return; }
     S.szCut = true; document.body.classList.add("sz-cut");
     var b = $("szCut"); b.setAttribute("aria-pressed", "true"); b.textContent = "やめる";
-    szHint("小窓に出したい範囲を、ページの上で斜めにドラッグして囲んでください。");
+    szHint("出したい範囲をドラッグで囲んでください。");
   });
   function szPt(e, pg){ var r = pg.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
   function szBoxOf(g){ return [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1]), Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])]; }
@@ -1692,7 +1692,7 @@ export function startApp(env){
       h += '<div class="res"><span>得点 <span class="big">' + t.got + "／" + t.max + "</span></span>" + '<span class="rsflag" id="rsf"' + (rs ? ">解き直し " + md(rs.due) + "〜" : " hidden>") + "</span></div>";
       var hr = S.rec[d.qs[0]], hl0 = hr && hr.hist.length ? hr.hist[hr.hist.length - 1] : null, tg0 = tgtD(e, d);
       if (hl0 && hl0.el) h += '<p class="mline tmres' + (hl0.el > tg0 ? " over" : "") + '">' + esc(tmLine(hl0.el, tg0)) + "</p>";
-      h += '<p class="ghelp">設問ごとの判断の根拠に、自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×をつけてください。</p>';
+      h += '<p class="ghelp">' + GHELP + '</p>';   /* 大問別は根拠の説明をここに1回だけ（設問ごとには出さない。2026-12-21 説明文の点検） */
     }
     d.qs.forEach(function(id, i){
       var q = S.Q[id], r = (!s.fresh && getRec(id)) || newRec(), sm = qScore(q, {});
@@ -2104,6 +2104,7 @@ export function startApp(env){
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
   }
+  var GHELP = "同じ根拠で判断できたら○、できなかった・怪しかったら×";   /* 判断の根拠の○×の説明（設問別・大問別で同じ1行） */
   function groundsHtml(q, r){
     var sf = S.sess && S.sess.type === "b" ? "-" + q.id : "";   /* 大問別では1画面に設問がいくつも並ぶので id を分ける */
     var G = kkOf(q.id), h = '<section class="blk" id="gblk' + sf + '"><h3>判断の根拠';
@@ -2112,7 +2113,8 @@ export function startApp(env){
     var c = oxCount(r);
     var st = qState(q.id);
     h += '<span class="gcnt" id="gcnt' + sf + '">印 ' + (c.o + c.x) + " / " + G.g.length + '</span><span class="gres s-' + st + '" id="gres' + sf + '">この問 ' + esc(QST[st]) + "</span></h3>";
-    h += '<p class="ghelp">自分も同じ根拠で判断できていたら○、できていなかった・怪しかったら×。正解でも×があると、この問は△（黄）になります。</p><ol class="gl">';
+    if (!sf) h += '<p class="ghelp">' + GHELP + '</p>';   /* 大問別（sf あり）は上に1回だけ出している */
+    h += '<ol class="gl">';
     var ex = S.EX[q.e], mcCtx = { ref:exFull(ex) + " 第" + q.d + "問 " + qLab(q), h:isB(ex) ? "b-" + q.e + "-" + q.d : "q-" + q.id };   /* ×を付けた根拠の「カードにする」（src/mcard.js） */
     G.g.forEach(function(t, i){
       var m = r.ox[i] || "";
@@ -2462,7 +2464,7 @@ export function startApp(env){
     $("rLater").innerHTML = later.length ? later.map(function(g){ var dd = g[1].map(function(id){ return rsOf(S.rec[id]).due; }).sort()[0]; return rrowB(g[0], g[1], md(dd) + "〜"); }).join("") : '<li class="note">まだありません。</li>';
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     S.RQ = null; var M = RQ(), gs = groupB(Object.keys(M).sort(rvCmp(M)));   /* 大問の並びは、いちばん×につながる問の順 */
-    $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordFrom)) + " の類題"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
+    $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : gs.length ? gs.map(function(g){ var fr = []; g[1].forEach(function(id){ M[id].from.forEach(function(f){ if (fr.indexOf(f) < 0) fr.push(f); }); }); return rrowB(g[0], g[1], "", fromText(fr.sort(ordFrom)) + " の類題"); }).join("") : '<li class="note">まだありません。</li>';
     var ok = groupB(okKeys());   /* 大問の並びは、その大問でいちばん新しく正解した順 */
     $("rOk").innerHTML = ok.length ? ok.map(function(g){ return rrowB(g[0], g[1], okText(g[1].map(okLast).sort().pop())); }).join("") : '<li class="note">まだありません。</li>';
   }
@@ -2475,7 +2477,7 @@ export function startApp(env){
     $("rvH").hidden = false; $("rvNote").hidden = false; $("rRv").hidden = false;
     {
       S.RQ = null; var M = RQ(), ks = Object.keys(M).sort(rvCmp(M));
-      $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : ks.length ? ks.map(function(k){ return rrowQ(k, "").replace('</span><span class="rd">', '<span class="rvfrom">' + esc(fromText(M[k].from)) + " の類題</span></span><span class=\"rd\">"); }).join("") : '<li class="note">まだありません。間違えた問が増えると、いくつもの間違いの復習になる問に印が付きます。</li>';
+      $("rRv").innerHTML = !S.REV ? '<li class="note">読み込んでいます…</li>' : ks.length ? ks.map(function(k){ return rrowQ(k, "").replace('</span><span class="rd">', '<span class="rvfrom">' + esc(fromText(M[k].from)) + " の類題</span></span><span class=\"rd\">"); }).join("") : '<li class="note">まだありません。</li>';
     }
     var ok = okKeys();
     $("rOk").innerHTML = ok.length ? ok.map(function(k){ return rrowQ(k, okText(okLast(k))); }).join("") : '<li class="note">まだありません。</li>';
@@ -2531,7 +2533,8 @@ export function startApp(env){
     $("lStats").innerHTML = '<div class="stat"><div class="k">解いた問<span>（' + (bSubj(S.subj) ? "大問別" : "設問別") + '）</span></div><div class="v">' + dn.length + "<small>/ " + dq.length + "</small></div></div>" +
       '<div class="stat"><div class="k">初回で正解</div><div class="v">' + pc(fo) + "</div></div>" +
       '<div class="stat"><div class="k">最新が正解</div><div class="v">' + pc(ok) + "</div></div>";
-    $("lNote").textContent = "「初回で正解」ははじめて解いたときの結果、「最新が正解」は解き直しの結果も入れて数えた割合です。" + (dn.length ? "初回は正解でなく、解き直して正解した問：" + up + "問" : "");
+    $("lNote").textContent = dn.length ? "初回は正解でなく、解き直して正解した問：" + up + "問" : "";   /* 「初回で正解」「最新が正解」の説明は出さない（2026-12-21 説明文の点検） */
+    $("lNote").hidden = !dn.length;
     var first = S.lb === "f", resOf = first ? firstOf : latestOf;
     syncBasis();
     $("lFieldsH").textContent = "分野ごとの正答率（" + (first ? "初回" : "最新") + "の結果）";
@@ -2693,7 +2696,7 @@ export function startApp(env){
     var B = kyotsuBrowse(ps, have);
     /* 題名と「閉じる」の置き方は勉強ホームの「今日やることに追加」と同じ（題名は上、閉じるは下に横いっぱい。2026-12-17 見た目の統一） */
     var h = '<div class="tdyadd" id="tdyAdd"><b class="tdyaddt">今日やることに追加</b>', X = '<button type="button" class="tb tdyaddx" id="tdyAddX">閉じる</button>';
-    if (!B.length) return h + '<p class="note">科目の記録がまだありません。一度解くと、次の回と年度から選べるようになります。</p>' + X + '</div>';
+    if (!B.length) return h + '<p class="note">科目の記録がまだありません。一度解くと選べます。</p>' + X + '</div>';
     var cur = B.filter(function(b){ return b.s === TDY.sel; })[0] || B.filter(function(b){ return b.s === S.subj; })[0] || B.filter(function(b){ return b.pick.length; })[0] || B[0];
     var mc = cur.modes.filter(function(m){ return m.g === TDY.mode; })[0] || cur.modes[0];
     S.tdyPick = { pick:cur.pick, list:mc ? mc.list : [] };
@@ -2741,7 +2744,7 @@ export function startApp(env){
     }).join("") + "</ol>";
     var t = tdyOffTotal(o);
     h += '<div class="tdyoa"><span class="tdyn" id="tdyoT">合計 ' + esc(fmtMins(t)) + '</span><button type="button" class="tb pri" id="tdyOffGo"' + (all ? "" : " disabled") + ">決める</button></div>";
-    h += '<p class="note">○×を全部選ぶと決められます。' + (o.own ? "時間は目安です。変えるとノルマも変わります。" : "決めた項目は勉強ホームの今日やることにも入ります。") + (o.other ? "共通テスト以外の案は勉強ホームで決めます。" : "") + "</p></div>";
+    h += (o.other ? '<p class="note">共通テスト以外の案は勉強ホームで決めます。</p>' : "") + "</div>";   /* ほかの説明は出さない（「決める」は全部選ぶまで押せない。2026-12-21 説明文の点検） */
     return h;
   }
   function renderToday(){
@@ -2785,7 +2788,7 @@ export function startApp(env){
         var ctl = tdyCtlHtml(r, i);
         return '<li class="tdyli">' + row + (ctl ? '<span class="tdyctl">' + ctl + "</span>" : "") + "</li>";
       }).join("") + "</ul>";
-      h += '<p class="note">自分で書いた項目の丸は<a href="../anki-cards/">勉強ホーム</a>で付けます。ここで追加した項目と時間は勉強ホームの今日やることにも出ます。</p>';
+      /* 「自分で書いた項目の丸は勉強ホームで」の一言は出さない（その行の小さな文字に書いてある。2026-12-21 説明文の点検） */
     }
     box.innerHTML = h; box.hidden = false; S.tdyRows = rows;
     if (TDY.edit) { var ni = $("tdyIn"); if (ni && (focused || TDY.editFocus)) { ni.focus(); TDY.editFocus = false; } }
@@ -2945,7 +2948,6 @@ export function startApp(env){
     document.querySelectorAll("#nav button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.v === navv)); });
     $("v-t").hidden = v !== "t"; $("v-x").hidden = v !== "x"; $("v-y").hidden = v !== "y"; $("v-r").hidden = v !== "r"; $("v-l").hidden = v !== "l";
     $("paper").hidden = !((v === "x" || v === "y") && S.sess);
-    $("saveNote").hidden = v === "x" || v === "y";
     setDrawer(S.drOpen);
     renderToday();
     if (v === "t") { renderGrid(); renderFilter(); renderDGrid(); setHash("t"); }

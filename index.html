@@ -188,10 +188,9 @@
     <h2>解き直しの予定</h2>
     <ul class="rlist" id="rLater"></ul>
     <h2 id="rvH">類題で復習する問</h2>
-    <p class="note" id="rvNote">通し演習や設問別で間違えた問と、同じテーマ・同じ考え方の過去の問です。いくつもの間違いの復習になる問に「復習」の印が付きます。答えが違った問（×）を、根拠だけが怪しかった問（△）より先に出します。</p>
+    <p class="note" id="rvNote">間違えた問と同じテーマの過去問です。</p>
     <ul class="rlist" id="rRv"></ul>
     <h2>解き直して正解した問</h2>
-    <p class="note">一度解き直しに入った問のうち、解き直して答えも根拠も全部○になった問です。新しく正解した順に並べます。</p>
     <ul class="rlist" id="rOk"></ul>
   </section>
 
@@ -208,15 +207,14 @@
     <!-- AIに渡す学習記録：勉強ホームの学習状況と同じく、いちばん下に「枠＋説明＋作る」 -->
     <section class="aiexp" aria-labelledby="aiH">
       <div class="aihead"><h2 id="aiH">AIに渡す学習記録</h2><button type="button" class="tb pri" id="aiBtn" aria-expanded="false" aria-controls="aiBox">作成</button></div>
-      <p class="note">全科目の記録を、ChatGPT・Claude などのAIにそのまま貼って読める文章にします（記録の取り込みには使えません。取り込み用はアカウントの「書き出す」です）。暗記カードの記録は、各カードのページのいちばん下の「記録を書き出す」から出せます。</p>
+      <p class="note">全科目の記録を、AIに貼って読める文章にします。</p>
       <div id="aiBox" hidden>
         <textarea id="aiText" readonly spellcheck="false" rows="12" aria-label="AIに渡す学習記録"></textarea>
         <div class="aiacts"><button type="button" class="btn" id="aiCopy">コピー</button><button type="button" class="btn sub2" id="aiSave">ファイルで保存</button></div>
       </div>
     </section>
   </section>
-  <!-- ページのいちばん下の一言（勉強ホームのどのページとも同じ。docs/DESIGN.md。問題を解く画面では出さない） -->
-  <p class="savenote" id="saveNote">記録はアカウントに保存され、どの端末からでも続きができます</p>
+  <!-- 「記録はアカウントに保存され…」の一言は出さない（2026-12-21 説明文の点検。保存できないときは上の #saveInfo が知らせる。docs/DESIGN.md） -->
 </div>
 
 <button type="button" class="fab" id="openAns" hidden aria-label="マークの欄をひらく" title="マークの欄をひらく">◀</button>
@@ -256,7 +254,6 @@
     <p class="note" id="acctWho"></p>
     <section class="acct-sec">
       <h3>表示</h3>
-      <p class="note">勉強ホーム・暗記カード・受験の羅針盤と共通です。</p>
       <div class="seg" id="themeSeg" role="group" aria-label="表示の明るさ">
         <button type="button" data-t="light" aria-pressed="false">ライト</button>
         <button type="button" data-t="dark" aria-pressed="false">ダーク</button>
@@ -265,19 +262,19 @@
     </section>
     <section class="acct-sec">
       <h3>記録を取り込む</h3>
-      <p class="note">アーティファクト版の「記録」の画面で「記録を書き出す」を押して出てきた文字を貼り付けるか、書き出したファイルを選んでください。今ある記録より新しいものだけを入れます。</p>
+      <p class="note">「書き出す」で保存したファイルか文字を入れます（新しい記録だけ入ります）。</p>
       <textarea id="impText" rows="4" placeholder="ここに貼り付け" spellcheck="false"></textarea>
       <div class="acts"><label class="btn sub2 file">ファイルを選ぶ<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label><button type="button" class="btn" id="impGo">取り込む</button></div>
       <p class="note" id="impMsg" role="status"></p>
     </section>
     <section class="acct-sec">
       <h3>記録を書き出す</h3>
-      <p class="note">控えとして、自分の記録をファイルに保存します。上の「記録を取り込む」で戻せます。</p>
+      <p class="note">記録の控えをファイルに保存します。</p>
       <div class="acts"><button type="button" class="btn sub2" id="expGo">書き出す</button></div>
     </section>
     <section class="acct-sec" id="acctInv" hidden>
       <h3>招待コード（管理者）</h3>
-      <p class="note">このコードを知っている人は、ログインしたあと自分で利用者として登録できます（勉強ホームの英語 復習カードも使えるようになります）。もう使わないコードは「止める」を押してください。止めても、登録済みの人はそのまま使えます。</p>
+      <p class="note">このコードで自分で登録できます（止めても登録済みの人はそのまま）。</p>
       <ul class="invlist" id="invList"></ul>
       <div class="invnew">
         <input type="text" id="invCode" aria-label="新しい招待コード" spellcheck="false" autocapitalize="off" autocomplete="off">
@@ -288,7 +285,7 @@
     </section>
     <section class="acct-sec" id="acctAdmin" hidden>
       <h3>問題データの鍵（管理者）</h3>
-      <p class="note">問題冊子の画像と問題データを暗号化している鍵です。新しい回を足すときに使います。人に見せないでください。</p>
+      <p class="note">問題データの鍵です。人に見せないでください。</p>
       <div class="acts"><button type="button" class="tb" id="keyShow">鍵を表示</button></div>
       <code class="keyval" id="keyVal" hidden></code>
     </section>
