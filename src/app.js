@@ -12,6 +12,9 @@
     大問ずつ解く科目（国語・英語・リスニング・数学・情報・公共，政治・経済）の通しの回には bd:1（isB）。通し演習はそのまま残り、記録も別
     （通しは t・dr、設問別・大問別は q。書き込みのキーも t-… と q-…・b-… で分かれる）。問ごとの最新の結果は、通しと設問別・大問別の新しい方（latestOf）。
     一覧の設問別・大問別の表も、通しで解いた結果を入れて数える（2026-12-22 から。友人の声「進捗統合してもよくないすか」。通しの表は時間を測った結果だけのまま）。
+    通しを採点すると、各問の結果を設問別・大問別の記録（q）にも写す（2026-12-22 から。友人の声「通しって解きなおし演習に入らなくないすか」。copyAtt、決まりは src/redo.js の applyTimed）。
+    点を落とした問は設問別と同じく解き直しに入り、合っていた問も設問別で開いて「前回の結果を見る」から根拠の○×を付けられる。通しの得点（t）は変えない。
+    公開より前に採点した通しも、開いたときに一度だけ写す（backfillAtt。尾田さんがカードで選んだ）。写した通しには cp を付ける。
     通しの回の判断の根拠は data/kk にある回だけ（情報・公共，政治・経済・地理、2026-12-11 から化学・物理・生物、2026-12-17 から日本史、2026-12-18 から国語の漢文も、2026-12-21 から公共，倫理の倫理（第3〜6問）と英語（リーディング）と国語の現代文と数学ⅠA・数学ⅡB／ⅡBC（どちらも2022〜2026年の本試・追試と試作問題）と旧課程の倫理（2012〜2025年の本試・追試）も（国語は古文・漢文とあわせて全大問）。ほかの科目は順に足す。ないと「準備中」と出る）。
   問題：data/q.json（サイトでは public/enc/data/q.json.bin に暗号化して置き、env.fetchPlain で復号して読む）（exams：回・大問・ページ・正解と配点、qs：設問ごとの位置・解答番号・分野）。
         問題冊子のページ画像は img/<回>.webp に1回分をつなげて入れ、pages の [位置, 長さ, 縦横比] で切り出す。
@@ -95,12 +98,13 @@
         情報は通し（mode "t"）で、bd:1 があるので大問別（判断の根拠つき）でも解ける（isB）。冊子に空欄の枠があるので、設問の印は冊子に重ねない。
         分野の id は数学ⅠAが ma-、ⅡBCが mb-、情報が jo-。類題は data/rev_x.json・rev_y.json・rev_j.json。
 */
-import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst } from "./redo.js";
+import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { openZoom, cropBox } from "./zoom.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
+import { spectating } from "./spectate.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
@@ -264,7 +268,9 @@ export function startApp(env){
   function cleanAtt(d){
     if (!d || typeof d !== "object" || typeof d.e !== "string" || !S.EX[d.e]) return null;
     var P = {}; if (d.picks && typeof d.picks === "object") Object.keys(d.picks).forEach(function(k){ var v = String(d.picks[k]); if (DIGV.indexOf(v) >= 0) P[k] = v; });
-    return { id:String(d.id || ""), e:d.e, dais:Array.isArray(d.dais) ? d.dais.map(Number).filter(function(x){ return x > 0; }) : [], picks:P, el:+d.el || 0, at:String(d.at || ""), ts:+d.ts || 0 };
+    var a = { id:String(d.id || ""), e:d.e, dais:Array.isArray(d.dais) ? d.dais.map(Number).filter(function(x){ return x > 0; }) : [], picks:P, el:+d.el || 0, at:String(d.at || ""), ts:+d.ts || 0 };
+    if (d.cp) a.cp = 1;   /* 採点したときに設問別・大問別の記録にも写した（copyAtt。2026-12-22 から） */
+    return a;
   }
   /* 通しの途中の記録。保存先から届くデータは書き換えできない（凍結された）オブジェクトなので、必ず作り直してから使う */
   function cleanDr(x){
@@ -611,7 +617,7 @@ export function startApp(env){
   function freshBar(s){
     if (!s.fresh) return "";
     var r = S.rec[sessIds(s)[0]], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
-    return '<div class="archbar" id="freshBar"><span>前回' + (h && h.d ? "（" + md(h.d) + "）" : "") + "の答えと書き込みは隠しています</span>" +
+    return '<div class="archbar" id="freshBar"><span>前回' + (h && h.d ? "（" + md(h.d) + (h.src === "t" ? " 通し" : "") + "）" : "") + "の答えと書き込みは隠しています</span>" +
       '<button type="button" class="tb" id="gSee">前回の結果を見る</button></div>';
   }
   function freshStart(){
@@ -1681,9 +1687,9 @@ export function startApp(env){
   }
   function bHistLine(d){
     var by = {};
-    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r) return; r.hist.forEach(function(x){ var o = by[x.a] || (by[x.a] = { d:x.d, got:0, max:0 }); o.got += x.got; o.max += x.max; if (x.d > o.d) o.d = x.d; }); });
+    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r) return; r.hist.forEach(function(x){ var o = by[x.a] || (by[x.a] = { d:x.d, got:0, max:0, t:true }); o.got += x.got; o.max += x.max; if (x.d > o.d) o.d = x.d; if (x.src !== "t") o.t = false; }); });
     var ks = Object.keys(by).map(Number).sort(function(a, b){ return a - b; }).slice(-6);
-    return ks.map(function(k){ return md(by[k].d) + " " + by[k].got + "/" + by[k].max; }).join("　");
+    return ks.map(function(k){ return md(by[k].d) + (by[k].t ? " 通し " : " ") + by[k].got + "/" + by[k].max; }).join("　");
   }
   function renderDrawerB(){
     var s = S.sess, e = S.EX[s.eid], d = daiOf(s.eid, s.d), done = bDone(d) && !s.fresh, a = bTry(d) + (s.fresh ? 1 : 0);   /* 白紙で開いたときは新しい回のように描く */
@@ -2015,12 +2021,75 @@ export function startApp(env){
     var s = S.sess, dr = curDraft(), e = S.EX[s.eid];
     var ts = Date.now(), id = s.eid + "-" + ts;
     var a = { id:id, e:s.eid, dais:s.dais.slice(), picks:Object.assign({}, dr.picks), el:dr.el, at:today(), ts:ts };
+    if (isDrill(e)) a.cp = 1;
     S.att[id] = a; dbSet("t", id, a);
+    if (a.cp) { copyAtt(e, a); S.RQ = null; renderBadge(); }
     delete S.dr[s.key]; dbDel("dr", s.key);
     var g = grade(e, a.picks, a.dais);
     S.sess.att = id; S.sess.run = false;
     renderXHead(); renderDrawer(true); $("drBody").scrollTop = 0; timerShow(); setHash("a-" + id, true);
     toast("採点しました　" + g.tot + "／" + g.max + "点");
+  }
+
+  /* 通しの結果を設問別・大問別の記録（q）にも写す（決まりは src/redo.js の applyTimed。2026-12-22 利用者の声「通しって解きなおし演習に入らなくないすか」）。
+     通しの得点（t）はそのまま。写すのは採点で数えた大問の問（選ばなかった選択問題は写さない）。返り値は点を落として解き直しに入れた問の数。
+     設問別・大問別で今の回を使っている問（大問別の科目は大問の中のどれか）は、その回の書き込みを archKey(今のキー, 今の回数) へしまってから
+     回数を1つ進めて写す。しまえるまでのあいだ（しまえなかったときも）、点を落とした問は先に解き直しへ入れておく。
+     old：公開より前の通しを写すとき（backfillAtt）。大問ごとにいちばん新しい通しだけ、設問別・大問別で同じ日かそれより後に解いた問（大問）は写さない。
+     今の回を使っている問は回数を進めず（書き込みもしまわず）、点を落とした問を解き直しに入れるだけ */
+  function copyAtt(e, a, old){
+    var B = isB(e), n = 0;
+    e.dai.forEach(function(d){
+      if (!attHas(e, a, d.n)) return;
+      if (old && attemptsOf(e.id).filter(function(x){ return attHas(e, x, d.n); })[0] !== a) return;
+      (B ? [d.qs.slice()] : d.qs.map(function(id){ return [id]; })).forEach(function(ids){
+        ids = ids.filter(function(id){ return qScore(S.Q[id], {}).max > 0; }); if (!ids.length) return;
+        if (old && ids.some(function(id){ var r = S.rec[id]; return !!r && r.hist.some(function(h){ return (h.d || "") >= a.at; }); })) return;
+        var sc = function(id){ return qScore(S.Q[id], a.picks); };
+        var put = function(id, tryNo){ var q = S.Q[id], P = {}; q.k.forEach(function(k){ if (a.picks[k] != null) P[k] = a.picks[k]; }); applyTimed(ensureRec(id), P, sc(id), a.at, addDays, tryNo); queueSave(id); };
+        if (!ids.some(function(id){ return busyRec(S.rec[id]); })) {
+          var t0 = B ? bTry(d) : 0; ids.forEach(function(id){ put(id, t0); if (sc(id).got < sc(id).max) n++; }); return;
+        }
+        ids.forEach(function(id){ if (markTimedMiss(ensureRec(id), sc(id), a.at, addDays)) { queueSave(id); n++; } });
+        if (old) return;
+        var key = B ? "b-" + e.id + "-" + d.n : "q-" + ids[0], tag = B ? bTry(d) : ensureRec(ids[0]).a;
+        var sig = function(){ return ids.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, sig0 = sig();
+        stashInk(key, tag).then(function(ok){
+          if (!ok || sig() !== sig0) return;   /* しまえなかった・そのあいだに解いた：解き直しに入れただけにしておく */
+          if (S.sess && (S.sess.type === "d" || S.sess.type === "b") && inkKeyOf(S.sess) === key) return;   /* そのあいだに開いた */
+          ids.forEach(function(id){ put(id, tag + 1); });
+          clearInkDoc(key); S.RQ = null; refreshAll(); renderBadge();
+        });
+      });
+    });
+    return n;
+  }
+  /* 公開より前に採点した通し（cp なし）を一度だけ写す（2026-12-22 尾田さんがカードで「前の通しの間違いも入れて公開」を選んだ）。
+     写したら、その回の写していない通しにはすべて cp を付けて保存する（もう写さない。古い通しを消しても、その前の通しは写さない）。
+     記録が保存先から届いて少したってから（届いたばかりの記録は、この端末に残っていた古いものの場合があるため）、
+     写す前にその通しを保存先から読み直し、別の端末ですでに写していれば（cp）写さない。読めないとき（電波がないなど）は次に開いたときに。
+     見るだけモード（src/spectate.js）では何もしない */
+  function backfillAtt(){
+    if (S.bf || spectating() || !S.data) return;
+    var cand = {};
+    Object.keys(S.att).forEach(function(k){ var a = S.att[k], e = S.EX[a.e]; if (e && e.mode === "t" && isDrill(e) && !a.cp && a.at) (cand[a.e] = cand[a.e] || []).push(a); });
+    var eids = Object.keys(cand); if (!eids.length) return;
+    S.bf = true;
+    var db = S.mode === "db" ? S.db : null;
+    Promise.all(eids.map(function(eid){
+      if (!db) return eid;
+      return db.collection("t").doc(cand[eid][0].id).get().then(function(snap){ var v = snap.exists ? snap.data() : null; return v && !v.cp ? eid : null; }, function(){ return null; });
+    })).then(function(ok){
+      if (db && S.mode !== "db") { S.bf = false; return; }   /* そのあいだにこの端末の保存に切り替わった */
+      var n = 0;
+      ok.filter(Boolean).forEach(function(eid){
+        var e = S.EX[eid], as = attemptsOf(eid).filter(function(a){ return !a.cp && a.at; });   /* 読み直すあいだに記録が届き直していてもよいように、今の記録から選び直す */
+        as.forEach(function(a){ n += copyAtt(e, a, true); });
+        as.forEach(function(a){ a.cp = 1; dbSet("t", a.id, a); });
+      });
+      S.RQ = null; refreshAll(); renderBadge();
+      if (n) toast("前の通しで点を落とした" + n + "問を、解き直しに入れました");
+    });
   }
 
   /* ---------- マークの欄 ---------- */
@@ -2093,6 +2162,7 @@ export function startApp(env){
       var wrong = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) < 0) return; d.qs.forEach(function(qid){ var r = qScore(S.Q[qid], P); if (r.got < r.max && !(d.sel && !S.Q[qid].k.some(function(k){ return P[k] != null; }))) wrong.push(qid); }); });
       h += '<p class="note">' + (wrong.length ? "点を落とした問" : "全問正解") + "</p>";
       if (wrong.length) h += '<div class="acts">' + wrong.map(function(qid){ var q = S.Q[qid]; return '<button type="button" class="tb" data-goq="' + qid + '">' + (e.per ? "" : "第" + q.d + "問 ") + esc(qLab(q)) + "</button>"; }).join("") + "</div>";
+      if (wrong.length && a.cp) h += '<p class="mline">解き直しの予定に入れました（' + esc(md(addDays(a.at, RS_DAYS))) + "〜）</p>";   /* copyAtt */
     }
     e.dai.forEach(function(d){
       if (s.dais.indexOf(d.n) < 0) return;
@@ -2148,7 +2218,7 @@ export function startApp(env){
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
     }
-    if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + " " + x.got + "/" + x.max; }).join("　")) + "</p>";
+    if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + x.got + "/" + x.max; }).join("　")) + "</p>";
     h += archBtns(prevTries(r0.hist.map(function(x){ return x.a; }), r0.a));   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
     if (recIds(q.e).length) h += '<div class="acts"><button type="button" class="tb" id="dDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
@@ -2225,7 +2295,7 @@ export function startApp(env){
     }
     if (b.id === "tSubmit") { submitTimed(); return; }
     if (b.id === "tAgain") { var a = S.att[s.att], ea = S.EX[a.e]; confirmBox("もう一度" + tgtMin(ea, a.dais) + "分で解きますか？（前回の書き込みは消さずにしまっておきます）", [{ t:"始める", f:function(){ startTimed(a.e, true, ea.per ? a.dais : null); } }, { t:"やめる", sub:true }]); return; }
-    if (b.id === "tDel") { var id = s.att; confirmBox("この結果を消しますか？元に戻せません。", [{ t:"消す", ng:true, f:function(){ delete S.att[id]; dbDel("t", id); leaveSession(); setView("t"); toast("消しました"); } }, { t:"やめる", sub:true }]); return; }
+    if (b.id === "tDel") { var id = s.att; confirmBox("この結果を消しますか？元に戻せません。" + (S.att[id] && S.att[id].cp ? "（設問別の記録に写した結果と解き直しの予定は残ります）" : ""), [{ t:"消す", ng:true, f:function(){ delete S.att[id]; dbDel("t", id); leaveSession(); setView("t"); toast("消しました"); } }, { t:"やめる", sub:true }]); return; }
     if ((b.id === "dCheck" || b.id === "bCheck") && s.fresh) { toast("マークしてから押してください"); return; }   /* 白紙で開いたまま：記録には前回のマークが残っている */
     if (b.id === "dCheck") {
       var q = S.Q[s.qid], rr = ensureRec(s.qid);
@@ -2446,8 +2516,8 @@ export function startApp(env){
     document.querySelectorAll("#cat button").forEach(function(x){ setBadge(x, cn[x.dataset.c] || 0, "sbadge"); });
   }
   function rrowQ(id, right){
-    var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
-    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? h.got + "/" + h.max : "")) + "</span></li>";
+    var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = latestOf(id);   /* 右は最新の結果（通しの方が新しければ通し） */
+    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? (h.t ? "通し " : "") + h.got + "/" + h.max : "")) + "</span></li>";
   }
   /* 国語は大問ごとにまとめて出す（押すと大問を開く） */
   function rrowB(key, ids, right, extra){
@@ -2502,6 +2572,7 @@ export function startApp(env){
   function latestOf(id){
     var q = S.Q[id], e = S.EX[q.e];
     var r = S.rec[id], hd = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
+    if (hd && hd.src === "t") hd = Object.assign({ t:1 }, hd);   /* 通しから写した結果（copyAtt）も「通し」として数える */
     if (e.mode === "t") {   /* 通しの回は最後の通し。設問別・大問別でも解ける回（qd・bd）は、そちらの記録の方が新しければそちら */
       var a = attemptsOf(e.id).filter(function(x){ return attHas(e, x, q.d); })[0];
       var r0 = a ? qScore(q, a.picks) : null, ht = r0 && r0.max ? { got:r0.got, max:r0.max, d:a.at, t:1 } : null;
@@ -2590,7 +2661,7 @@ export function startApp(env){
       });
       var dex = ex.filter(isDrill).map(function(e){
         var ids = byE[e.id] || [], done = 0, ok = 0, fst = 0;
-        ids.forEach(function(id){ var r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null; if (!h) return; done++; if (h.got >= h.max) ok++; if (fullOk(firstResult(r))) fst++; });
+        ids.forEach(function(id){ var hs = drillHist(S.rec[id]), h = hs.length ? hs[hs.length - 1] : null; if (!h) return; done++; if (h.got >= h.max) ok++; if (fullOk(firstResult(S.rec[id]))) fst++; });   /* 通しから写した結果は通しの方で数える */
         return { label:lab(e), y:e.y, total:ids.length, done:done, ok:ok, first:fst };
       });
       var ids = []; ex.forEach(function(e){ ids = ids.concat(byE[e.id] || []); });
@@ -2635,7 +2706,7 @@ export function startApp(env){
       if (!drillQ(id) || S.EX[S.Q[id].e].s !== s) return;
       var r = S.rec[id]; if (!r) return;
       var rs = rsOf(r), due = !!rs && rs.due <= t;
-      var td = r.hist.some(function(h){ return h.d === t; }) && r.hist.some(function(h){ return (h.d || "") < t; }) && (!!rs || wasRedo(r));
+      var dh = drillHist(r), td = dh.some(function(h){ return h.d === t; }) && r.hist.some(function(h){ return (h.d || "") < t; }) && (!!rs || wasRedo(r));   /* 今日の通しは解き直しに数えない */
       if (!due && !td) return;
       var q = S.Q[id], key = b ? q.e + "-" + q.d : id;
       var u = units[key]; if (!u) { u = units[key] = { n:i + 1, ms:0, t:true }; order.push(key); }
@@ -2652,11 +2723,11 @@ export function startApp(env){
       var lab = function(e){ return exLabel(e) + (multiCourse(s) ? " " + courseOf(e) : ""); };
       var drill = ex.filter(isDrill).map(function(e){
         var ids = byE[e.id] || [], done = 0, td = 0, last = "";
-        ids.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; done++;
-          if (r.hist.some(function(h){ return h.d === t; })) td++;
-          r.hist.forEach(function(h){ if (h.d > last) last = h.d; }); });
+        ids.forEach(function(id){ var hs = drillHist(S.rec[id]); if (!hs.length) return; done++;   /* 通しから写した結果は timed の方で数える */
+          if (hs.some(function(h){ return h.d === t; })) td++;
+          hs.forEach(function(h){ if (h.d > last) last = h.d; }); });
         return { id:e.id, label:lab(e), y:e.y, total:ids.length, done:done, today:td, last:last, dais:daiSum(e, function(d){
-          var hs = d.qs.map(function(id){ var r = S.rec[id]; return r && r.hist.length ? r.hist : null; });
+          var hs = d.qs.map(function(id){ var h = drillHist(S.rec[id]); return h.length ? h : null; });
           return { w:hs.every(function(h){ return !!h; }), t:hs.every(function(h){ return h && h.some(function(x){ return x.d === t; }); }) };
         }) };
       });
@@ -3067,10 +3138,10 @@ export function startApp(env){
     (async function(){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
-      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); return; }
+      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); setTimeout(backfillAtt, 500); return; }
       S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync();
       var firstQ = true, firstT = true, firstD = true;
-      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { S.recReady = true; homeSumLater(); firstRoute(); renderToday(); } };
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { if (!S.recReady) setTimeout(backfillAtt, 8000); S.recReady = true; homeSumLater(); firstRoute(); renderToday(); } };   /* 前の通しを写す（backfillAtt）は、保存先の記録が届きそろってから */
       setTimeout(firstRoute, 8000);
       var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
       /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
