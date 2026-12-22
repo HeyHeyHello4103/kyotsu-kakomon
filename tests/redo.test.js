@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS } from "../src/redo.js";
+import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist } from "../src/redo.js";
 
 // 解き直しの予定の決まり（src/redo.js）
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
@@ -107,5 +107,66 @@ describe("初回の結果（記録の画面の「初回で正解」）", () => {
     noteFirst(r, h3); r.hist.push(h3); r.hist = r.hist.slice(-2);
     expect(r.hist[0]).toBe(ok);
     expect(firstResult(r)).toEqual({ d: "2026-12-06", got: 0, max: 3 });
+  });
+});
+
+// 通しの結果を設問別・大問別の記録にも写す（2026-12-22）
+describe("通しの結果を写す", () => {
+  const blank = () => ({ a: 1, pick: {}, done: false, sc: null, hist: [], f: null, rs: null, rsm: false, wr: false, ox: {} });
+  it("今の回を使っているか（答え合わせ済み・マークの途中）", () => {
+    expect(busyRec(null)).toBe(false);
+    expect(busyRec(blank())).toBe(false);
+    expect(busyRec({ ...blank(), hist: [{ a: 1, d: TODAY, got: 0, max: 3 }] })).toBe(false);
+    expect(busyRec({ ...blank(), pick: { "1-1": "2" } })).toBe(true);
+    expect(busyRec({ ...blank(), done: true })).toBe(true);
+  });
+  it("点を落とした問は答え合わせ済みの回として写し、3日後から解き直し", () => {
+    const r = applyTimed(blank(), { "1-3": "6" }, { got: 0, max: 4 }, TODAY, addDays);
+    expect(r).toMatchObject({ a: 1, pick: { "1-3": "6" }, done: true, sc: { got: 0, max: 4 }, rs: { due: "2026-12-09" }, rsm: false, wr: true, ox: {} });
+    expect(r.hist).toEqual([{ a: 1, d: TODAY, got: 0, max: 4, src: "t" }]);
+    expect(r.f).toEqual({ d: TODAY, got: 0, max: 4 });
+  });
+  it("合っていた問は解き直しに入れない（根拠の○×はあとから付ける）", () => {
+    const r = applyTimed(blank(), { "1-1": "2" }, { got: 4, max: 4 }, TODAY, addDays);
+    expect(r.rs).toBeNull();
+    expect(r.wr).toBe(false);
+    expect(r.done).toBe(true);
+  });
+  it("回数を進めて写すと、前の回の結果は hist に残り、初回の結果は変わらない", () => {
+    const r = { ...blank(), done: true, pick: { "1-1": "2" }, sc: { got: 4, max: 4 }, ox: { 0: "o" }, hist: [{ a: 1, d: "2026-12-01", got: 4, max: 4, src: "d" }], f: { d: "2026-12-01", got: 4, max: 4 } };
+    applyTimed(r, { "1-1": "3" }, { got: 0, max: 4 }, TODAY, addDays, 2);
+    expect(r.a).toBe(2);
+    expect(r.ox).toEqual({});
+    expect(r.hist.map((h) => [h.a, h.src])).toEqual([[1, "d"], [2, "t"]]);
+    expect(r.f).toEqual({ d: "2026-12-01", got: 4, max: 4 });
+    expect(r.rs).toEqual({ due: "2026-12-09" });
+  });
+  it("hist は新しい12回分だけ", () => {
+    const r = { ...blank(), hist: Array.from({ length: 12 }, (_, i) => ({ a: i + 1, d: "2026-11-01", got: 1, max: 1, src: "d" })) };
+    applyTimed(r, {}, { got: 0, max: 1 }, TODAY, addDays, 13);
+    expect(r.hist.length).toBe(12);
+    expect(r.hist[11]).toMatchObject({ a: 13, src: "t" });
+  });
+  it("回数を進める前に、点を落とした問だけ先に解き直しへ入れる（今の予定があればそのまま）", () => {
+    const r = { ...blank(), done: true, sc: { got: 3, max: 3 }, rsm: true };
+    expect(markTimedMiss(r, { got: 3, max: 3 }, TODAY, addDays)).toBe(false);
+    expect(r.rs).toBeNull();
+    expect(markTimedMiss(r, { got: 0, max: 3 }, TODAY, addDays)).toBe(true);
+    expect(r).toMatchObject({ rs: { due: "2026-12-09" }, rsm: false, wr: true });
+    const r2 = { ...blank(), rs: { due: "2026-12-07" } };
+    markTimedMiss(r2, { got: 1, max: 3 }, TODAY, addDays);
+    expect(r2.rs).toEqual({ due: "2026-12-07" });
+  });
+  it("設問別・大問別で解いた結果だけを数える", () => {
+    expect(drillHist(null)).toEqual([]);
+    expect(drillHist({ hist: [{ src: "d", a: 1 }, { src: "t", a: 2 }, { a: 3 }] }).map((h) => h.a)).toEqual([1, 3]);
+  });
+  it("通しで落とした問を設問別で解き直して全部○なら「解き直して正解」", () => {
+    const r = applyTimed(blank(), { "1-3": "6" }, { got: 0, max: 4 }, TODAY, addDays);
+    r.a = 2; r.pick = { "1-3": "5" }; r.done = true; r.sc = { got: 4, max: 4 };
+    r.hist.push({ a: 2, d: "2026-12-09", got: 4, max: 4, src: "d" });
+    r.rs = nextRedo(4, 4, "2026-12-09", addDays, 0);
+    expect(didRedo(r)).toBe(true);
+    expect(clearedRedo(r, 0, r.rs)).toBe(true);
   });
 });

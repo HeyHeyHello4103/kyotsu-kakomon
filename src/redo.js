@@ -91,3 +91,51 @@ export function clearedRedo(r, nX, rs) {
   if (!h || !h.max || h.got < h.max) return false;
   return !(r.done && nX > 0);
 }
+
+/*
+  通しの結果を設問別・大問別の記録（q）にも写す（2026-12-22 利用者の声「通しって解きなおし演習に入らなくないすか」、
+  尾田さん「通しと設問別をおんなじ記録で管理しといて復習できるように」）。通しの得点（記録 t）はそのまま。
+  ・写した結果は、設問別で答え合わせした1回と同じ形（pick・done・sc と hist。hist の src は "t"）。根拠の○×はまだ付いていない。
+  ・解き直しの予定も設問別と同じ決まり（nextRedo）：点を落とした問は RS_DAYS 日後から。合っていた問は、
+    設問別で開いて「前回の結果を見る」から根拠の○×を付け、×があれば解き直しに入る。
+  ・設問別・大問別で解いた・解いている回があるときは、回数を1つ進めてから写す（tryNo）。書き込みは app.js が先にしまう。
+*/
+
+/** 設問別・大問別で今の回を使っているか（答え合わせ済み、またはマークの途中）。使っていなければ、回数を進めずに写せる */
+export function busyRec(r) {
+  return !!r && (!!r.done || Object.keys(r.pick || {}).length > 0);
+}
+
+/**
+ * 記録 r に通しの結果を写す。P はその問の解答番号だけのマーク、sc は qScore の結果 { got, max }、day は通しを解いた日。
+ * tryNo を渡すと回数をその値にする（回数を進めるとき・大問別で大問の回数をそろえるとき）。
+ */
+export function applyTimed(r, P, sc, day, addDays, tryNo) {
+  if (tryNo) r.a = tryNo;
+  r.pick = { ...P };
+  r.done = true;
+  r.sc = { got: sc.got, max: sc.max };
+  r.ox = {};
+  const h = { a: r.a, d: day, got: sc.got, max: sc.max, src: "t" };
+  noteFirst(r, h);
+  r.hist.push(h);
+  if (r.hist.length > 12) r.hist = r.hist.slice(-12);
+  r.rs = nextRedo(sc.got, sc.max, day, addDays, 0);
+  r.rsm = false;
+  if (!r.wr && (r.rs || wasRedo(r))) r.wr = true;
+  return r;
+}
+
+/** 回数を進めて写す前（書き込みをしまう前）に、点を落とした問だけ先に解き直しへ入れておく（しまえなかったときもこのまま） */
+export function markTimedMiss(r, sc, day, addDays) {
+  if (sc.got >= sc.max) return false;
+  if (!r.rs) r.rs = { due: addDays(day, RS_DAYS) };
+  r.rsm = false;
+  r.wr = true;
+  return true;
+}
+
+/** 設問別・大問別で解いた結果（通しから写したものを除く）。勉強ホームのまとめ・AIに渡す学習記録の「設問別で解いた」に使う */
+export function drillHist(r) {
+  return ((r && r.hist) || []).filter((h) => h.src !== "t");
+}
