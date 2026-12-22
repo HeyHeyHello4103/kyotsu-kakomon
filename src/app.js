@@ -2312,7 +2312,9 @@ export function startApp(env){
         var d = e.dai.filter(function(x){ return x.n === n; })[0];
         if (!d) { rh += "<td></td>"; continue; }
         var a = pickAtt(at);
-        if (a) {
+        if (a && e.sel && e.sel.indexOf(n) >= 0 && !attHas(e, a, n)) {   /* 選ばなかった選択問題（数学など）は0点のマスにせず、合計にも入れない */
+          rh += '<td><button type="button" class="cell empty" data-att="' + a.id + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問 選ばなかった選択問題、結果を見る") + '"><span class="n">/' + d.pts + '</span><span class="s faint">未選択</span></button></td>';
+        } else if (a) {
           var g = grade(e, a.picks, [n]);
           tot += g.sc[n]; tmax += g.mx[n];
           rh += '<td><button type="button" class="cell ' + shade(g.sc[n], g.mx[n]) + '" data-att="' + a.id + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問 " + g.sc[n] + "点、結果を見る") + '"><span class="n">' + g.sc[n] + "<small>/" + g.mx[n] + '</small></span><span class="s">' + esc(md(a.at)) + "</span></button></td>";
