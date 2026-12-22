@@ -14,6 +14,7 @@
     一覧の設問別・大問別の表も、通しで解いた結果を入れて数える（2026-12-22 から。友人の声「進捗統合してもよくないすか」。通しの表は時間を測った結果だけのまま）。
     通しを採点すると、各問の結果を設問別・大問別の記録（q）にも写す（2026-12-22 から。友人の声「通しって解きなおし演習に入らなくないすか」。copyAtt、決まりは src/redo.js の applyTimed）。
     点を落とした問は設問別と同じく解き直しに入り、合っていた問も設問別で開いて「前回の結果を見る」から根拠の○×を付けられる。通しの得点（t）は変えない。
+    公開より前に採点した通しも、開いたときに一度だけ写す（backfillAtt。尾田さんがカードで選んだ）。写した通しには cp を付ける。
     通しの回の判断の根拠は data/kk にある回だけ（情報・公共，政治・経済・地理、2026-12-11 から化学・物理・生物、2026-12-17 から日本史、2026-12-18 から国語の漢文も、2026-12-21 から公共，倫理の倫理（第3〜6問）と英語（リーディング）と国語の現代文と数学ⅠA・数学ⅡB／ⅡBC（どちらも2022〜2026年の本試・追試と試作問題）と旧課程の倫理（2012〜2025年の本試・追試）も（国語は古文・漢文とあわせて全大問）。ほかの科目は順に足す。ないと「準備中」と出る）。
   問題：data/q.json（サイトでは public/enc/data/q.json.bin に暗号化して置き、env.fetchPlain で復号して読む）（exams：回・大問・ページ・正解と配点、qs：設問ごとの位置・解答番号・分野）。
         問題冊子のページ画像は img/<回>.webp に1回分をつなげて入れ、pages の [位置, 長さ, 縦横比] で切り出す。
@@ -103,6 +104,7 @@ import { openZoom, cropBox } from "./zoom.js";
 import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
+import { spectating } from "./spectate.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
@@ -2030,18 +2032,26 @@ export function startApp(env){
   }
 
   /* 通しの結果を設問別・大問別の記録（q）にも写す（決まりは src/redo.js の applyTimed。2026-12-22 利用者の声「通しって解きなおし演習に入らなくないすか」）。
-     通しの得点（t）はそのまま。写すのは採点で数えた大問の問（選ばなかった選択問題は写さない）。
+     通しの得点（t）はそのまま。写すのは採点で数えた大問の問（選ばなかった選択問題は写さない）。返り値は点を落として解き直しに入れた問の数。
      設問別・大問別で今の回を使っている問（大問別の科目は大問の中のどれか）は、その回の書き込みを archKey(今のキー, 今の回数) へしまってから
-     回数を1つ進めて写す。しまえるまでのあいだ（しまえなかったときも）、点を落とした問は先に解き直しへ入れておく */
-  function copyAtt(e, a){
-    var B = isB(e);
+     回数を1つ進めて写す。しまえるまでのあいだ（しまえなかったときも）、点を落とした問は先に解き直しへ入れておく。
+     old：公開より前の通しを写すとき（backfillAtt）。大問ごとにいちばん新しい通しだけ、設問別・大問別で同じ日かそれより後に解いた問（大問）は写さない。
+     今の回を使っている問は回数を進めず（書き込みもしまわず）、点を落とした問を解き直しに入れるだけ */
+  function copyAtt(e, a, old){
+    var B = isB(e), n = 0;
     e.dai.forEach(function(d){
       if (!attHas(e, a, d.n)) return;
+      if (old && attemptsOf(e.id).filter(function(x){ return attHas(e, x, d.n); })[0] !== a) return;
       (B ? [d.qs.slice()] : d.qs.map(function(id){ return [id]; })).forEach(function(ids){
         ids = ids.filter(function(id){ return qScore(S.Q[id], {}).max > 0; }); if (!ids.length) return;
-        var put = function(id, tryNo){ var q = S.Q[id], P = {}; q.k.forEach(function(k){ if (a.picks[k] != null) P[k] = a.picks[k]; }); applyTimed(ensureRec(id), P, qScore(q, a.picks), a.at, addDays, tryNo); queueSave(id); };
-        if (!ids.some(function(id){ return busyRec(S.rec[id]); })) { var t0 = B ? bTry(d) : 0; ids.forEach(function(id){ put(id, t0); }); return; }
-        ids.forEach(function(id){ if (markTimedMiss(ensureRec(id), qScore(S.Q[id], a.picks), a.at, addDays)) queueSave(id); });
+        if (old && ids.some(function(id){ var r = S.rec[id]; return !!r && r.hist.some(function(h){ return (h.d || "") >= a.at; }); })) return;
+        var sc = function(id){ return qScore(S.Q[id], a.picks); };
+        var put = function(id, tryNo){ var q = S.Q[id], P = {}; q.k.forEach(function(k){ if (a.picks[k] != null) P[k] = a.picks[k]; }); applyTimed(ensureRec(id), P, sc(id), a.at, addDays, tryNo); queueSave(id); };
+        if (!ids.some(function(id){ return busyRec(S.rec[id]); })) {
+          var t0 = B ? bTry(d) : 0; ids.forEach(function(id){ put(id, t0); if (sc(id).got < sc(id).max) n++; }); return;
+        }
+        ids.forEach(function(id){ if (markTimedMiss(ensureRec(id), sc(id), a.at, addDays)) { queueSave(id); n++; } });
+        if (old) return;
         var key = B ? "b-" + e.id + "-" + d.n : "q-" + ids[0], tag = B ? bTry(d) : ensureRec(ids[0]).a;
         var sig = function(){ return ids.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, sig0 = sig();
         stashInk(key, tag).then(function(ok){
@@ -2051,6 +2061,34 @@ export function startApp(env){
           clearInkDoc(key); S.RQ = null; refreshAll(); renderBadge();
         });
       });
+    });
+    return n;
+  }
+  /* 公開より前に採点した通し（cp なし）を一度だけ写す（2026-12-22 尾田さんがカードで「前の通しの間違いも入れて公開」を選んだ）。
+     写したら、その回の写していない通しにはすべて cp を付けて保存する（もう写さない。古い通しを消しても、その前の通しは写さない）。
+     記録が保存先から届いて少したってから（届いたばかりの記録は、この端末に残っていた古いものの場合があるため）、
+     写す前にその通しを保存先から読み直し、別の端末ですでに写していれば（cp）写さない。読めないとき（電波がないなど）は次に開いたときに。
+     見るだけモード（src/spectate.js）では何もしない */
+  function backfillAtt(){
+    if (S.bf || spectating() || !S.data) return;
+    var cand = {};
+    Object.keys(S.att).forEach(function(k){ var a = S.att[k], e = S.EX[a.e]; if (e && e.mode === "t" && isDrill(e) && !a.cp && a.at) (cand[a.e] = cand[a.e] || []).push(a); });
+    var eids = Object.keys(cand); if (!eids.length) return;
+    S.bf = true;
+    var db = S.mode === "db" ? S.db : null;
+    Promise.all(eids.map(function(eid){
+      if (!db) return eid;
+      return db.collection("t").doc(cand[eid][0].id).get().then(function(snap){ var v = snap.exists ? snap.data() : null; return v && !v.cp ? eid : null; }, function(){ return null; });
+    })).then(function(ok){
+      if (db && S.mode !== "db") { S.bf = false; return; }   /* そのあいだにこの端末の保存に切り替わった */
+      var n = 0;
+      ok.filter(Boolean).forEach(function(eid){
+        var e = S.EX[eid], as = attemptsOf(eid).filter(function(a){ return !a.cp && a.at; });   /* 読み直すあいだに記録が届き直していてもよいように、今の記録から選び直す */
+        as.forEach(function(a){ n += copyAtt(e, a, true); });
+        as.forEach(function(a){ a.cp = 1; dbSet("t", a.id, a); });
+      });
+      S.RQ = null; refreshAll(); renderBadge();
+      if (n) toast("前の通しで点を落とした" + n + "問を、解き直しに入れました");
     });
   }
 
@@ -2478,8 +2516,8 @@ export function startApp(env){
     document.querySelectorAll("#cat button").forEach(function(x){ setBadge(x, cn[x.dataset.c] || 0, "sbadge"); });
   }
   function rrowQ(id, right){
-    var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
-    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? (h.src === "t" ? "通し " : "") + h.got + "/" + h.max : "")) + "</span></li>";
+    var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = latestOf(id);   /* 右は最新の結果（通しの方が新しければ通し） */
+    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? (h.t ? "通し " : "") + h.got + "/" + h.max : "")) + "</span></li>";
   }
   /* 国語は大問ごとにまとめて出す（押すと大問を開く） */
   function rrowB(key, ids, right, extra){
@@ -3100,10 +3138,10 @@ export function startApp(env){
     (async function(){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
-      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); return; }
+      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); setTimeout(backfillAtt, 500); return; }
       S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync();
       var firstQ = true, firstT = true, firstD = true;
-      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { S.recReady = true; homeSumLater(); firstRoute(); renderToday(); } };
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { if (!S.recReady) setTimeout(backfillAtt, 8000); S.recReady = true; homeSumLater(); firstRoute(); renderToday(); } };   /* 前の通しを写す（backfillAtt）は、保存先の記録が届きそろってから */
       setTimeout(firstRoute, 8000);
       var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
       /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
