@@ -11,6 +11,7 @@
   ・通しの回も設問別・大問別で解ける（2026-12-09 から。ユーザーの希望）：1問ずつ解く科目（物理・化学・生物・日本史・公共，倫理）の通しの回には qd:1（isD）、
     大問ずつ解く科目（国語・英語・リスニング・数学・情報・公共，政治・経済）の通しの回には bd:1（isB）。通し演習はそのまま残り、記録も別
     （通しは t・dr、設問別・大問別は q。書き込みのキーも t-… と q-…・b-… で分かれる）。問ごとの最新の結果は、通しと設問別・大問別の新しい方（latestOf）。
+    一覧の設問別・大問別の表も、通しで解いた結果を入れて数える（2026-12-22 から。友人の声「進捗統合してもよくないすか」。通しの表は時間を測った結果だけのまま）。
     通しの回の判断の根拠は data/kk にある回だけ（情報・公共，政治・経済・地理、2026-12-11 から化学・物理・生物、2026-12-17 から日本史、2026-12-18 から国語の漢文も、2026-12-21 から公共，倫理の倫理（第3〜6問）と英語（リーディング）と国語の現代文と数学ⅠA・数学ⅡB／ⅡBC（どちらも2022〜2026年の本試・追試と試作問題）と旧課程の倫理（2012〜2025年の本試・追試）も（国語は古文・漢文とあわせて全大問）。ほかの科目は順に足す。ないと「準備中」と出る）。
   問題：data/q.json（サイトでは public/enc/data/q.json.bin に暗号化して置き、env.fetchPlain で復号して読む）（exams：回・大問・ページ・正解と配点、qs：設問ごとの位置・解答番号・分野）。
         問題冊子のページ画像は img/<回>.webp に1回分をつなげて入れ、pages の [位置, 長さ, 縦横比] で切り出す。
@@ -224,13 +225,14 @@ export function startApp(env){
     var I = itemsOf(e), sc = {}, mx = {};
     dais.forEach(function(d){ sc[d] = 0; mx[d] = 0; });
     I.list.forEach(function(it){ if (sc[it.d] == null) return; sc[it.d] += scoreItem(it, I.R, P); mx[it.d] += it.max; });
-    var tot = 0, max = 0, sel = e.sel || [];
+    var tot = 0, max = 0, sel = e.sel || [], ch = [];
     var selIn = dais.filter(function(d){ return sel.indexOf(d) >= 0; });
     dais.forEach(function(d){ if (selIn.indexOf(d) < 0) { tot += sc[d]; max += mx[d]; } });
     if (selIn.length) {   /* 選択問題は seln 問（ふつうは1問、数学は 3問から2問・4問から3問）を、マークの多い順 → 点の高い順に数える */
-      selIn.slice().sort(function(a, b){ return answered(e, P, b) - answered(e, P, a) || sc[b] - sc[a]; }).slice(0, e.seln || 1).forEach(function(best){ tot += sc[best]; max += mx[best]; });
+      ch = selIn.slice().sort(function(a, b){ return answered(e, P, b) - answered(e, P, a) || sc[b] - sc[a]; }).slice(0, e.seln || 1);
+      ch.forEach(function(best){ tot += sc[best]; max += mx[best]; });
     }
-    return { sc:sc, mx:mx, tot:tot, max:max };
+    return { sc:sc, mx:mx, tot:tot, max:max, ch:ch };   /* ch：数えた選択問題 */
   }
   function answered(e, P, d){ return e.rows.filter(function(r){ return r.d === d && P[r.k] != null; }).length; }
   function qScore(q, P){
@@ -1478,11 +1480,13 @@ export function startApp(env){
   });
   /* 一覧のマスは大問ごとの得点（その大問の各問の結果を足したもの）。押すとまだ解いていない問から開く。
      足す結果は「点数」の切り替え（S.lb）に従う：初回なら各問をはじめて答え合わせした結果（src/redo.js の firstResult）、最新なら最後の結果。
-     （2026-12-16 尾田さん「友達に2回目以降の結果しか出てない」。それまでは最新の結果だけで、解き直すと初回の点数が一覧から消えていた） */
+     （2026-12-16 尾田さん「友達に2回目以降の結果しか出てない」。それまでは最新の結果だけで、解き直すと初回の点数が一覧から消えていた）
+     通しの回（2022〜2026年）は、通しで解いた結果も入れる（記録の画面と同じ firstOf・latestOf。問ごとに、初回なら早い方、最新なら新しい方）。
+     t は、数えた問がすべて通しの結果のとき（マスの下に「通し」と出す） */
   function daiScore(d){
-    var got = 0, mx = 0, n = 0, last = "", first = S.lb !== "n";
-    d.qs.forEach(function(id){ var r = S.rec[id]; if (!r || !r.hist.length) return; var h = first ? firstResult(r) : r.hist[r.hist.length - 1]; if (!h) return; got += h.got; mx += h.max; n++; if (h.d > last) last = h.d; });
-    return { got:got, max:mx, n:n, all:n === d.qs.length, last:last };
+    var got = 0, mx = 0, n = 0, nt = 0, last = "", first = S.lb !== "n";
+    d.qs.forEach(function(id){ var h = first ? firstOf(id) : latestOf(id); if (!h) return; got += h.got; mx += h.max; n++; if (h.t) nt++; if (h.d > last) last = h.d; });
+    return { got:got, max:mx, n:n, all:n === d.qs.length, last:last, t:n > 0 && nt === n };
   }
   /* 1回分の合計：各大問の最新の結果を足したもの。満点は選択でない大問の配点＋選択問題1つ分（どの回も100点・国語英語は200点）。
      選択問題（sel）は、全部解いた方 → 点の高い方 → 解いた問の多い方 の1つだけを数える */
@@ -1572,7 +1576,7 @@ export function startApp(env){
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; continue; }
         any = true;
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length;
-        var sc = daiScore(d), rvc = revOn(), sub = S.filt.length || rvc ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        var sc = daiScore(d), rvc = revOn(), sub = S.filt.length || rvc ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
         cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       }
       if (!any) return;
@@ -1610,7 +1614,7 @@ export function startApp(env){
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; return; }
         any = true;
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d), rvc = revOn();
-        var sub = S.filt.length || rvc ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        var sub = S.filt.length || rvc ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
         cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       });
       if (!any) return;
@@ -2484,13 +2488,21 @@ export function startApp(env){
   }
 
   /* ---------- 記録 ---------- */
+  /* 通し a でその大問を解いたか。選択問題は、採点で数えた大問だけ（選ばなかった大問を0点として数えない。数学の通しなど） */
+  var SELC = {};
+  function attHas(e, a, n){
+    if (a.dais.indexOf(n) < 0) return false;
+    if (!e.sel || e.sel.indexOf(n) < 0) return true;
+    var k = a.id + ":" + a.ts; if (!SELC[k]) SELC[k] = grade(e, a.picks, a.dais).ch;
+    return SELC[k].indexOf(n) >= 0;
+  }
   /* 問ごとの最新の結果：通しの回は最後の通し、それ以外は設問別の最新 */
   function latestOf(id){
     var q = S.Q[id], e = S.EX[q.e];
     var r = S.rec[id], hd = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
     if (e.mode === "t") {   /* 通しの回は最後の通し。設問別・大問別でも解ける回（qd・bd）は、そちらの記録の方が新しければそちら */
-      var a = attemptsOf(e.id).filter(function(x){ return x.dais.indexOf(q.d) >= 0; })[0];
-      var r0 = a ? qScore(q, a.picks) : null, ht = r0 && r0.max ? { got:r0.got, max:r0.max, d:a.at } : null;
+      var a = attemptsOf(e.id).filter(function(x){ return attHas(e, x, q.d); })[0];
+      var r0 = a ? qScore(q, a.picks) : null, ht = r0 && r0.max ? { got:r0.got, max:r0.max, d:a.at, t:1 } : null;
       if (hd && isDrill(e) && (!ht || (hd.d || "") >= (ht.d || ""))) return hd;
       return ht;
     }
@@ -2502,8 +2514,8 @@ export function startApp(env){
   function firstOf(id){
     var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], hf = r ? firstResult(r) : null;
     if (e.mode === "t") {
-      var as = attemptsOf(e.id).filter(function(x){ return x.dais.indexOf(q.d) >= 0; }), a = as[as.length - 1];
-      var r0 = a ? qScore(q, a.picks) : null, ht = r0 && r0.max ? { got:r0.got, max:r0.max, d:a.at } : null;
+      var as = attemptsOf(e.id).filter(function(x){ return attHas(e, x, q.d); }), a = as[as.length - 1];
+      var r0 = a ? qScore(q, a.picks) : null, ht = r0 && r0.max ? { got:r0.got, max:r0.max, d:a.at, t:1 } : null;
       if (hf && isDrill(e) && (!ht || (hf.d || "") < (ht.d || ""))) return hf;
       return ht;
     }
