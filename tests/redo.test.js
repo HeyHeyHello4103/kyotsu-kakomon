@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist } from "../src/redo.js";
+import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist, redoOnly, redoLeft, lastTry } from "../src/redo.js";
 
 // 解き直しの予定の決まり（src/redo.js）
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
@@ -168,5 +168,36 @@ describe("通しの結果を写す", () => {
     r.rs = nextRedo(4, 4, "2026-12-09", addDays, 0);
     expect(didRedo(r)).toBe(true);
     expect(clearedRedo(r, 0, r.rs)).toBe(true);
+  });
+});
+
+// 大問ごと開く科目の解き直しは、解き直しの問だけ（2026-12-23 尾田さん）
+describe("大問別の解き直しは解き直しの問だけ", () => {
+  const QS = ["k-2-1", "k-2-2", "k-2-3", "k-2-4"];
+  const recs = (o) => (id) => o[id] || null;
+  it("白紙で開いたとき、解き直しの問が大問の一部なら、その問だけ", () => {
+    expect(redoOnly(QS, (id) => id === "k-2-2" || id === "k-2-4")).toEqual(["k-2-2", "k-2-4"]);
+  });
+  it("解き直しの問がない・全部の問が解き直しのときは大問の全部（null）", () => {
+    expect(redoOnly(QS, () => false)).toBeNull();
+    expect(redoOnly(QS, () => true)).toBeNull();
+  });
+  it("答え合わせ済みの問とまだの問があれば、まだの問だけ（点のない問は除く）", () => {
+    const R = recs({ "k-2-1": { done: true }, "k-2-2": { done: false }, "k-2-3": { done: true } });
+    expect(redoLeft(QS, R, () => true)).toEqual(["k-2-2", "k-2-4"]);
+    expect(redoLeft(QS, R, (id) => id !== "k-2-4")).toEqual(["k-2-2"]);
+  });
+  it("はじめて解くとき・大問ぜんぶ解き直しているとき・全部答え合わせ済みのときは null", () => {
+    expect(redoLeft(QS, recs({}), () => true)).toBeNull();
+    expect(redoLeft(QS, recs({ "k-2-1": { done: false, a: 2 }, "k-2-2": { done: false, a: 2 }, "k-2-3": { done: false }, "k-2-4": { done: false } }), () => true)).toBeNull();
+    const all = Object.fromEntries(QS.map((id) => [id, { done: true }]));
+    expect(redoLeft(QS, recs(all), () => true)).toBeNull();
+  });
+  it("最後の回に解いた問は、回数がいちばん大きい答え合わせ済みの問", () => {
+    const R = recs({ "k-2-1": { done: true, a: 1 }, "k-2-2": { done: true, a: 2 }, "k-2-3": { done: true, a: 1 }, "k-2-4": { done: true, a: 2 } });
+    expect(lastTry(QS, R)).toEqual(["k-2-2", "k-2-4"]);
+    const S2 = recs(Object.fromEntries(QS.map((id) => [id, { done: true, a: 3 }])));
+    expect(lastTry(QS, S2)).toEqual(QS);
+    expect(lastTry(QS, recs({ "k-2-1": { done: false, a: 4 }, "k-2-2": { done: true, a: 2 } }))).toEqual(["k-2-2"]);
   });
 });
