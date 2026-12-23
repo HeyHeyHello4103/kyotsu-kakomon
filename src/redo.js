@@ -139,3 +139,43 @@ export function markTimedMiss(r, sc, day, addDays) {
 export function drillHist(r) {
   return ((r && r.hist) || []).filter((h) => h.src !== "t");
 }
+
+/*
+  大問ごと開く科目（国語・英語・数学・情報・リスニングと、公共，政治・経済の通しの回）の解き直しは、解き直しの問だけを解く
+  （2026-12-23 尾田さん「通しで間違えたとこの解き直し演習を、その間違えた問題がある大問丸ごと解き直すんじゃなくて間違えた問題だけ解き直すように」）。
+  ・答え合わせ済みの大問を白紙で開いたとき、大問の一部の問が解き直しに入っていれば、その問だけをマークの欄に出す（redoOnly）。
+    欄の上の「大問ぜんぶ解く」で大問の全部に切り替えられる（白紙のあいだだけ）。
+  ・最初にマークするか書き込んだら、その問だけ回数を進めて（大問の回数＋1にそろえる）マーク・結果を消す。ほかの問の記録はそのまま。
+  ・答え合わせ済みの問とまだの問が両方ある大問は解き直しの途中（redoLeft）：まだの問だけを出し、答え合わせもその問だけ。
+  ・答え合わせのあとの結果の欄は、最後の回に解いた問（lastTry）を出し、ほかの問はたたむ。
+  以前は、大問の1問だけが解き直しに入っていても、大問の全部を白紙から解き直していた。
+*/
+
+/** 白紙で開いた大問で、解き直しの問だけを出すときの問（解き直しの問が大問の一部のときだけ。ほかは null）。inRedo(id) は解き直しに入っているか */
+export function redoOnly(qs, inRedo) {
+  const o = qs.filter(inRedo);
+  return o.length && o.length < qs.length ? o : null;
+}
+
+/** 解き直しの途中なら、まだ答え合わせしていない問（live(id) は点のある問か）。答え合わせ済みの問とまだの問が両方ないときは null */
+export function redoLeft(qs, recOf, live) {
+  const done = (id) => {
+    const r = recOf(id);
+    return !!r && !!r.done;
+  };
+  const nd = qs.filter((id) => !done(id) && live(id));
+  return nd.length && qs.some(done) ? nd : null;
+}
+
+/** 最後の回に解いた問：答え合わせ済みで、回数 a がいちばん大きい問 */
+export function lastTry(qs, recOf) {
+  let a = 0;
+  qs.forEach((id) => {
+    const r = recOf(id);
+    if (r && r.done && r.a > a) a = r.a;
+  });
+  return qs.filter((id) => {
+    const r = recOf(id);
+    return !!r && !!r.done && r.a === a;
+  });
+}

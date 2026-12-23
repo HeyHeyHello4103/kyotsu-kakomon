@@ -199,6 +199,10 @@ select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:
 .bq>h3 .okm,.bq>h3 .ngm,.bq>h3 .ptm{font-size:13px}
 .bq.focus{box-shadow:-3px 0 0 var(--accent);padding-left:6px}
 details.bmemo>summary{font-size:13px;color:var(--muted);cursor:pointer;min-height:28px;display:flex;align-items:center}
+/* 解き直しの問だけ解いた回の結果：ほかの問はたたむ（2026-12-23） */
+details.bmore{border-top:1px solid var(--rule);padding-top:6px}
+details.bmore>summary{font-size:13px;color:var(--muted);cursor:pointer;min-height:32px;display:flex;align-items:center}
+.bmorein{display:grid;gap:14px;margin-top:6px}
 .qmark.vx{transform:translate(-50%,-100%);border-radius:7px 7px 0 0;padding:1px 5px}
 .cell .tm{font-size:11px;opacity:.85;white-space:nowrap;font-variant-numeric:tabular-nums}
 
@@ -524,6 +528,7 @@ body.ans-open .top > .acct-btn{order:-1}
 
 /* 答え合わせ済みの問・大問を開いたときの選ぶ画面と、しまった前の書き込み（2026-12-05） */
 .archbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); border: 1px solid var(--rule); font-size: 13px; }
+.archbar .abtns { display: flex; gap: 8px; flex-wrap: wrap; }
 .archl .tb { margin-left: 6px; }
 
 /* 訂正の報告（src/teisei.js） */
