@@ -31,3 +31,15 @@ describe('見た目の決まり（両サイト共通）', () => {
     expect(html).not.toMatch(/fonts\.googleapis/);
   });
 });
+
+describe('一覧の表の列の幅', () => {
+  const js = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+
+  it('大問の列は、点数や時間の長さによらず同じ幅（table-layout:fixed と colgroup）', () => {
+    expect(css).toMatch(/table\.grid\{[^}]*table-layout:fixed/);
+    // 4つの一覧（通し・大問ごとの時間・設問別・大問別）のどれも、列の幅を先に決めてから描く
+    expect(js.match(/eraTable\("[td]Grid", R, [^)]+\)/g)).toHaveLength(4);
+    expect(js.match(/\$\("[td]Grid"\)\.innerHTML = T\.cols \+/g)).toHaveLength(4);
+    expect(js).not.toMatch(/\$\("[td]Grid"\)\.innerHTML = "<thead>/);
+  });
+});
