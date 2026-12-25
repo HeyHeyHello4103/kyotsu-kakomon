@@ -302,6 +302,15 @@ export function startApp(env){
   function lastState(r){ var h = r.hist[r.hist.length - 1]; return h.got >= h.max ? "ok" : h.got > 0 ? "pt" : "ng"; }
   var saveT = {};
   function setStatus(t){ var el = $("status"); if (el) el.textContent = t; }
+  /* 自動の保存（記録 "rec"・書き込み "ink"）は、保存待ち・保存できたことを画面に出さない（2026-12-25 本人の希望「書き込みを保存しましたいちいちでなくていい」）。
+     保存できなかったときと、SAVE_SLOW_MS たっても終わらないとき（電波がないなど）だけ出し、次に保存できたら消す */
+  var SAVE_SLOW_MS = 15000, saveMsg = {};
+  function saveWarn(kind, t){ saveMsg[kind] = t; setStatus(t); }
+  function saveOk(kind){
+    var t = saveMsg[kind], el = $("status"); if (!t) return;
+    saveMsg[kind] = ""; if (el && el.textContent === t) setStatus(saveMsg.ink || saveMsg.rec || "");
+  }
+  function saveSlow(kind, t){ return setTimeout(function(){ saveWarn(kind, t); }, SAVE_SLOW_MS); }
   /* 通しの結果（t）と途中の記録（dr）は、書き込み中のものと消したものを覚えておき、
      保存先から古い状態が届いても、書き込み中の記録を消したり、消した記録を戻したりしない */
   var WR = { t:{}, dr:{} }, GONE = { t:{}, dr:{} }, DG = { t:{}, dr:{} };
@@ -363,17 +372,19 @@ export function startApp(env){
      「保存待ち」の印（S.pending）は、最後の変更まで書き終えたときだけ外す（古い書き込みの完了で外さない） */
   var saveGen = {}, saveFly = {};
   function queueSave(qid){
-    var r = ensureRec(qid); r.upd = Date.now(); saveGen[qid] = (saveGen[qid] || 0) + 1; S.pending[qid] = 1; setStatus("保存待ち");
+    var r = ensureRec(qid); r.upd = Date.now(); saveGen[qid] = (saveGen[qid] || 0) + 1; S.pending[qid] = 1;
     clearTimeout(saveT[qid]); saveT[qid] = setTimeout(function(){ saveT[qid] = null; saveRec(qid); }, 600);
   }
   function saveRec(qid){
     var r = S.rec[qid]; if (!r) return Promise.resolve();
     if (saveFly[qid]) { saveFly[qid].again = true; return saveFly[qid].p; }
-    var job = { again:false, g:saveGen[qid] || 0 };
+    var job = { again:false, g:saveGen[qid] || 0 }, slow = saveSlow("rec", "記録をまだ保存できていません。電波を確かめてください");
     job.p = dbSet("q", qid, r).then(function(w){
-      saveFly[qid] = null;
+      clearTimeout(slow); saveFly[qid] = null;
       if (job.again || (saveGen[qid] || 0) !== job.g) { if (!saveT[qid]) return saveRec(qid); return; }
-      delete S.pending[qid]; setStatus(w === "db" ? "保存しました" : w === "local" ? "この端末に保存しました" : "保存できませんでした");
+      delete S.pending[qid];
+      if (w === "db" || (w === "local" && S.mode === "local")) saveOk("rec");   /* この端末に保存するときのことは、ページの上の saveInfo にいつも出ている */
+      else saveWarn("rec", w === "local" ? "通信できなかったので、記録をこの端末に保存しました" : "記録を保存できませんでした");
     });
     saveFly[qid] = job;
     return job.p;
@@ -527,16 +538,17 @@ export function startApp(env){
   var INK_SAVE_MS = 10000;
   var inkT = null;
   function stopInkT(){ clearTimeout(inkT); inkT = null; }
-  function inkDirty(){ S.inkDirty = true; setStatus("書き込みの保存待ち"); if (inkT) return; inkT = setTimeout(function(){ inkT = null; saveInk(S.inkKey); }, INK_SAVE_MS); }
+  function inkDirty(){ S.inkDirty = true; if (inkT) return; inkT = setTimeout(function(){ inkT = null; saveInk(S.inkKey); }, INK_SAVE_MS); }
   function saveInk(key){
     if (!key || key !== S.inkKey || !S.inkDirty) return Promise.resolve();
     var body = { pages:S.ink, upd:Date.now() }; S.inkDirty = false;
-    if (JSON.stringify(body).length > 240000) { setStatus("書き込みが多すぎて保存できません。一部を消してください"); return Promise.resolve(); }
-    if (S.mode !== "db" || !S.db) { var ok = inkLocal(key, body); setStatus(ok ? "書き込みをこの端末に保存しました" : "書き込みを保存できませんでした"); return Promise.resolve("local"); }
+    if (JSON.stringify(body).length > 240000) { saveWarn("ink", "書き込みが多すぎて保存できません。一部を消してください"); return Promise.resolve(); }
+    if (S.mode !== "db" || !S.db) { if (inkLocal(key, body)) saveOk("ink"); else saveWarn("ink", "書き込みを保存できませんでした"); return Promise.resolve("local"); }
     if (S.inkSaving) { S.inkAgain = true; S.inkDirty = true; return Promise.resolve(); }
     S.inkSaving = true;
-    return S.db.collection("ink").doc(key).set(body).then(function(){ setStatus("書き込みを保存しました"); return "db"; }).catch(function(e){ if (refused(e)) { goLocal(); inkLocal(key, body); setStatus("書き込みをこの端末に保存しました"); } else { lsSet("ktx:ink:" + key, body); setStatus("通信できなかったので、書き込みをこの端末に保存しました"); } return "local"; })
-      .then(function(w){ S.inkSaving = false; if (S.inkAgain) { S.inkAgain = false; saveInk(key); } return w; });
+    var slow = saveSlow("ink", "書き込みをまだ保存できていません。電波を確かめてください");
+    return S.db.collection("ink").doc(key).set(body).then(function(){ saveOk("ink"); return "db"; }).catch(function(e){ if (refused(e)) { goLocal(); inkLocal(key, body); saveWarn("ink", "書き込みをこの端末に保存しました"); } else { lsSet("ktx:ink:" + key, body); saveWarn("ink", "通信できなかったので、書き込みをこの端末に保存しました"); } return "local"; })
+      .then(function(w){ clearTimeout(slow); S.inkSaving = false; if (S.inkAgain) { S.inkAgain = false; saveInk(key); } return w; });
   }
   function flushInk(){ stopInkT(); return saveInk(S.inkKey); }
   function cleanInk(d){
