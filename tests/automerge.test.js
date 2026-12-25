@@ -12,7 +12,7 @@ describe('自動マージ：手でマージするファイルの判定', () => {
   });
 
   it('ログイン・記録の保存先・鍵・依存パッケージ・見張りのテスト・この仕組みは手でマージする', () => {
-    const files = ['src/main.js', 'src/store.js', 'src/crypto.js', 'src/data-sites.js', 'tools/encrypt.mjs', 'package.json', 'tests/guard.test.js', '.github/workflows/deploy.yml'];
+    const files = ['src/main.js', 'src/store.js', 'src/today-store.js', 'src/mcard.js', 'src/crypto.js', 'src/data-sites.js', 'tools/encrypt.mjs', 'package.json', 'tests/guard.test.js', '.github/workflows/deploy.yml'];
     expect(manualFiles(files, list)).toEqual(files);
   });
 });
