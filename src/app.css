@@ -16,14 +16,6 @@
   --f-ui:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
   color-scheme:light;
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --desk:#121211; --paper:#1A1A19; --ink:#ECE9E3; --muted:#C3C2B7; --faint:#9A998F; --rule:#2F2F2C; --soft:#232321;
-    --tool:#1A1A19; --sel:#ECE9E3; --selfg:#121211; --accent:#3987E5; --accentbg:#15283F;
-    --ok:#6FCF97; --okbg:#16301F; --ng:#EF6B6B; --ngbg:#3A1C19; --warn:#E3A43A; --warnbg:#3A2C14;
-    --yl:#D9B43A; --ylfg:#F0D46A; --ylbg:#3A3113; --bar:#33405A; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark;
-  }
-}
 :root[data-theme="dark"]{
   --desk:#121211; --paper:#1A1A19; --ink:#ECE9E3; --muted:#C3C2B7; --faint:#9A998F; --rule:#2F2F2C; --soft:#232321;
   --tool:#1A1A19; --sel:#ECE9E3; --selfg:#121211; --accent:#3987E5; --accentbg:#15283F;
@@ -135,7 +127,6 @@ table.grid:has(.tm){--gw:72px} table.grid.flt{--gw:104px}
 @media (hover:hover) and (pointer:fine){.ybtn:hover{box-shadow:inset 0 0 0 2px var(--accent)} .grid td:has(>button.cell:hover){outline:2px solid var(--accent);outline-offset:-2px}}
 .g5{background:#407C6F;color:#fff} .g4{background:#7CA59C;color:#1F2A3A} .g3{background:#9DBCB5;color:#1F2A3A}
 .g2{background:#BBD1CC;color:#2B6E5F} .g1{background:#D5E2DF;color:#2B6E5F} .g0{background:#EAF0EF;color:#2B6E5F} .pk{background:#FBDDE9;color:#B0215E}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .g5{background:#5FAB9A;color:#181E26} :root:not([data-theme="light"]) .g4{background:#4C857A;color:#181E26} :root:not([data-theme="light"]) .g3{background:#3F6A65;color:#E3E8EE} :root:not([data-theme="light"]) .g2{background:#335352;color:#6CC4AE} :root:not([data-theme="light"]) .g1{background:#293F41;color:#6CC4AE} :root:not([data-theme="light"]) .g0{background:#202F34;color:#6CC4AE} :root:not([data-theme="light"]) .pk{background:#4E2438;color:#FF8FBD}}
 :root[data-theme="dark"] .g5{background:#5FAB9A;color:#181E26} :root[data-theme="dark"] .g4{background:#4C857A;color:#181E26} :root[data-theme="dark"] .g3{background:#3F6A65;color:#E3E8EE} :root[data-theme="dark"] .g2{background:#335352;color:#6CC4AE} :root[data-theme="dark"] .g1{background:#293F41;color:#6CC4AE} :root[data-theme="dark"] .g0{background:#202F34;color:#6CC4AE} :root[data-theme="dark"] .pk{background:#4E2438;color:#FF8FBD}
 /* 凡例：過去問セットの得点表と同じ並び・言葉・形（得点率 50% ▭▭▭▭▭▭ 100%、50%未満） */
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);align-items:center}

@@ -243,11 +243,6 @@ export function yearHead(e) {
 /** おすすめのボタンの文（勉強ホームと同じ） */
 export const pickText = (c) => (c.g === 'r' ? '解き直し' : `次の回 ${c.e ?? c.l}${c.g === 't' ? '（通し）' : ''}`);
 
-/** 年度のボタンの小さい文（勉強ホームと同じ） */
-export function yearSub(it) {
-  return [yearHead(it.e ?? it.l)[1], it.have ? '入っています' : it.c ? '次の回' : it.w === 2 ? '解いた' : it.w === 1 ? '途中' : ''].filter(Boolean).join(' ・ ');
-}
-
 /**
  * 「＋ 追加」の科目を、このページの上の段と同じ教科にまとめる（本人の希望・2026-12-12「数学おしたら数一Aと２Bで選べるみたいなかんじで揃えて」）。
  * 教科の並び・科目の名前は index.html の #cat・#subj と同じ。知らない科目は、その科目だけの教科として後ろに足す。

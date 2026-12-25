@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHomeSum } from '../src/home-sum.js';
-import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, yearSub, kyYearGroups, kyCatGroups, yearState } from '../src/today.js';
+import { daiText, kyotsuBrowse, kyotsuEntry, kyotsuPlan, kyotsuState, minsDigits, minsOk, newTodayDoc, pickSum, pickText, readTodayKy, studyDay, todayAdd, todayRemove, todayRows, todaySetMins, yearHead, kyYearGroups, kyCatGroups, yearState } from '../src/today.js';
 
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 
@@ -134,7 +134,7 @@ describe('このページから今日のリストに足す（勉強ホームの�
     expect(geo.pick.map(pickText)).toEqual(['解き直し', '次の回 2020 本試']);
     expect(geo.modes.map((m) => m.tag)).toEqual(['設問別', '通し']);
     expect(geo.modes[0].list.map((it) => it.k)).toEqual(['d:g2021', 'd:g2020', 'd:g2019']);
-    expect(geo.modes[0].list.map(yearSub)).toEqual(['', '次の回', '解いた']);
+    expect(geo.modes[0].list.map(yearState)).toEqual(['', '次の回', '解いた']);
     expect(B[1].modes[0].tag).toBe('大問別');
   });
 
@@ -143,7 +143,7 @@ describe('このページから今日のリストに足す（勉強ホームの�
     expect(B[0].pick.map((c) => c.k)).toEqual(['r:geo']);
     const it = B[0].modes[0].list.find((x) => x.k === 'd:g2020');
     expect(it.have).toBe(true);
-    expect(yearSub(it)).toBe('入っています');
+    expect(yearState(it)).toBe('入っています');
   });
 
   it('項目の形は勉強ホームの kyotsuEntry と同じ', () => {

@@ -104,7 +104,17 @@ describe('AIが読む道具（tools/teisei.mjs）', () => {
   });
 });
 
-import { autoDoneIds, logIds } from '../src/teisei-core.js';
+import { autoDoneIds } from '../src/teisei-core.js';
+
+/** docs/TEISEI.md の「反映の記録」の表から id を取り出す（public/teisei-done.json と食い違わないか確かめる。前は src/teisei-core.js にあった） */
+function logIds(md) {
+  const log = String(md).split('## 反映の記録')[1] || '';
+  return log
+    .split('\n')
+    .map((l) => l.split('|').map((c) => c.trim()))
+    .filter((c) => c.length > 3 && /^[A-Za-z0-9]{10,40}$/.test(c[2]))
+    .map((c) => c[2]);
+}
 
 describe('反映した報告を自動で済みにする', () => {
   const items = [
