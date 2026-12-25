@@ -22,6 +22,8 @@ src/account.js
 src/store.js
 # 勉強ホームの今日のリストに書く所
 src/today-store.js
+# まちがいカードの依頼を書く所（card_req・users/{uid}/mcard/main。形は勉強ホームと同じ。2026-12-25 コードの点検の3で追加）
+src/mcard.js
 
 # 鍵と暗号、データの置き場
 src/crypto.js
