@@ -107,6 +107,7 @@ import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
+import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, readFlag, saveFlag } from "./pen.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
@@ -126,7 +127,7 @@ export function startApp(env){
   var S = {
     data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"koku", view:"t",
     sess:null, rec:{}, att:{}, dr:{}, db:null, mode:"local", pending:{},
-    pmode:"read", tool:"k", zoom:"fit", custom:1, scale:1,
+    pmode:"read", pencil:readFlag(PENCIL_KEY), finger:readFlag(FINGER_KEY), tool:"k", zoom:"fit", custom:1, scale:1,
     ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkSaving:false, inkAgain:false,
     drOpen:false, filt:[], fOpen:false, list:[]
   };
@@ -470,11 +471,12 @@ export function startApp(env){
   }
   stack.addEventListener("pointerdown", function(e){
     var pg = e.target.closest(".pg"); if (!pg || pinch || zg || !S.sess) return;
-    if (S.sess.locked) { if (e.pointerType === "pen" || S.pmode === "write") lockedHint(); return; }
+    var isPen = e.pointerType === "pen", can = canDraw(e.pointerType, S.pmode, S.pencil, S.finger);
+    if (S.sess.locked) { if (can) lockedHint(); return; }
+    if (e.pointerType === "touch" && penDown) return;   /* ペンで書いている間は、手のひらを無視 */
     if (e.pointerType === "touch" && curId !== null) { cancelStroke(); return; }
-    var isPen = e.pointerType === "pen";
-    if (S.pmode === "read" && !isPen) return;
-    if (e.pointerType === "touch" && penDown) return;
+    if (!can) return;
+    if (isPen && curId !== null) cancelStroke();   /* 先に置いた手のひらの線は残さない */
     e.preventDefault();
     try { pg.setPointerCapture(e.pointerId); } catch (_) {}
     curId = e.pointerId; if (isPen) penDown = true;
@@ -501,7 +503,6 @@ export function startApp(env){
   });
   function endStroke(e){
     if (e.pointerId !== curId) return;
-    if (e.pointerType === "pen") penDown = false;
     curId = null;
     if (erasing) { erasing = false; if (eraseSnap && inkCount(eraseSnap) !== inkCount(S.ink)) pushUndo(eraseSnap); eraseSnap = null; active = null; return; }
     if (cur && active) {
@@ -511,8 +512,13 @@ export function startApp(env){
     }
   }
   stack.addEventListener("pointerup", endStroke);
-  stack.addEventListener("pointercancel", function(e){ if (e.pointerId === curId) { penDown = false; cancelStroke(); } });
-  function stylusGuard(e){ if (S.pmode === "write") return; for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
+  stack.addEventListener("pointercancel", function(e){ if (e.pointerId === curId) cancelStroke(); });
+  /* ペンを離した：初めてペンを使った端末なら覚えて、次から「書く」でも指はスクロールにする（src/pen.js） */
+  function penUp(e){ if (e.pointerType !== "pen") return; penDown = false; if (!S.pencil) { S.pencil = true; saveFlag(PENCIL_KEY, true); showFinger(); } }
+  window.addEventListener("pointerup", penUp, true);
+  window.addEventListener("pointercancel", penUp, true);
+  /* 指でスクロールできるとき（「読む」と、ペンを使う端末の「書く」）も、ペンで書いている間は画面を動かさない（手のひらが触れても） */
+  function stylusGuard(e){ if (!e.cancelable || (S.pmode === "write" && !fingerScrolls(S.pmode, S.pencil, S.finger))) return; if (penDown) { e.preventDefault(); return; } for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
   stack.addEventListener("touchstart", stylusGuard, { passive:false });
   stack.addEventListener("touchmove", stylusGuard, { passive:false });
 
@@ -707,7 +713,12 @@ export function startApp(env){
   /* ---------- 道具・表示の大きさ（地理 設問別演習と同じ動き） ---------- */
   function setMode(m){
     S.pmode = m; $("m-read").setAttribute("aria-pressed", String(m === "read")); $("m-write").setAttribute("aria-pressed", String(m === "write"));
-    document.body.classList.toggle("mode-write", m === "write"); lsSet("ktx:mode", m);
+    document.body.classList.toggle("mode-write", m === "write"); lsSet("ktx:mode", m); showFinger();
+  }
+  /* ペンを使う端末の「書く」：指はスクロール（body.fscroll）。「指でも書く」はこのときだけ出す */
+  function showFinger(){
+    document.body.classList.toggle("fscroll", fingerScrolls(S.pmode, S.pencil, S.finger));
+    $("m-finger").hidden = !(S.pencil && S.pmode === "write"); $("m-finger").setAttribute("aria-pressed", String(S.finger));
   }
   function setTool(t){ S.tool = t; document.querySelectorAll("[data-tool]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.tool === t)); }); if (S.pmode !== "write") setMode("write"); }
   var ZMIN = 0.3, ZMAX = 2.5;
@@ -780,7 +791,7 @@ export function startApp(env){
   function tdist(t){ return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
   function tmid(t){ return [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2]; }
   document.addEventListener("touchstart", function(ev){
-    if (ev.touches.length !== 2 || !onPaper(ev.target)) return;
+    if (ev.touches.length !== 2 || penDown || !onPaper(ev.target)) return;   /* ペンと手のひらは、2本指の拡大にしない */
     cancelStroke(); var m = tmid(ev.touches);
     zg = zAnchor(m[0], m[1]); zg.d0 = tdist(ev.touches); pinch = zg; ev.preventDefault();
   }, { passive:false });
@@ -792,7 +803,7 @@ export function startApp(env){
   function zEnd(ev){ if (!zg || (ev.touches && ev.touches.length >= 2)) return; if (zg.raf) cancelAnimationFrame(zg.raf); zTo(zg, zg.s); zg = null; pinch = null; zDone(); }
   document.addEventListener("touchend", zEnd);
   document.addEventListener("touchcancel", zEnd);
-  document.addEventListener("gesturestart", function(ev){ ev.preventDefault(); if (zg || !onPaper(ev.target)) return; zgs = zAnchor(ev.clientX || innerWidth / 2, ev.clientY || innerHeight / 2); }, { passive:false });
+  document.addEventListener("gesturestart", function(ev){ ev.preventDefault(); if (zg || penDown || !onPaper(ev.target)) return; zgs = zAnchor(ev.clientX || innerWidth / 2, ev.clientY || innerHeight / 2); }, { passive:false });
   document.addEventListener("gesturechange", function(ev){ ev.preventDefault(); if (zg || !zgs) return; zTo(zgs, zgs.s0 * ev.scale); }, { passive:false });
   document.addEventListener("gestureend", function(ev){ ev.preventDefault(); if (zgs) { zgs = null; zDone(); } }, { passive:false });
   /* 国語：冊子の上ではホイールでいつも左右に動く（上下には動かさない）。少しずつ追いかけてなめらかに動かす */
@@ -826,6 +837,7 @@ export function startApp(env){
   }, { passive:false });
   $("m-read").addEventListener("click", function(){ setMode("read"); });
   $("m-write").addEventListener("click", function(){ setMode("write"); });
+  $("m-finger").addEventListener("click", function(){ S.finger = !S.finger; saveFlag(FINGER_KEY, S.finger); showFinger(); });
   document.querySelectorAll("[data-tool]").forEach(function(b){ b.addEventListener("click", function(){ setTool(b.dataset.tool); }); });
   $("z-fit").addEventListener("click", function(){ setZoom("fit"); });
   $("z-page").addEventListener("click", function(){ setZoom("page"); });
