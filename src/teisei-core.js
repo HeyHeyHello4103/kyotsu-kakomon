@@ -73,12 +73,3 @@ export function autoDoneIds(items, done, seen = []) {
   return items.filter((r) => r.st !== 'done' && d.has(r.id) && !s.has(r.id)).map((r) => r.id);
 }
 
-/** docs/TEISEI.md の「反映の記録」の表から id を取り出す（テストで public/teisei-done.json と食い違わないか確かめる） */
-export function logIds(md) {
-  const log = String(md).split('## 反映の記録')[1] || '';
-  return log
-    .split('\n')
-    .map((l) => l.split('|').map((c) => c.trim()))
-    .filter((c) => c.length > 3 && /^[A-Za-z0-9]{10,40}$/.test(c[2]))
-    .map((c) => c[2]);
-}

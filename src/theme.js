@@ -30,13 +30,23 @@ window.addEventListener('storage', (e) => {
   document.querySelectorAll('#themeSeg button[data-t]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
 });
 
+const darkQuery = () => (typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null);
+
+/** 実際に使う明るさ（auto は端末の設定で決める。勉強ホームの src/lib/theme.ts の resolveTheme と同じ） */
+export const resolveTheme = (t, deviceDark) => (t === 'auto' ? (deviceDark ? 'dark' : 'light') : t === 'dark' ? 'dark' : 'light');
+
+// 端末に合わせるときは、端末の明るさが変わったら付いていく
+darkQuery()?.addEventListener?.('change', () => {
+  if (getTheme() === 'auto') applyTheme('auto');
+});
+
+/* 「端末に合わせる」も light か dark に決めて data-theme に書く（勉強ホームと同じ。2026-12-25。
+   前は data-theme を外して CSS の @media で切り替えていて、暗い色を2か所に書いていた） */
 function applyTheme(t) {
-  const root = document.documentElement;
-  if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t);
-  else root.removeAttribute('data-theme');
-  // ブラウザの上の帯の色。端末に合わせるときは、明るい・暗いそれぞれの色に戻す
+  const mode = resolveTheme(t, !!darkQuery()?.matches);
+  document.documentElement.setAttribute('data-theme', mode);
+  // ブラウザの上の帯の色
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    const dark = t === 'dark' || (t === 'auto' && /dark/.test(m.media));
-    m.content = dark ? COLORS.dark : COLORS.light;
+    m.content = COLORS[mode];
   });
 }
