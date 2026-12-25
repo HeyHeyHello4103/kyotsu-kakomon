@@ -93,19 +93,27 @@ h1{font-family:var(--f-ui);font-weight:700;font-size:22px;line-height:1.4;margin
 
 /* 得点表（通し演習）：回を縦、大問を横。点数の色は東大過去問 演習記録と同じ 6 段階の緑と要復習のピンク */
 .tblwrap{overflow-x:auto;background:var(--tool);border:1px solid var(--rule);border-radius:10px}
-table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:600px;font-variant-numeric:tabular-nums}
+/* 列の幅は中身の長さで決めず、大問と合計の列をどれも同じ幅にする（--n：その列の数。app.js の eraTable）。
+   画面が狭くて1列が --gw を下回るときは、表を横に送って見る。--gw は、かかった時間が出ていれば「（+12:34）」が、
+   絞り込み中は問の並びが、それぞれ無理なく入る幅 */
+table.grid{--gk:0em;--gy:11em;--gw:64px;table-layout:fixed;border-collapse:separate;border-spacing:0;width:100%;min-width:max(600px,calc(var(--gk) + var(--gy) + var(--n,6) * var(--gw)));font-variant-numeric:tabular-nums}
+table.grid.hasg{--gk:2.4em}
+table.grid:has(.tm){--gw:72px} table.grid.flt{--gw:104px}
+.grid col.ck{width:var(--gk)} .grid col.cy{width:var(--gy)}
 .grid th,.grid td{border-bottom:1px solid var(--rule);text-align:center;padding:0}
 .grid thead th{font-size:12px;font-weight:500;color:var(--muted);padding:8px 4px;white-space:nowrap}
-.grid tbody th{text-align:left;padding:6px 10px;white-space:nowrap;width:11em;min-width:8.5em;position:sticky;left:0;z-index:1;background:var(--tool)}
+.grid tbody th{text-align:left;padding:6px 10px;white-space:nowrap;position:sticky;left:0;z-index:1;background:var(--tool)}
 .grid td+td,.grid th+td{border-left:1px solid var(--rule)}
 .grid tr:last-child th,.grid tr:last-child td{border-bottom:0}
-.ybtn{border:1px solid var(--rule);background:var(--paper);border-radius:10px;padding:5px 10px;text-align:left;display:grid;line-height:1.35;min-height:40px}
-.ybtn b{font-size:15px}
+.ybtn{max-width:100%;border:1px solid var(--rule);background:var(--paper);border-radius:10px;padding:5px 10px;text-align:left;display:grid;line-height:1.35;min-height:40px}
+.ybtn b{font-size:15px;white-space:normal;word-break:keep-all}   /* スマホで「▶ 2025 試作問題」は年のあとで折り返す */
 .ybtn span{font-size:12px;color:var(--warn);font-weight:700}
 .ylab{display:grid;line-height:1.35}
 .ylab b{font-size:14px}
 .ylab span{font-size:12px;color:var(--muted)}
-.cell{position:relative}
+/* 折り返して行が高くなっても、点数の色はマスいっぱいに塗る（印と「選」もマスの隅に置く） */
+.grid td{position:relative;isolation:isolate}
+.cell::before{content:"";position:absolute;inset:0;z-index:-1;background:inherit}
 .cell.sel::after{content:"選";position:absolute;top:2px;right:5px;font-size:11px;opacity:.75}
 .cell .rvmk{position:absolute;top:2px;left:3px;font-size:11px;font-weight:700;line-height:1.5;background:var(--ylbg);color:var(--ylfg);border:1px solid var(--yl);border-radius:3px;padding:0 3px}
 .runpos{align-self:center;margin-left:6px;font-size:13px;color:var(--ylfg);background:var(--ylbg);border:1px solid var(--yl);border-radius:999px;padding:2px 9px;white-space:nowrap}
@@ -116,14 +124,15 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:600px;
 .cell{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:52px;border:0;background:transparent;line-height:1.2;padding:4px 2px}
 .cell .n{font-size:19px;font-weight:700}
 .cell .n small{font-size:11px;font-weight:500;margin-left:1px;opacity:.8}
-.cell .s{font-size:11px;opacity:.85;white-space:nowrap}
+.cell .s{font-size:11px;opacity:.85}
+.cell .s,.cell .tm{max-width:100%;word-break:keep-all;overflow-wrap:anywhere}   /* 入りきらないときは「（+5:30）」の前や「・」のあとで折り返す */
 .cell.empty .n{font-size:13px;font-weight:500;color:var(--muted)}
 /* 設問別・大問別の表のまだ記録がないマスも、通しの表と同じ大きさの「/満点」にする（2026-12-17 見た目の統一） */
 .cell.empty .n small{font-size:inherit;font-weight:inherit;margin-left:0;opacity:1}
 .cell.empty .s{color:var(--muted);opacity:1}
 .cell .s.faint,.cell.empty .s.faint{opacity:.5;font-size:11px}
 .cell.draft .s{color:var(--warn);opacity:1;font-weight:700}
-@media (hover:hover) and (pointer:fine){button.cell:hover,.ybtn:hover{box-shadow:inset 0 0 0 2px var(--accent)}}
+@media (hover:hover) and (pointer:fine){.ybtn:hover{box-shadow:inset 0 0 0 2px var(--accent)} .grid td:has(>button.cell:hover){outline:2px solid var(--accent);outline-offset:-2px}}
 .g5{background:#407C6F;color:#fff} .g4{background:#7CA59C;color:#1F2A3A} .g3{background:#9DBCB5;color:#1F2A3A}
 .g2{background:#BBD1CC;color:#2B6E5F} .g1{background:#D5E2DF;color:#2B6E5F} .g0{background:#EAF0EF;color:#2B6E5F} .pk{background:#FBDDE9;color:#B0215E}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .g5{background:#5FAB9A;color:#181E26} :root:not([data-theme="light"]) .g4{background:#4C857A;color:#181E26} :root:not([data-theme="light"]) .g3{background:#3F6A65;color:#E3E8EE} :root:not([data-theme="light"]) .g2{background:#335352;color:#6CC4AE} :root:not([data-theme="light"]) .g1{background:#293F41;color:#6CC4AE} :root:not([data-theme="light"]) .g0{background:#202F34;color:#6CC4AE} :root:not([data-theme="light"]) .pk{background:#4E2438;color:#FF8FBD}}
@@ -204,7 +213,7 @@ details.bmore{border-top:1px solid var(--rule);padding-top:6px}
 details.bmore>summary{font-size:13px;color:var(--muted);cursor:pointer;min-height:32px;display:flex;align-items:center}
 .bmorein{display:grid;gap:14px;margin-top:6px}
 .qmark.vx{transform:translate(-50%,-100%);border-radius:7px 7px 0 0;padding:1px 5px}
-.cell .tm{font-size:11px;opacity:.85;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cell .tm{font-size:11px;opacity:.85;font-variant-numeric:tabular-nums}
 
 /* 原子量（化学の表紙の値）。道具の帯の中に入れて、問題を下へ読み進めてもついてくる */
 .awbox{flex:1 0 100%;overflow-x:auto;border-top:1px solid var(--rule);padding-top:6px;margin-top:2px;overscroll-behavior-x:contain}
@@ -420,7 +429,8 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
   .sw{width:28px;height:28px}
   .rrow{grid-template-columns:minmax(0,1fr) auto}
   .rrow .rt{grid-column:1 / -1;grid-row:2}
-  .grid tbody th{width:8.5em;padding:6px 8px}
+  table.grid{--gy:8.5em}
+  .grid tbody th{padding:6px 8px}
   .ybtn b{font-size:14px}
   .drow .dl.ex{min-width:100%}
 }
@@ -549,7 +559,7 @@ body.ans-open .top > .acct-btn{order:-1}
 .tslist .tsh span{color:var(--muted);font-size:12px}
 .tslist p{white-space:pre-wrap;font-size:14px}
 /* 一覧の表の課程の区切り（左の列。「現行課程」「旧課程」「以前の課程」、科目名がいくつかある科目はその横に科目名。縦書きは中の div に（表のマスに縦書きを付けると rowspan が崩れるため）） */
-.grid th.kgrp{width:2.4em;min-width:2.4em;max-width:2.4em;padding:8px 2px;position:sticky;left:0;z-index:2;background:var(--soft);border-right:1px solid var(--rule);vertical-align:top;padding-top:10px;text-align:center}
+.grid th.kgrp{padding:8px 2px;position:sticky;left:0;z-index:2;background:var(--soft);border-right:1px solid var(--rule);vertical-align:top;padding-top:10px;text-align:center}
 .grid th.kgrp .gv{writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;line-height:1.3;margin:0 auto;display:inline-block;text-align:start}
 .grid th.kgrp span,.grid th.kgrp small{display:block}
 .grid th.kgrp span{font-size:13px;font-weight:700;color:var(--ink);letter-spacing:.12em}

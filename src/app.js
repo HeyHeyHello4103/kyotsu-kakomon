@@ -1567,17 +1567,19 @@ export function startApp(env){
   }
   /* 区切りを出すか：まとまりが2つ以上か、1つでも科目名を出すとき（倫理・政経の通しは「現行課程 公共，倫理」） */
   function eraShow(gs){ return gs.length > 1 || (gs.length === 1 && !!gs[0].sub); }
-  /* 表：rows は [{ e, h：<tr> の中身（行の見出しの <th> から） }]。thead の頭に足す <th> と tbody の中身を返す */
-  function eraTable(tbl, rows){
+  /* 表：rows は [{ e, h：<tr> の中身（行の見出しの <th> から） }]、n は大問と合計の列の数。thead の頭に足す <th> と tbody の中身を返す。
+     cols：列の幅を先に決める <colgroup>。大問と合計の列は、点数や時間の長さによらずどれも同じ幅にする（2026-12-25 尾田さんの希望。幅は app.css の .grid） */
+  function eraTable(tbl, rows, n){
     var gs = eraGroups(rows), show = eraShow(gs);
-    $(tbl).classList.toggle("hasg", show);
+    $(tbl).classList.toggle("hasg", show); $(tbl).classList.toggle("flt", tbl === "dGrid" && (S.filt.length > 0 || revOn()));   /* flt：絞り込み中（マスに問の並びを出す） */
+    n = Math.max(1, n); $(tbl).style.setProperty("--n", n);
     var body = gs.map(function(g, gi){
       return g.items.map(function(r, i){
         var lab = !show || i ? "" : '<th scope="rowgroup" class="kgrp" rowspan="' + g.items.length + '"><div class="gv"><span>' + ERA_LAB[g.era] + "</span>" + (g.sub && g.items.length > 1 ? "<small>" + esc(g.sub) + "</small>" : "") + "</div></th>";
         return "<tr" + (show && gi && !i ? ' class="gtop"' : "") + ">" + lab + r.h + "</tr>";   /* 課程の変わり目に線 */
       }).join("");
     }).join("");
-    return { head:show ? '<th scope="col" class="kgrp" aria-label="課程"></th>' : "", body:body };
+    return { cols:"<colgroup>" + (show ? '<col class="ck">' : "") + '<col class="cy"><col span="' + n + '"></colgroup>', head:show ? '<th scope="col" class="kgrp" aria-label="課程"></th>' : "", body:body };
   }
   function renderDGrid(){
     if (bSubj(S.subj)) return renderDGridK();
@@ -1602,8 +1604,8 @@ export function startApp(env){
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
     });
-    var T = eraTable("dGrid", R);
-    $("dGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
+    var T = eraTable("dGrid", R, nd + 1);
+    $("dGrid").innerHTML = T.cols + "<thead><tr>" + T.head + h + T.body + "</tbody>";
     $("dEmpty").hidden = R.length > 0;
   }
   function openDaiQ(key){
@@ -1640,8 +1642,8 @@ export function startApp(env){
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
     });
-    var T = eraTable("dGrid", R);
-    $("dGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
+    var T = eraTable("dGrid", R, KCOLS.length + 1);
+    $("dGrid").innerHTML = T.cols + "<thead><tr>" + T.head + h + T.body + "</tbody>";
     $("dEmpty").hidden = R.length > 0;
   }
   /* 前・次の大問は一覧の並び（絞り込み中は当てはまる大問だけ） */
@@ -2431,8 +2433,8 @@ export function startApp(env){
       rh += '<td>' + (all ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="s">' + at.length + "回</span></span>" : '<span class="cell empty"><span class="n">/' + full100 + "</span></span>") + "</td>";
       R.push({ e:e, h:rh });
     });
-    var T = eraTable("tGrid", R);
-    $("tGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
+    var T = eraTable("tGrid", R, nd + 1);
+    $("tGrid").innerHTML = T.cols + "<thead><tr>" + T.head + h + T.body + "</tbody>";
     $("tLegend").innerHTML = LEGEND;
     /* 上の「解いた回数・通しの平均・まだ解いていない回」は出さない */
     var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
@@ -2470,8 +2472,8 @@ export function startApp(env){
       rh += "<td>" + (all && tmax ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="tm">' + fmtT(tel) + "</span></span>" : '<span class="cell empty"><span class="n">/' + full + "</span></span>") + "</td>";
       R.push({ e:e, h:rh });
     });
-    var T = eraTable("tGrid", R);
-    $("tGrid").innerHTML = "<thead><tr>" + T.head + h + T.body + "</tbody>";
+    var T = eraTable("tGrid", R, KCOLS.length + 1);
+    $("tGrid").innerHTML = T.cols + "<thead><tr>" + T.head + h + T.body + "</tbody>";
     $("tLegend").innerHTML = LEGEND + '<span>マスの下はかかった時間（目安を超えた分）</span>';
     var hist = Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return S.EX[a.e].s === S.subj; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 40);
     $("tHist").innerHTML = hist.map(function(a){
