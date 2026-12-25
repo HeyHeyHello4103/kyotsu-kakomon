@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canDraw, fingerScrolls } from '../src/pen.js';
+import { canDraw, fingerScrolls, penStillDown, PEN_STALE_MS } from '../src/pen.js';
 
 describe('書き込み：ペン・指・マウスで書けるか', () => {
   it('「読む」はペンだけ', () => {
@@ -22,5 +22,19 @@ describe('書き込み：ペン・指・マウスで書けるか', () => {
   it('「指でも書く」を押すと指でも書ける', () => {
     expect(fingerScrolls('write', true, true)).toBe(false);
     expect(canDraw('touch', 'write', true, true)).toBe(true);
+  });
+});
+
+describe('ペンを離したのを取りこぼしたとき（2026-12-26「読むなのにスクロール出来なくなった」）', () => {
+  const ipad = (...kinds) => kinds.map((touchType) => ({ touchType }));
+  it('iPad（touchType がわかる）：触れている点にペンがあれば書いている途中、指だけなら離している', () => {
+    expect(penStillDown(ipad('stylus', 'direct'), 0, 1e9)).toBe(true);
+    expect(penStillDown(ipad('direct'), Date.now(), Date.now())).toBe(false);
+    expect(penStillDown(ipad('direct', 'direct'), Date.now(), Date.now())).toBe(false);
+  });
+  it('touchType のないブラウザ：ペンの最後の動きから少しのあいだだけ書いている途中とみなす', () => {
+    const t = [{}];
+    expect(penStillDown(t, 1000, 1000 + PEN_STALE_MS - 1)).toBe(true);
+    expect(penStillDown(t, 1000, 1000 + PEN_STALE_MS)).toBe(false);
   });
 });

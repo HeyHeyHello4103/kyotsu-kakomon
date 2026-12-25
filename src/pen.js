@@ -20,6 +20,26 @@ export function canDraw(kind, mode, pencil, finger){
   return mode === "write" && !(kind === "touch" && fingerScrolls(mode, pencil, finger));
 }
 
+/*
+  ペンを離したのを取りこぼしたとき（ご友人の報告・2026-12-26「読むなのにスクロール出来なくなった」）。
+  ブラウザが「ペンを離した」の知らせ（pointerup・pointercancel）を落とすと、ペンで書いている途中のままになり、
+  手のひらよけで指のスクロールを止め続けていた（開き直すまで直らない）。指が触れたときに、ペンがもう画面にないとわかれば途中の印を外す。
+*/
+export const PEN_STALE_MS = 1500;
+/**
+ * 指が触れたとき、ペンがまだ画面に触れているか。touches：触れている点の一覧（TouchEvent.touches）。
+ * touchType（iPad の Safari だけにある。ペンは "stylus"）がわかれば、一覧にペンがあるかで決める。
+ * わからないブラウザでは、ペンの最後の動き（penAt）から PEN_STALE_MS のあいだだけ触れているとみなす。
+ */
+export function penStillDown(touches, penAt, now){
+  let known = false;
+  for (const t of touches) {
+    if (t.touchType === "stylus") return true;
+    if (typeof t.touchType === "string") known = true;
+  }
+  return !known && now - penAt < PEN_STALE_MS;
+}
+
 /** 端末に覚えた印を読む・覚える（使えないときは、開いているあいだだけ） */
 export function readFlag(key){ try { return localStorage.getItem(key) === "true"; } catch (_) { return false; } }
 export function saveFlag(key, on){ try { localStorage.setItem(key, String(!!on)); } catch (_) {} }
