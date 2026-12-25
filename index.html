@@ -150,6 +150,8 @@
         <span class="autime" id="auTime" aria-live="off">読み込んでいます…</span>
         <div class="seg auspd" id="auSpd" role="group" aria-label="再生速度"><span class="lb" aria-hidden="true">速度</span><button type="button" data-v="0.8" aria-pressed="false">0.8</button><button type="button" data-v="0.9" aria-pressed="false">0.9</button><button type="button" data-v="1" aria-pressed="true">1.0</button><button type="button" data-v="1.1" aria-pressed="false">1.1</button><button type="button" data-v="1.25" aria-pressed="false">1.25</button><button type="button" data-v="1.5" aria-pressed="false">1.5</button></div>
       </div>
+      <!-- ペン（Apple Pencil など）を使う端末の「書く」のときだけ。上の段は「戻す・進める」まででいっぱいなので下の段に置く（src/pen.js） -->
+      <button type="button" class="tb r2" id="m-finger" aria-pressed="false" title="ペンを使う端末では、指はスクロールになる。押しておくと指でも書ける" hidden>指でも書く</button>
       <button type="button" class="tb r2" id="awBtn" aria-pressed="false" aria-controls="awBox" hidden>原子量</button>
       <button type="button" class="tb r2" id="szBtn" aria-pressed="false" aria-controls="szWin" hidden title="いくつかの問で使う図・表を、動かせる小窓に出す">資料</button>
       <button type="button" class="tb r2" id="ntBtn" aria-pressed="false" aria-controls="ntBox" hidden title="冊子についている数表を、この下に出す">数表</button>
