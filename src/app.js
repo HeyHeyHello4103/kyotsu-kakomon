@@ -1823,7 +1823,7 @@ export function startApp(env){
      大問の中に当てはまる問があれば表に残す。種類は data/ty.json（問ごとに k 知識・c 計算・t 考察。理科・社会だけ）。
      数は、分野は科目全体で、種類は選んだ分野の中で数える（暗記カードの区分→定着度と同じ） */
   var TYN = { k:"知識", c:"計算", t:"考察" }, TYK = ["k", "c", "t"];
-  var CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var CHEV = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';   /* 勉強ホームの choiceButton と同じ ▾ */
   var CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
   function drillQs(){ return S.QORD.filter(function(id){ var e = S.EX[S.Q[id].e]; return e.s === S.subj && isDrill(e); }); }
   function fHit(id){ return !S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; }); }
@@ -1850,22 +1850,23 @@ export function startApp(env){
     return names.concat(rest.map(function(id){ return S.F[id].name; }));
   }
   function manyLabel(names, kind){ var j = names.join("・"); return names.length === 1 || j.length <= 10 ? j : kind + names.length + "つ"; }
-  function choiceBtn(kind, label, n){ return '<button type="button" class="pickbtn' + (label ? " on" : "") + '" data-open="' + kind + '" aria-haspopup="dialog"><span>' + (label ? esc(label) + "（" + n + "）" : "すべて") + "</span>" + CHEV + "</button>"; }
+  /* 「すべて ▾」のチップ（勉強ホームの暗記カードの choiceButton と同じ：絞っているときは選んだチップと同じ青、名前：中身（押すと選ぶ）） */
+  function choiceBtn(kind, label, n){ var t = label ? label + "（" + n + "）" : "すべて"; return '<button type="button" class="chip pickbtn" data-open="' + kind + '" aria-haspopup="dialog" aria-pressed="' + !!label + '" aria-label="' + esc((kind === "ty" ? "種類" : "分野") + "：" + t + "（押すと選ぶ）") + '"><span>' + esc(t) + "</span>" + CHEV + "</button>"; }
   function renderFilter(){
     S.RQ = null;
     var fs = S.data.subjects[S.subj].fields, rows = [], no = nOld();
     if (fs.length) rows.push(["分野", choiceBtn("f", S.filt.length ? manyLabel(fSelNames(), "分野") : "", cntF(S.filt))]);
     if (hasTy()) rows.push(["種類", choiceBtn("ty", TYK.filter(function(t){ return S.tyf.indexOf(t) >= 0; }).map(function(t){ return TYN[t]; }).join("・"), drillQs().filter(function(id){ return fHit(id) && tyHit(id); }).length)]);
-    rows.push(["ほか", '<button type="button" class="fchip" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印だけ<small>' + Object.keys(RQ()).length + "</small></button>" +
-      (no ? '<button type="button" class="fchip" data-noold="1" aria-pressed="' + !!S.noOld + '" title="熱化学方程式の書き方や Q の符号など、旧課程の表記そのものを問う問">旧課程の形式を除く<small>' + no + "</small></button>" : "")]);
-    $("fRows").innerHTML = rows.map(function(r){ return '<div class="frow"><span class="fl">' + r[0] + '</span><div class="fv">' + r[1] + "</div></div>"; }).join("");
+    rows.push(["ほか", '<button type="button" class="chip" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印だけ（' + Object.keys(RQ()).length + "）</button>" +
+      (no ? '<button type="button" class="chip" data-noold="1" aria-pressed="' + !!S.noOld + '" title="熱化学方程式の書き方や Q の符号など、旧課程の表記そのものを問う問">旧課程の形式を除く（' + no + "）</button>" : "")]);
+    $("fRows").innerHTML = rows.map(function(r){ return '<div class="frow"><span class="flab">' + r[0] + '</span><div class="chips">' + r[1] + "</div></div>"; }).join("");
   }
   /* 分野・種類を選ぶ窓。行を押すと右に ✓ が付く・外れる（選んだ行の色は変えない。2026-12-26 尾田さん）。「すべて」で全部外す。
      大分類の行は中の分野をまとめて付け外しする。「決める」で切りかえて閉じ、「やめる」・窓の外・Esc は変えずに閉じる */
   function openChoiceF(kind){
     var m = $("cModal");
     if (!m) {
-      m = document.createElement("div"); m.id = "cModal"; m.className = "modal"; m.hidden = true;
+      m = document.createElement("div"); m.id = "cModal"; m.className = "win-bg"; m.hidden = true;
       m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "cModalT");
       document.body.appendChild(m);
     }
@@ -1888,8 +1889,8 @@ export function startApp(env){
         return '<button type="button" class="pickrow' + (it.cls ? " " + it.cls : "") + '" role="checkbox" data-i="' + i + '" aria-checked="' + on + '"><span class="picklb">' + esc(it.name) + '</span><span class="pickn">' + it.n + '問</span><span class="pickck">' + (on ? CHECK : "") + "</span></button>";
       }).join("");
     }
-    m.innerHTML = '<div class="box cbox"><h2 id="cModalT">' + (kind === "ty" ? "種類" : "分野") + "<small>" + esc(S.data.subjects[S.subj].name) + '</small></h2><div class="cbody">' + rows() + '</div><div class="cbtns"><button type="button" class="cno">やめる</button><button type="button" class="cok">決める</button></div></div>';
-    var body = m.querySelector(".cbody");
+    m.innerHTML = '<div class="win list"><h2 id="cModalT">' + (kind === "ty" ? "種類" : "分野") + "<small>" + esc(S.data.subjects[S.subj].name) + '</small></h2><div class="win-list">' + rows() + '</div><div class="win-acts"><button type="button" class="btn cno">やめる</button><button type="button" class="btn primary cok">決める</button></div></div>';
+    var body = m.querySelector(".win-list");
     body.onclick = function(e){
       var b = e.target.closest(".pickrow"); if (!b) return;
       var it = items[+b.dataset.i];
