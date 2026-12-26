@@ -14,6 +14,9 @@
   --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.04);
   --f-jp:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif;
   --f-ui:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+  /* 共通の部品（src/parts.css。勉強ホームと同じ）の色の名前 */
+  --ui-surface:var(--paper); --ui-surface-2:var(--soft); --ui-line:var(--rule); --ui-ink:var(--ink); --ui-ink-2:var(--muted); --ui-ink-3:var(--faint);
+  --ui-accent:var(--accent); --ui-accent-soft:var(--accentbg); --ui-danger:var(--ng); --ui-good:var(--ok); --ui-shadow:var(--shadow);
   color-scheme:light;
 }
 :root[data-theme="dark"]{
@@ -43,37 +46,15 @@ h1,h2,h3{margin:0;text-wrap:balance}
 h1{font-family:var(--f-ui);font-weight:700;font-size:22px;line-height:1.4;margin-right:auto}
 .sub{margin:0;font-size:14px;color:var(--muted);max-width:62em}
 .save{margin:-6px 0 0;font-size:12px;color:var(--muted)}
-/* 1つを選ぶ切り替え：勉強ホームと同じ白く浮かせる形（外枠 36px・角丸10、中 30px・角丸7） */
-.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--soft);flex:none}
-.seg button{border:0;background:none;padding:0 12px;font-size:14px;position:relative;min-height:30px;border-radius:7px;color:var(--muted);white-space:nowrap}
-.seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
-.badge{display:inline-block;min-width:1.6em;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--ng);color:#fff;font-size:12px;line-height:1.6;font-weight:700;font-variant-numeric:tabular-nums}
-.badge.sbadge{min-width:1.4em;margin-left:4px;padding:0 4px;font-size:11px;line-height:1.5;font-weight:700;vertical-align:1px}   /* 科目・教科のボタンに出す、今日解き直す数 */
+/* 1つを選ぶ切り替え（.seg）・数の札（.badge）・ボタン（.btn）・ボタンの行（.acts）・字のボタン（.lnk）・開け閉め（.fold・.chev）・○×（.ox）・窓（.win）は
+   共通の部品（src/parts.css。勉強ホームと同じ）。ここはこの画面だけの置き方 */
+.seg > button{position:relative}
 .bar2{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 
-/* ボタンは 大 44px（.btn）・中 36px（.tb）。文字は太さ600。主ボタンは青、ほかは白（勉強ホームの .btn・.btn.small と同じ） */
-.tb{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--rule);background:var(--paper);border-radius:10px;padding:0 12px;font-size:14px;font-weight:600;line-height:1.4;min-height:36px;text-decoration:none;color:var(--ink)}
-.tb:disabled{opacity:.4;cursor:default}
-.tb.warn{border-color:var(--ng);color:var(--ng)}
-.tb.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-.tb[aria-pressed="true"]{background:var(--accentbg);border-color:var(--accent);color:var(--accent)}
-@media (hover:hover) and (pointer:fine){.tb:not(:disabled):not(.pri):not([aria-pressed="true"]):hover,.btn.sub2:not(:disabled):hover{background:var(--soft)}}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:10px;padding:0 18px;font-size:15px;font-weight:600;min-height:44px}
-.btn:disabled{opacity:.5;cursor:default}
-.btn.sub2{background:var(--paper);color:var(--ink);border-color:var(--rule)}
-.btn.ng{background:var(--ng);border-color:var(--ng);color:#fff}
-.acts{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
 .note{margin:0;font-size:13px;color:var(--muted)}
 .mline{font-size:13px;color:var(--muted)}
-.lnk{border:0;background:none;color:var(--accent);padding:0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .view{display:grid;gap:14px}
 .view h2{font-size:17px;font-weight:700;margin-top:6px}
-/* 押すと開け閉めする見出し：左に枠の付いた小さな箱の ▽（閉じているときは回して ▷）。勉強ホームの「今日やること」と同じ形（2026-12-17 見た目の統一） */
-.fold{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:36px}
-.fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-.fold .arr{display:inline-flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;box-sizing:border-box;border-radius:10px;border:1px solid var(--rule);background:var(--soft);color:var(--muted);font-size:13px;font-weight:400;line-height:1;transition:transform .15s ease}
-.fold[aria-expanded="false"] .arr{transform:rotate(-90deg)}
-.fold:hover .arr,.fold:focus-visible .arr{border-color:var(--accent);color:var(--accent)}
 .fold .nobr{display:inline-block}
 
 /* 統計 */
@@ -141,9 +122,9 @@ table.grid:has(.tm){--gw:72px} table.grid.flt{--gw:104px}
 /* 設問の選び方（設問別） */
 .pick{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .pick label{font-size:13px;color:var(--muted)}
-select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);min-height:36px;font-size:15px}
+select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);min-height:36px;font-size:16px}   /* 16px より小さいと iPhone で押したときに画面が拡大される（勉強ホームと同じ） */
 .navq{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
-.chips{display:grid;gap:6px;background:var(--tool);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;max-height:46vh;overflow:auto}
+.qpanel{display:grid;gap:6px;background:var(--tool);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;max-height:46vh;overflow:auto}
 .drow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .drow .dl{font-size:12px;color:var(--muted);min-width:4.6em;flex:none}
 .drow .dl.ex{min-width:9.5em}
@@ -165,10 +146,6 @@ select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:
 .gi{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:start;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper)}
 .gi .gt{font-size:14px;line-height:1.7}
 .gi.m-o{border-color:var(--ok);background:var(--okbg)} .gi.m-x{border-color:var(--accent);background:var(--accentbg)}
-.ox3{display:flex;gap:4px}
-.ox3 button{width:34px;height:34px;border-radius:7px;border:1px solid var(--rule);background:var(--tool);font-size:16px;line-height:1;padding:0;color:var(--muted)}
-.ox3 button[aria-pressed="true"][data-oxm="o"]{background:var(--ok);border-color:var(--ok);color:#fff}
-.ox3 button[aria-pressed="true"][data-oxm="x"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .ghelp{font-size:13px;color:var(--muted);margin:2px 0 0}
 .gcnt{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px}
 .gres{display:inline-block;font-size:12px;font-weight:500;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid var(--rule)}
@@ -177,7 +154,7 @@ select{max-width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:
 .gi.m-x .mcb{display:inline-block} .gi .mcb:disabled{border-color:var(--rule);color:var(--muted)}
 .gp{margin:8px 0 0;font-size:14px;line-height:1.7;padding:6px 10px;border-left:3px solid var(--accent);background:var(--soft)}
 .gp b{font-weight:700;margin-right:6px}
-@media (max-width:520px){ .gi{grid-template-columns:1fr} .ox3{justify-content:flex-end} }
+@media (max-width:520px){ .gi{grid-template-columns:1fr} .gi > .ox{justify-self:end} }
 .qc[aria-current="true"]{outline:2px solid var(--ink);outline-offset:1px}
 /* 絞り込みの行（分野・種類・ほか）。分野・種類のボタンと窓は勉強ホームの暗記カードの区分・定着度（anki-cards の src/lib/cardLimits.css の
    .pickbtn・.pickrow・dialog.lim）と同じ形。窓で選んだ行は色を変えず、右に ✓ が付くだけ（2026-12-26 尾田さん） */
@@ -311,7 +288,7 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 @media (max-width:859px){
   .tools{gap:4px 6px;padding:6px 8px}
   .tools .seg button{padding:0 8px;font-size:13px}
-  .tools .tb{padding:0 8px;font-size:13px}
+  .tools .btn{padding:0 8px;font-size:13px}
   .tools .sw{width:28px;height:28px}
   .tools .zpct{display:none}
 }
@@ -442,8 +419,6 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
   .brow{grid-template-columns:minmax(0,1fr) auto}
   .brow .btrack{grid-column:1 / -1;grid-row:2}
   .tools{gap:4px 6px;padding:6px 8px}
-  .seg button{padding:0 8px;font-size:13px}
-  .tb{padding:0 8px;font-size:13px}
   .sw{width:28px;height:28px}
   .rrow{grid-template-columns:minmax(0,1fr) auto}
   .rrow .rt{grid-column:1 / -1;grid-row:2}
@@ -456,9 +431,7 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
   padding:8px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 40px)}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
-.modal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.4);display:grid;place-items:center;padding:20px}
-.modal .box{background:var(--paper);border-radius:14px;padding:18px 20px;max-width:420px;width:100%;display:grid;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
-.modal p{margin:0;font-size:15px}
+#mdText{margin:0}
 
 /* ---------- 入口（ログイン・利用登録・鍵） ---------- */
 .gate{min-height:100vh;min-height:100dvh;padding:8vh 0 48px}
@@ -468,7 +441,6 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .gbody h2{font-size:17px}
 .gbody p{margin:0}
 .gcenter{justify-self:center;text-align:center}
-.gfull{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:10px}
 .gor{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
 .gor::before,.gor::after{content:"";flex:1;border-top:1px solid var(--rule)}
 .gseg{width:100%;display:grid;grid-template-columns:1fr 1fr}
@@ -485,9 +457,10 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 
 /* ---------- アカウントの窓 ---------- */
 .acct-btn{flex:none}
-.modal .box.acct{max-width:480px;max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain}
-.acct-h{display:flex;align-items:center;gap:10px}
-.acct-h h2{font-size:17px;margin-right:auto}
+.win.acct{overscroll-behavior:contain}
+/* 「○○ でログイン中 … ログアウト」：勉強ホームの入口のいちばん下の行と同じ */
+.acct-who{display:flex;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted)}
+.acct-who > span{flex:1;min-width:0;overflow-wrap:anywhere}
 .acct-sec{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--rule)}
 .acct-sec h3{font-size:15px}
 .acct textarea{width:100%;min-height:84px;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
@@ -516,9 +489,7 @@ body.ans-open .top > .acct-btn{order:-1}
 }
 .acct-sec .seg{justify-self:start}
 /* 表示の明るさ：勉強ホームの入口と同じ3等分 */
-#themeSeg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:min(330px,100%)}
-#themeSeg button{padding:0 4px}
-@media (max-width:520px){ .modal{padding:12px} .modal .box{padding:16px} }
+
 /* 招待コード（管理者） */
 .invlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .invlist li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--soft)}
@@ -557,7 +528,7 @@ body.ans-open .top > .acct-btn{order:-1}
 /* 答え合わせ済みの問・大問を開いたときの選ぶ画面と、しまった前の書き込み（2026-12-05） */
 .archbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); border: 1px solid var(--rule); font-size: 13px; }
 .archbar .abtns { display: flex; gap: 8px; flex-wrap: wrap; }
-.archl .tb { margin-left: 6px; }
+.archl .btn { margin-left: 6px; }
 
 /* 訂正の報告（src/teisei.js） */
 .ts .tsl{display:grid;gap:4px;font-size:14px}
@@ -593,60 +564,7 @@ body.ans-open .top > .acct-btn{order:-1}
 #aiText{width:100%;min-height:220px;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
 .aiacts{display:flex;gap:8px;flex-wrap:wrap}
 
-/* 勉強ホームの「今日やること」の共通テストの項目（src/today.js）。ホームの今日やることと同じ並び：丸・名前とノルマ・時間 */
-.tdy{background:var(--tool);border:1px solid var(--rule);border-radius:10px;padding:8px 12px 10px;display:grid;gap:6px}
-.tdy[hidden]{display:none}
-.tdyh{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.tdyt{font-size:15px;font-weight:700}
-.tdyn{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-/* 済みの数は勉強ホームの今日やることと同じ札（面2・丸い形） */
-.tdycount{padding:0 10px;border-radius:999px;background:var(--soft);line-height:26px}
-.tdyl{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.tdyr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;background:var(--paper);border:1px solid var(--rule);border-radius:7px;padding:7px 10px;min-height:44px}
-button.tdyr{cursor:pointer}
-button.tdyr:hover{border-color:var(--accent)}
-button.tdyr:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tdyck{width:20px;height:20px;border-radius:999px;border:1.5px solid var(--faint);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--paper);flex:none}
-.tdyck.on{background:var(--ok);border-color:var(--ok)}
-.tdyb{display:grid;min-width:0}
-.tdyname{font-size:14px;font-weight:600;overflow-wrap:anywhere;line-height:1.45}
-.tdyr.done .tdyname{color:var(--muted)}
-.tdyp{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin-right:6px;padding:0 4px;border-radius:999px;background:var(--accentbg);color:var(--accent);font-size:11px;font-weight:700;vertical-align:1px;box-sizing:border-box}
-.tdysub{font-size:12px;color:var(--muted);overflow-wrap:anywhere;line-height:1.5}
-.tdym{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;border:1px solid var(--rule);border-radius:999px;padding:1px 8px}
-.tdy .note a{color:var(--accent)}
-/* 今日やることに足す（勉強ホームの「＋ 追加」の共通テストと同じ並び）・時間・外す */
-.tdyhr{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
-.tdyli{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
-.tdyctl{display:inline-flex;align-items:center;gap:2px}
-button.tdymb{cursor:pointer;background:var(--paper);color:var(--accent);border-color:var(--accent);font-weight:600;min-height:36px;padding:0 10px}
-.tdyx{border:0;background:none;width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;color:var(--faint);font-size:17px;line-height:1}
-@media (hover:hover) and (pointer:fine){.tdyx:hover{background:var(--soft);color:var(--ink)}}
-.tdytime{display:inline-flex;align-items:center;gap:4px;margin:0}
-.tdytime input{width:56px;min-height:36px;box-sizing:border-box;border:1px solid var(--rule);border-radius:10px;padding:0 8px;font-size:16px;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
-.tdyadd{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:12px 14px 14px;display:grid;gap:8px}
-.tdyaddt{font-size:17px;font-weight:700}
-.tdyaddx{width:100%;min-height:44px;margin-top:4px}
-.tdypt{font-size:12px;font-weight:700;color:var(--muted)}
-.tdychips{display:flex;flex-wrap:wrap;gap:6px}
-.tdypill,.tdychip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:999px;padding:0 14px;min-height:36px;font-size:14px}
-.tdychip{font-weight:600}
-.tdypill.on{background:var(--accentbg);border-color:var(--accent);color:var(--accent);font-weight:600}
-.tdychip{color:var(--accent);border-color:var(--accent)}
-.tdyyh{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.tdyyears{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
-.tdykyg{display:grid;gap:6px}
-.tdykyt{font-size:12px;font-weight:600;color:var(--muted)}
-.tdyyears.is-ky{grid-template-columns:repeat(auto-fill,64px)}
-.tdyyears.is-ky .tdyyear{justify-items:center;align-content:center;text-align:center;padding:4px;min-height:44px}
-.tdyyears.is-ky .tdyyear small{line-height:1.2}
-.tdyyears.is-ky .tdyyear:disabled{opacity:.35}
-/* 年度のボタン：勉強ホームの「今日やることに追加」と同じ形（角丸10・普通の太さ・14px。2026-12-17 見た目の統一） */
-.tdyyear{display:grid;gap:1px;text-align:left;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:10px;padding:4px 10px;font-size:14px;font-weight:400;min-height:44px}
-.tdyyear small{font-size:11px;color:var(--muted);font-weight:400}
-.tdyyear.done span{color:var(--muted)}
-.tdyyear:disabled{opacity:.5;cursor:default}
-@media (hover:hover) and (pointer:fine){.tdypill:hover,.tdychip:hover,.tdyyear:not(:disabled):hover{border-color:var(--accent)}}
+/* 勉強ホームの「今日やること」の共通テストの項目（src/today.js）：箱・行・AI案・「＋ 追加」の窓は勉強ホームと同じ部品（src/parts.css の「今日やること」） */
 
 /* ---------- 図の拡大（src/zoom.js）。地理の資料の小窓から開く。勉強ホームの過去問セット・羅針盤と同じ見た目。図を見やすくするため後ろは暗くする ---------- */
 .szimg{cursor:zoom-in}
@@ -672,19 +590,4 @@ button.tdymb{cursor:pointer;background:var(--paper);color:var(--accent);border-c
 .zm-nav:first-child{margin-right:8px}
 .zm-nav:last-child{margin-left:8px}
 .zm-hint{margin:0;padding:0 16px max(10px,env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:#9a998f}
-/* 毎朝の Claude の案（共通テストの行。src/today.js の kyOfferRows・todayDecide）。勉強ホームの「Claudeの案」と同じ：番号・文と時間・○× */
-.tdyoff{background:var(--paper);border:1px solid var(--accent);border-radius:10px;padding:8px 10px 10px;display:grid;gap:6px}
-.tdyol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.tdyoli{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;border:1px solid var(--rule);border-radius:7px;padding:6px 8px;min-height:44px}
-.tdyoli.is-off .tdyname{color:var(--muted);text-decoration:line-through}
-.tdyob{display:grid;gap:4px;min-width:0}
-.tdyok{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.tdyoin{width:56px;min-height:36px;box-sizing:border-box;border:1px solid var(--rule);border-radius:10px;padding:0 8px;font-size:16px;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
-.tdyox{display:inline-flex;gap:4px}
-/* ○× は勉強ホームの AI案と同じ（36px・角丸10、○は緑・×は灰色で塗る。2026-12-17 見た目の統一） */
-.tdyo{width:36px;height:36px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--faint);font-size:17px;font-weight:700;padding:0;display:inline-flex;align-items:center;justify-content:center}
-.tdyo.on{background:var(--ok);border-color:var(--ok);color:var(--paper)}
-.tdyo.is-x.on{background:var(--faint);border-color:var(--faint);color:var(--paper)}
-.tdyoa{display:flex;align-items:center;justify-content:flex-end;gap:10px}
-.tdyoa .tb[disabled]{opacity:.45}
 

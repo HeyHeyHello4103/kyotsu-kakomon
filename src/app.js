@@ -152,12 +152,21 @@ export function startApp(env){
   function fmtMin(ms){ return Math.round(ms / 60000) + "分"; }
   var toastT = null;
   function toast(t){ var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function(){ el.classList.remove("on"); }, 2200); }
+  /* 確かめの窓（共通の部品の .win）。ボタンは「やめる｜（する動き）」の順に同じ幅で並べる（勉強ホームの窓と同じ。sub の付いたものが「やめる」側）。
+     3つ以上のときは縦に並べ、「やめる」をいちばん下に。Esc・窓の外を押したときは「やめる」と同じ（2026-12-26 ボタンと部品の統一） */
   function confirmBox(text, btns){
-    var m = $("modal"); $("mdText").textContent = text;
-    $("mdActs").innerHTML = btns.map(function(b, i){ return '<button type="button" class="btn' + (b.sub ? " sub2" : "") + (b.ng ? " ng" : "") + '" data-i="' + i + '">' + esc(b.t) + "</button>"; }).join("");
+    var m = $("modal"), acts = $("mdActs"), col = btns.length > 2; $("mdText").textContent = text;
+    var idx = btns.map(function(b, i){ return i; }), sub = idx.filter(function(i){ return btns[i].sub; }), act = idx.filter(function(i){ return !btns[i].sub; });
+    var order = col ? act.concat(sub) : sub.concat(act);
+    acts.className = "win-acts" + (col ? " col" : "");
+    acts.innerHTML = order.map(function(i){ var b = btns[i]; return '<button type="button" class="btn' + (b.sub ? "" : b.ng ? " danger armed" : " primary") + '" data-i="' + i + '">' + esc(b.t) + "</button>"; }).join("");
     m.hidden = false;
-    var first = $("mdActs").querySelector("button"); if (first) first.focus();
-    $("mdActs").onclick = function(e){ var b = e.target.closest("button"); if (!b) return; m.hidden = true; var f = btns[+b.dataset.i].f; if (f) f(); };
+    var first = acts.querySelector("button"); if (first) first.focus();
+    var close = function(){ m.hidden = true; m.onclick = null; document.removeEventListener("keydown", onKey); };
+    var onKey = function(e){ if (e.key === "Escape" && !m.hidden) close(); };
+    document.addEventListener("keydown", onKey);
+    m.onclick = function(e){ if (e.target === m) close(); };
+    acts.onclick = function(e){ var b = e.target.closest("button"); if (!b) return; close(); var f = btns[+b.dataset.i].f; if (f) f(); };
   }
   function exLabel(e){ return e.y + " " + e.ses; }
   function exFull(e){ return e.y + "年 " + e.ses + "　" + e.course + (e.kind === "センター試験" ? "（センター）" : ""); }
@@ -664,9 +673,9 @@ export function startApp(env){
     if (!s.fresh) return "";
     var h = null;   /* 前回＝今の回に解く問のうち、いちばん新しい結果（大問別で解き直しの問だけ解いた回のあとも、その日を出す） */
     sessIds(s).forEach(function(id){ var r = S.rec[id], y = r && r.hist.length ? r.hist[r.hist.length - 1] : null; if (y && (!h || (y.d || "") > (h.d || ""))) h = y; });
-    var wb = s.type === "b" && bOnly(daiOf(s.eid, s.d).qs) ? '<button type="button" class="tb" data-whole="' + (s.whole ? 0 : 1) + '">' + (s.whole ? "解き直しの問だけ" : "大問ぜんぶ解く") + "</button>" : "";   /* 大問の一部だけ解き直しのとき：解き直しの問だけ ⇔ 大問ぜんぶ */
+    var wb = s.type === "b" && bOnly(daiOf(s.eid, s.d).qs) ? '<button type="button" class="btn small" data-whole="' + (s.whole ? 0 : 1) + '">' + (s.whole ? "解き直しの問だけ" : "大問ぜんぶ解く") + "</button>" : "";   /* 大問の一部だけ解き直しのとき：解き直しの問だけ ⇔ 大問ぜんぶ */
     return '<div class="archbar" id="freshBar"><span>前回' + (h && h.d ? "（" + md(h.d) + (h.src === "t" ? " 通し" : "") + "）" : "") + "の答えと書き込みは隠しています</span>" +
-      '<span class="abtns"><button type="button" class="tb" id="gSee">前回の結果を見る</button>' + wb + "</span></div>";
+      '<span class="abtns"><button type="button" class="btn small" id="gSee">前回の結果を見る</button>' + wb + "</span></div>";
   }
   function freshStart(){
     var s = S.sess; if (!s || !s.fresh || (s.type !== "d" && s.type !== "b")) return;
@@ -706,10 +715,10 @@ export function startApp(env){
   /* 結果の欄：前の回の書き込みを開くボタン */
   function archBtns(tags){
     if (!tags.length) return "";
-    return '<p class="mline archl">前の書き込み：' + tags.map(function(t){ return '<button type="button" class="tb" data-arch="' + t + '">' + t + "回目</button>"; }).join("") + "</p>";
+    return '<p class="mline archl">前の書き込み：' + tags.map(function(t){ return '<button type="button" class="btn small" data-arch="' + t + '">' + t + "回目</button>"; }).join("") + "</p>";
   }
   function archBar(s){
-    return s.arch ? '<div class="archbar"><span>' + s.arch + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="tb" id="archBack">今の書き込みに戻る</button></div>' : "";
+    return s.arch ? '<div class="archbar"><span>' + s.arch + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="btn small" id="archBack">今の書き込みに戻る</button></div>' : "";
   }
   /* 白紙から解き直す（設問別・大問別）。前回の書き込みをしまえたときだけ、マークと書き込みを消す */
   function redoNow(){
@@ -906,8 +915,8 @@ export function startApp(env){
   var clearArm = null;
   $("clear").addEventListener("click", function(){
     var b = $("clear");
-    if (!clearArm) { b.textContent = "本当に消す"; b.classList.add("warn"); clearArm = setTimeout(function(){ clearArm = null; b.textContent = "全部消す"; b.classList.remove("warn"); }, 3000); return; }
-    clearTimeout(clearArm); clearArm = null; b.textContent = "全部消す"; b.classList.remove("warn");
+    if (!clearArm) { b.textContent = "本当に消す"; b.classList.add("armed"); clearArm = setTimeout(function(){ clearArm = null; b.textContent = "全部消す"; b.classList.remove("armed"); }, 3000); return; }
+    clearTimeout(clearArm); clearArm = null; b.textContent = "全部消す"; b.classList.remove("armed");
     if (!inkCount(S.ink)) return; pushUndo(); S.ink = {}; drawAll(false); inkDirty();
   });
 
@@ -1495,7 +1504,7 @@ export function startApp(env){
   var QLEG = '<div class="qlegend"><span><i class="s-ok"></i>○ 正解・根拠も全部○</span><span><i class="s-rok"></i>解き直して正解</span><span><i class="s-pt"></i>△ 正解だが根拠が怪しい</span><span><i class="s-mis"></i>× 答えが違う</span><span><i class="s-prog"></i>途中</span><span><i class="rv"></i>類題で復習</span></div>';
   function chipsHtml(q){
     var e = S.EX[q.e];
-    return '<div class="chips qchips" id="qchips">' + e.dai.map(function(d){
+    return '<div class="qpanel qchips" id="qchips">' + e.dai.map(function(d){
       return '<div class="drow' + (d.n === q.d ? " cur" : "") + '"><span class="dl">第' + d.n + "問</span>" + d.qs.map(function(id){
         var x = S.Q[id], st = qState(id), rv = rqOf(id);
         return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (id === q.id ? ' aria-current="true"' : "") + ' title="第' + d.n + "問 問" + x.q + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="第' + d.n + "問 問" + x.q + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + x.q + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
@@ -1530,7 +1539,7 @@ export function startApp(env){
     h += dhHtml([q.id], !!(rq && rq.done) && !S.sess.fresh);
     h += chipsHtml(q);
     $("qhead").innerHTML = h; dhBind();
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>← 前の問</button><button type="button" class="tb" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問 →</button>' + runLabel();
+    $("navg").innerHTML = '<button type="button" class="btn small" id="dBack">← 一覧</button><button type="button" class="btn small" id="dPrev"' + (neighbor(-1) ? "" : " disabled") + '>← 前の問</button><button type="button" class="btn small" id="dNext"' + (neighbor(1) ? "" : " disabled") + '>次の問 →</button>' + runLabel();
   }
   /* 一覧・前の問・次の問・得点表へは、画面を下に動かしてもついてくる道具の帯に置く */
   $("navg").addEventListener("click", function(ev){
@@ -1722,7 +1731,7 @@ export function startApp(env){
   function bDone(d){ return d.qs.every(function(id){ var r = S.rec[id]; return !!r && r.done; }); }
   function bTry(d){ return d.qs.reduce(function(m, id){ var r = S.rec[id]; return Math.max(m, r ? r.a : 1); }, 1); }
   function chipsHtmlB(e, cur){
-    return '<div class="chips qchips" id="qchips">' + e.dai.map(function(d){
+    return '<div class="qpanel qchips" id="qchips">' + e.dai.map(function(d){
       return '<div class="drow' + (d.n === cur.n ? " cur" : "") + '"><span class="dl">' + esc(daiName(e, d.n)) + "</span>" + d.qs.map(function(id){
         var x = S.Q[id], st = qState(id), rv = rqOf(id);
         return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (S.sess && S.sess.qid === id ? ' aria-current="true"' : "") + ' title="' + esc(qLab(x)) + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="' + esc(daiName(e, d.n) + " " + qLab(x)) + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + esc(qShort(x)) + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
@@ -1741,7 +1750,7 @@ export function startApp(env){
     h += chipsHtmlB(e, d);
     $("qhead").innerHTML = h;
     var pv = bNeighbor(-1), nx = bNeighbor(1);
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "← 前の問" : "← 前の大問") + '</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問 →" : "次の大問 →") + "</button>" + runLabel();
+    $("navg").innerHTML = '<button type="button" class="btn small" id="dBack">← 一覧</button><button type="button" class="btn small" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "← 前の問" : "← 前の大問") + '</button><button type="button" class="btn small" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問 →" : "次の大問 →") + "</button>" + runLabel();
   }
   function bHistLine(d){
     var by = {}, nq = d.qs.filter(function(id){ return qScore(S.Q[id], {}).max > 0; }).length;
@@ -1781,15 +1790,15 @@ export function startApp(env){
       h += "</section>";
     });
     if (rest.length) h += "</div></details>";
-    if (!done) h += '<div class="acts"><button type="button" class="btn" id="bCheck">答え合わせ</button></div>';
+    if (!done) h += '<div class="acts"><button type="button" class="btn primary" id="bCheck">答え合わせ</button></div>';
     else {
       var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return !!rsOf(S.rec[id]); });
-      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
+      h += '<div class="acts">' + (nx ? '<button type="button" class="btn primary" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn primary" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn primary" id="goList">一覧へ</button>') + '<button type="button" class="btn" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn" id="bRedo">解き直す</button></div>';
     }
     var hl = done ? bHistLine(d) : ""; if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";   /* 解き直しの途中は前回の得点（部分点）を出さない */
     var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
     h += archBtns(prevTries(bt, bTry(d)));   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
-    if (d.qs.some(function(id){ return !!S.rec[id]; })) h += '<div class="acts"><button type="button" class="tb" id="bDel">記録を消す</button></div>';
+    if (d.qs.some(function(id){ return !!S.rec[id]; })) h += '<div class="acts"><button type="button" class="btn small" id="bDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
     $("drBody").querySelectorAll("textarea[data-memo]").forEach(function(t){ var r = S.rec[t.dataset.memo]; t.value = r ? r.memo : ""; });
@@ -1981,7 +1990,7 @@ export function startApp(env){
     var ids = []; e.dai.forEach(function(d){ if (s.dais.indexOf(d.n) >= 0) ids = ids.concat(d.qs); });
     h += dhHtml(ids, !!s.att, function(x){ return (e.per ? "" : "第" + x.d + "問 ") + qLab(x); });
     $("xhead").innerHTML = h; dhBind();
-    $("navg").innerHTML = '<button type="button" class="tb" id="xBack">' + (e.per ? "← 一覧" : "← 得点表") + "</button>";
+    $("navg").innerHTML = '<button type="button" class="btn small" id="xBack">' + (e.per ? "← 一覧" : "← 得点表") + "</button>";
   }
   /* ---------- 設問別・大問別のタイマー ----------
      目安：試験時間（e.min 分）を配点で割り振る（化学 60分・100点なら 4点の問は 2分24秒）。大問別で大問に min があればそれ。
@@ -2293,7 +2302,7 @@ export function startApp(env){
       }).join("") + "</tbody></table>";
       var wrong = []; e.dai.forEach(function(d){ if (a.dais.indexOf(d.n) < 0) return; d.qs.forEach(function(qid){ var r = qScore(S.Q[qid], P); if (r.got < r.max && !(d.sel && !S.Q[qid].k.some(function(k){ return P[k] != null; }))) wrong.push(qid); }); });
       h += '<p class="note">' + (wrong.length ? "点を落とした問" : "全問正解") + "</p>";
-      if (wrong.length) h += '<div class="acts">' + wrong.map(function(qid){ var q = S.Q[qid]; return '<button type="button" class="tb" data-goq="' + qid + '">' + (e.per ? "" : "第" + q.d + "問 ") + esc(qLab(q)) + "</button>"; }).join("") + "</div>";
+      if (wrong.length) h += '<div class="acts">' + wrong.map(function(qid){ var q = S.Q[qid]; return '<button type="button" class="btn small" data-goq="' + qid + '">' + (e.per ? "" : "第" + q.d + "問 ") + esc(qLab(q)) + "</button>"; }).join("") + "</div>";
       if (wrong.length && a.cp) h += '<p class="mline">解き直しの予定に入れました（' + esc(md(addDays(a.at, RS_DAYS))) + "〜）</p>";   /* copyAtt */
     }
     e.dai.forEach(function(d){
@@ -2303,8 +2312,8 @@ export function startApp(env){
       var nt = done ? noteOf(e, e.rows.filter(function(r){ return r.d === d.n; }).map(function(r){ return r.k; })) : [];   /* 配点の注は採点のあと */
       if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";
     });
-    if (!done) h += '<div class="acts"><button type="button" class="btn" id="tSubmit">採点する</button></div>';   /* 中断は上の「← 得点表」で（途中の記録は残る） */
-    else h += '<div class="acts"><button type="button" class="btn" id="tAgain">' + (e.per ? "この大問をもう一度、時間を測って解く" : "この回をもう一度、通しで解く") + '</button><button type="button" class="btn sub2" id="tDel">この結果を消す</button></div>';
+    if (!done) h += '<div class="acts"><button type="button" class="btn primary" id="tSubmit">採点する</button></div>';   /* 中断は上の「← 得点表」で（途中の記録は残る） */
+    else h += '<div class="acts"><button type="button" class="btn primary" id="tAgain">' + (e.per ? "この大問をもう一度、時間を測って解く" : "この回をもう一度、通しで解く") + '</button><button type="button" class="btn" id="tDel">この結果を消す</button></div>';
     if ((e.note || []).length) h += '<p class="mline">' + esc(e.note.join("。")) + "</p>";
     if (done) h += '<p class="mline" id="inkNote">' + esc(s.inkNote || "") + "</p>";
     h += '<p class="status" id="status" aria-live="polite"></p>';
@@ -2324,8 +2333,8 @@ export function startApp(env){
     var ex = S.EX[q.e], mcCtx = { ref:exFull(ex) + " 第" + q.d + "問 " + qLab(q), h:isB(ex) ? "b-" + q.e + "-" + q.d : "q-" + q.id };   /* ×を付けた根拠の「カードにする」（src/mcard.js） */
     G.g.forEach(function(t, i){
       var m = r.ox[i] || "";
-      h += '<li class="gi' + (m ? " m-" + m : "") + '"><div class="gt">' + esc(t) + '</div><div class="ox3" role="group" aria-label="根拠' + (i + 1) + '">' +
-        [["o", "○", "同じ根拠で判断できた"], ["x", "×", "できなかった・怪しかった"]].map(function(b){ return '<button type="button" data-oxq="' + q.id + '" data-oxi="' + i + '" data-oxm="' + b[0] + '" aria-pressed="' + (m === b[0]) + '" aria-label="' + b[1] + " " + b[2] + '" title="' + b[2] + '">' + b[1] + "</button>"; }).join("") + "</div>" + mcBtnHtml(q.id, i, mcCtx) + "</li>";
+      h += '<li class="gi' + (m ? " m-" + m : "") + '"><div class="gt">' + esc(t) + '</div><div class="ox" role="group" aria-label="根拠' + (i + 1) + '">' +
+        [["o", "○", "同じ根拠で判断できた"], ["x", "×", "できなかった・怪しかった"]].map(function(b){ return '<button type="button" class="' + b[0] + '" data-oxq="' + q.id + '" data-oxi="' + i + '" data-oxm="' + b[0] + '" aria-pressed="' + (m === b[0]) + '" aria-label="' + b[1] + " " + b[2] + '" title="' + b[2] + '">' + b[1] + "</button>"; }).join("") + "</div>" + mcBtnHtml(q.id, i, mcCtx) + "</li>";
     });
     h += "</ol>";
     if (G.p) h += '<p class="gp"><b>要点</b>' + esc(G.p) + "</p>";
@@ -2341,18 +2350,18 @@ export function startApp(env){
     q.k.forEach(function(k){ h += keyRow(e, k, r.pick, r.done); });
     var nt = r.done ? noteOf(e, q.k) : []; if (nt.length) h += '<p class="mline">' + esc(nt.join("。")) + "</p>";   /* 配点の注は答え合わせのあと（答えのヒントになるため） */
     h += "</section>";
-    if (!r.done) h += '<div class="acts"><button type="button" class="btn" id="dCheck">答え合わせ</button></div>';
+    if (!r.done) h += '<div class="acts"><button type="button" class="btn primary" id="dCheck">答え合わせ</button></div>';
     else {
       var cls = r.sc.got >= r.sc.max ? "okm" : r.sc.got > 0 ? "ptm" : "ngm", lab = r.sc.got >= r.sc.max ? "○ 正解" : r.sc.got > 0 ? "部分点" : "× 不正解";   /* △は「正解だが根拠が怪しい」に使うので部分点には付けない */
       h += '<div class="res"><span class="' + cls + '">' + lab + '</span><span><span class="big">' + r.sc.got + "／" + r.sc.max + "</span>点</span>" + '<span class="rsflag" id="rsf"' + (rsOf(r) ? ">解き直し " + md(rsOf(r).due) + "〜" : " hidden>") + "</span></div>";
       var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
-      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
+      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn primary" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn primary" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn primary" id="goList">一覧へ</button>') + '<button type="button" class="btn" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn" id="redoQ">解き直す</button></div>';
     }
     if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + x.got + "/" + x.max; }).join("　")) + "</p>";
     h += archBtns(prevTries(r0.hist.map(function(x){ return x.a; }), r0.a));   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
-    if (recIds(q.e).length) h += '<div class="acts"><button type="button" class="tb" id="dDel">記録を消す</button></div>';
+    if (recIds(q.e).length) h += '<div class="acts"><button type="button" class="btn small" id="dDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
     if ($("memo")) $("memo").value = r.memo;
@@ -2463,13 +2472,13 @@ export function startApp(env){
       renderDrawer(true); renderBadge(); return;
     }
     if (b.id === "bRedo") {
-      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すと白紙から（書き込みはしまう）"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
+      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すと白紙から（書き込みはしまう）"; b.classList.add("danger"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("danger"); } }, 4000); return; }
       redoNow(); return;
     }
     if (b.id === "bDel") {
       var e6 = S.EX[s.eid], d6 = daiOf(s.eid, s.d), sets6 = [], seen6 = {};
       [[recIds(e6.id).filter(function(id){ return S.Q[id].d === d6.n; }), daiName(e6, d6.n)], [recIds(e6.id), exLabel(e6) + "の国語の全部"]].forEach(function(x){ var key = x[0].join(","); if (x[0].length && !seen6[key]) { seen6[key] = 1; sets6.push(x); } });
-      confirmBox("どの記録を消しますか？　マーク・点数・根拠の○×・メモ・解き直しの予定が消え、元に戻せません。", sets6.map(function(x){ return { t:x[1] + "（" + x[0].length + "問）", f:function(){ delRecs(x[0]); } }; }).concat([{ t:"やめる", sub:true }]));
+      confirmBox("どの記録を消しますか？　マーク・点数・根拠の○×・メモ・解き直しの予定が消え、元に戻せません。", sets6.map(function(x){ return { t:x[1] + "（" + x[0].length + "問）", ng:true, f:function(){ delRecs(x[0]); } }; }).concat([{ t:"やめる", sub:true }]));
       return;
     }
     if (b.id === "goList") { leaveSession(); setView("t"); return; }
@@ -2481,11 +2490,11 @@ export function startApp(env){
       [[recIds(q5.e).filter(function(id){ return id === q5.id; }), "この問"],
        [recIds(q5.e).filter(function(id){ return S.Q[id].d === q5.d; }), "第" + q5.d + "問"],
        [recIds(q5.e), exLabel(e5) + "の全部"]].forEach(function(x){ var key = x[0].join(","); if (x[0].length && !seen[key]) { seen[key] = 1; sets.push(x); } });
-      confirmBox("どの記録を消しますか？　マーク・点数・根拠の○×・メモ・解き直しの予定が消え、元に戻せません。", sets.map(function(x){ return { t:x[1] + "（" + x[0].length + "問）", f:function(){ delRecs(x[0]); } }; }).concat([{ t:"やめる", sub:true }]));
+      confirmBox("どの記録を消しますか？　マーク・点数・根拠の○×・メモ・解き直しの予定が消え、元に戻せません。", sets.map(function(x){ return { t:x[1] + "（" + x[0].length + "問）", ng:true, f:function(){ delRecs(x[0]); } }; }).concat([{ t:"やめる", sub:true }]));
       return;
     }
     if (b.id === "redoQ") {
-      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すと白紙から（書き込みはしまう）"; b.classList.add("warn"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("warn"); } }, 4000); return; }
+      if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "もう一度押すと白紙から（書き込みはしまう）"; b.classList.add("danger"); setTimeout(function(){ if (b.isConnected) { delete b.dataset.arm; b.textContent = "解き直す"; b.classList.remove("danger"); } }, 4000); return; }
       redoNow(); return;
     }
   });
@@ -2901,51 +2910,52 @@ export function startApp(env){
      ここで答えた行は勉強ホームの案から消え、勉強ホームで決めたあとはここにも出ない。
      進みはこのページの記録から作るまとめ（buildHomeSum）で数えるので、解いたらすぐ反映される。
      見出しを押すと閉じたり開いたりできる（この端末だけに ktx:tdyopen で覚える）。 */
-  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", busy:false, catLast:{}, offer:null, kyo:null, offWatch:false, pick:{}, kmin:{} };
+  var TDY = { day:"", raw:null, off:null, add:false, sel:"", mode:"d", edit:"", rv:{}, busy:false, catLast:{}, offer:null, kyo:null, offWatch:false, pick:{}, kmin:{} };
   function tdySync(){
     if (!env.today) return;
     if (!TDY.offWatch && env.today.watchOffer) { TDY.offWatch = true; try { env.today.watchOffer(function(raw){ TDY.offer = readOffer(raw); renderToday(); }); } catch (_) {}
       if (env.today.watchKyOffer) { try { env.today.watchKyOffer(function(raw){ TDY.kyo = readKyOffer(raw); renderToday(); }); } catch (_) {} } }
     var d = studyDay(Date.now()); if (d === TDY.day) return;
     if (TDY.off) { try { TDY.off(); } catch (_) {} TDY.off = null; }
-    TDY.day = d; TDY.raw = null; TDY.edit = "";
+    TDY.day = d; TDY.raw = null; TDY.edit = ""; TDY.rv = {};
     try { TDY.off = env.today.watch(d, function(raw){ if (TDY.day !== d) return; TDY.raw = raw; renderToday(); }); } catch (_) { TDY.off = null; }
     renderToday();
   }
-  /* 「＋ 追加」の中（勉強ホームの「＋ 追加」の共通テストと同じ：科目 → おすすめ → 年度から選ぶ）。科目は、はじめは今開いている科目 */
+  /* 「＋ 追加」の窓（勉強ホームの「今日やることに追加」の共通テストと同じ部品・並び：題名 → 科目 → おすすめ → 年度から選ぶ → 横いっぱいの「閉じる」。
+     窓の外・Esc でも閉じる）。科目は、はじめは今開いている科目 */
   function tdyAddHtml(sum){
     var ps = pickSum(sum), have = Array.isArray(TDY.raw && TDY.raw.items) ? TDY.raw.items.map(function(e){ return e && e.id; }) : [];
     var B = kyotsuBrowse(ps, have);
-    /* 題名と「閉じる」の置き方は勉強ホームの「今日やることに追加」と同じ（題名は上、閉じるは下に横いっぱい。2026-12-17 見た目の統一） */
-    var h = '<div class="tdyadd" id="tdyAdd"><b class="tdyaddt">今日やることに追加</b>', X = '<button type="button" class="tb tdyaddx" id="tdyAddX">閉じる</button>';
-    if (!B.length) return h + '<p class="note">科目の記録がまだありません。一度解くと選べます。</p>' + X + '</div>';
+    var h = '<div class="win-bg" id="tdyAddBg"><div class="win today-sheet" id="tdyAdd" role="dialog" aria-modal="true" aria-label="今日やることに追加"><div class="today-sheet-head"><h2>今日やることに追加</h2></div><div class="today-part">',
+      X = '</div><button type="button" class="btn block" id="tdyAddX">閉じる</button></div></div>';
+    if (!B.length) return h + '<span class="today-hint">一度解くと選べます。</span>' + X;
     var cur = B.filter(function(b){ return b.s === TDY.sel; })[0] || B.filter(function(b){ return b.s === S.subj; })[0] || B.filter(function(b){ return b.pick.length; })[0] || B[0];
     var mc = cur.modes.filter(function(m){ return m.g === TDY.mode; })[0] || cur.modes[0];
     S.tdyPick = { pick:cur.pick, list:mc ? mc.list : [] };
     /* 教科 → 科目（このページの上の段と同じまとめ方。科目が2つ以上ある教科だけ下の段を出す） */
     var CG = kyCatGroups(B), cg = CG.filter(function(g){ return g.subs.some(function(x){ return x.s === cur.s; }); })[0];
     if (cg) TDY.catLast[cg.c] = cur.s;
-    h += '<span class="tdypt">科目</span><div class="tdychips">' + CG.map(function(g){ var on = g === cg; var go = g.subs.some(function(x){ return x.s === TDY.catLast[g.c]; }) ? TDY.catLast[g.c] : g.subs[0].s;   /* 教科を押すと、その教科で最後に選んだ科目（なければ最初の科目） */
-      return '<button type="button" class="tdypill' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-tdyc="' + esc(go) + '">' + esc(g.n) + "</button>"; }).join("") + "</div>";
-    if (cg && cg.subs.length > 1) h += '<div class="tdychips tdysubs">' + cg.subs.map(function(x){ var on = x.s === cur.s; return '<button type="button" class="tdypill' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-tdys="' + esc(x.s) + '">' + esc(x.n) + "</button>"; }).join("") + "</div>";
-    if (cur.pick.length) h += '<span class="tdypt">おすすめ</span><div class="tdychips">' + cur.pick.map(function(c, i){ return '<button type="button" class="tdychip" data-tdyp="' + i + '"><span aria-hidden="true">＋</span>' + esc(pickText(c)) + "</button>"; }).join("") + "</div>";
+    h += '<span class="today-part-title">科目</span><div class="chips">' + CG.map(function(g){ var on = g === cg; var go = g.subs.some(function(x){ return x.s === TDY.catLast[g.c]; }) ? TDY.catLast[g.c] : g.subs[0].s;   /* 教科を押すと、その教科で最後に選んだ科目（なければ最初の科目） */
+      return '<button type="button" class="chip big" aria-pressed="' + on + '" data-tdyc="' + esc(go) + '">' + esc(g.n) + "</button>"; }).join("") + "</div>";
+    if (cg && cg.subs.length > 1) h += '<div class="chips">' + cg.subs.map(function(x){ return '<button type="button" class="chip big" aria-pressed="' + (x.s === cur.s) + '" data-tdys="' + esc(x.s) + '">' + esc(x.n) + "</button>"; }).join("") + "</div>";
+    if (cur.pick.length) h += '<span class="today-part-title">おすすめ</span><div class="chips">' + cur.pick.map(function(c, i){ return '<button type="button" class="chip big add" data-tdyp="' + i + '"><span class="plus" aria-hidden="true">＋</span>' + esc(pickText(c)) + "</button>"; }).join("") + "</div>";
     if (mc) {
-      h += '<div class="tdyyh"><span class="tdypt">年度から選ぶ</span>' + (cur.modes.length > 1 ? '<span class="seg">' + cur.modes.map(function(m){ return '<button type="button" aria-pressed="' + (m.g === mc.g) + '" data-tdyg="' + m.g + '">' + esc(m.tag) + "</button>"; }).join("") + "</span>" : "") + "</div>";
+      h += '<div class="today-yearhead"><span class="today-part-title">年度から選ぶ</span>' + (cur.modes.length > 1 ? '<span class="seg">' + cur.modes.map(function(m){ return '<button type="button" aria-pressed="' + (m.g === mc.g) + '" data-tdyg="' + m.g + '">' + esc(m.tag) + "</button>"; }).join("") + "</span>" : "") + "</div>";
       h += kyYearGroups(mc.list).map(function(grp){
-        return '<div class="tdykyg"><span class="tdykyt">' + esc(grp.tag) + '</span><div class="tdyyears is-ky">' + grp.cells.map(function(c){ var it = c.it, sub = c.sub;
-          return '<button type="button" class="tdyyear' + (it.w === 2 ? " done" : "") + '" data-tdyy="' + c.i + '"' + (it.have ? " disabled" : "") + ' aria-label="' + esc([it.e != null ? it.e : it.l, yearState(it)].filter(Boolean).join(" ・ ")) + '"><span>' + esc(c.year) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; }).join("") + "</div></div>"; }).join("");
+        return '<div class="today-kygroup"><span class="today-kytag">' + esc(grp.tag) + '</span><div class="today-years is-ky">' + grp.cells.map(function(c){ var it = c.it, sub = c.sub;
+          return '<button type="button" class="today-year' + (it.w === 2 ? " done" : "") + '" data-tdyy="' + c.i + '"' + (it.have ? " disabled" : "") + ' aria-label="' + esc([it.e != null ? it.e : it.l, yearState(it)].filter(Boolean).join(" ・ ")) + '"><span>' + esc(c.year) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; }).join("") + "</div></div>"; }).join("");
     }
-    return h + X + "</div>";
+    return h + X;
   }
-  /* 共通テストの項目の右側：時間（押すと入れ直せる。勉強ホームの KyTime と同じ 1〜480分）と、外す × */
-  function tdyCtlHtml(r, i){
-    if (r.k !== "kyotsu") return r.mins ? '<span class="tdym">' + esc(fmtMins(r.mins)) + "</span>" : "";
-    var h;
-    if (TDY.edit === r.id) h = '<form class="tdytime" id="tdyTime" data-i="' + i + '" novalidate><input id="tdyIn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="分" aria-label="' + esc(r.label) + 'に使う時間（分）" value="' + esc(TDY.editV || "") + '"><button type="submit" class="tb pri">決める</button></form>';
-    else if (r.done) h = r.mins ? '<span class="tdym">' + esc(fmtMins(r.mins)) + "</span>" : "";
-    else h = '<button type="button" class="tdym tdymb" data-tdyt="' + i + '" aria-label="' + esc(r.label) + (r.mins ? "の時間を変える（今は" + fmtMins(r.mins) + "）" : "に使う時間を入れる") + '">' + (r.mins ? esc(fmtMins(r.mins)) : "時間") + "</button>";
-    return h + '<button type="button" class="tdyx" data-tdyx="' + i + '" aria-label="' + esc(r.label) + 'を外す" title="外す">×</button>';
+  /* 行の時間：共通テストの済んでいない項目は、時間の札（押すと入れ直せる）か、時間の欄と「決める」（勉強ホームの KyTime と同じ 1〜480分）。
+     ほかの行は決めた目安の分だけ */
+  function tdyTimeHtml(r, i){
+    if (r.k !== "kyotsu" || r.done) return r.mins ? '<span class="today-mins">' + esc(fmtMins(r.mins)) + "</span>" : "";
+    if (r.mins && TDY.edit !== r.id) return '<button type="button" class="today-mins today-mins-btn" data-tdyt="' + i + '" aria-label="' + esc(r.label + "の時間を変える（今は" + fmtMins(r.mins) + "）") + '">' + esc(fmtMins(r.mins)) + "</button>";
+    var v = TDY.rv[r.id] !== undefined ? TDY.rv[r.id] : r.mins ? String(r.mins) : "";
+    return '<form class="today-kytime" data-tdyf="' + i + '" novalidate><input type="text" data-tdyri="' + i + '" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="分" aria-label="' + esc(r.label) + 'に使う時間（分）" value="' + esc(v) + '"><button type="submit" class="btn small"' + (minsOk(v) ? "" : " disabled") + ">決める</button></form>";
   }
+  var TDY_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
   /* 毎朝の Claude の案のうち、まだ答えていない共通テストの行（○×・時間・ノルマ・決める）。勉強ホームの「Claudeの案」と同じ並び */
   function tdyOffQuota(o, r){
     var m = minsOk(TDY.kmin[r.t] || "");
@@ -2956,25 +2966,23 @@ export function startApp(env){
   function tdyOffTotal(o){ return o.rows.reduce(function(a, r){ return a + (TDY.pick[r.t] === true ? (minsOk(TDY.kmin[r.t] || "") || 0) : 0); }, 0); }
   function tdyOffHtml(o){
     var all = o.rows.every(function(r){ return TDY.pick[r.t] !== undefined; });
-    var h = '<div class="tdyoff" role="group" aria-label="AI案"><span class="tdypt">AI案</span><ol class="tdyol">';
+    var h = '<div class="today-offer" role="group" aria-label="AI案"><b class="today-offer-title">AI案</b><ol class="today-plan">';
     h += o.rows.map(function(r, i){
       var v = TDY.pick[r.t];
-      var k = v === false ? "" : '<span class="tdyok"><input type="text" class="tdyoin" data-tdyom="' + i + '" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="分" aria-label="' + esc(r.t) + 'に使う時間（分）" value="' + esc(TDY.kmin[r.t] || "") + '"><span class="tdysub" id="tdyoq' + i + '">' + esc(tdyOffQuota(o, r)) + "</span></span>";
-      return '<li class="tdyoli' + (v === false ? " is-off" : "") + '"><span class="tdyp">' + (i + 1) + '</span><span class="tdyob"><span class="tdyname">' + esc(r.t) + "</span>" + k + '</span><span class="tdyox" role="group" aria-label="' + esc(r.t) + '">' +
-        '<button type="button" class="tdyo' + (v === true ? " on" : "") + '" data-tdyo="' + i + '" data-v="1" aria-pressed="' + (v === true) + '" aria-label="やる">○</button>' +
-        '<button type="button" class="tdyo is-x' + (v === false ? " on" : "") + '" data-tdyo="' + i + '" data-v="0" aria-pressed="' + (v === false) + '" aria-label="やらない">×</button></span></li>';
+      var k = v === false ? "" : '<span class="today-plan-ky"><input type="text" data-tdyom="' + i + '" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="分" aria-label="' + esc(r.t) + 'に使う時間（分）" value="' + esc(TDY.kmin[r.t] || "") + '"><span class="today-plan-quota" id="tdyoq' + i + '">' + esc(tdyOffQuota(o, r)) + "</span></span>";
+      return '<li class="today-plan-row' + (v === false ? " is-off" : "") + '"><span class="order">' + (i + 1) + '</span><span class="today-plan-text">' + esc(r.t) + k + '</span><span class="ox skip" role="group" aria-label="' + esc(r.t) + '">' +
+        '<button type="button" class="o" data-tdyo="' + i + '" data-v="1" aria-pressed="' + (v === true) + '" aria-label="やる">○</button>' +
+        '<button type="button" class="x" data-tdyo="' + i + '" data-v="0" aria-pressed="' + (v === false) + '" aria-label="やらない">×</button></span></li>';
     }).join("") + "</ol>";
-    var t = tdyOffTotal(o);
-    h += '<div class="tdyoa"><span class="tdyn" id="tdyoT">合計 ' + esc(fmtMins(t)) + '</span><button type="button" class="tb pri" id="tdyOffGo"' + (all ? "" : " disabled") + ">決める</button></div>";
-    h += (o.other ? '<p class="note">共通テスト以外の案は勉強ホームで決めます。</p>' : "") + "</div>";   /* ほかの説明は出さない（「決める」は全部選ぶまで押せない。2026-12-21 説明文の点検） */
-    return h;
+    h += '<div class="today-offer-acts"><span class="today-plan-sum" id="tdyoT">合計 <b>' + esc(fmtMins(tdyOffTotal(o))) + '</b></span><button type="button" class="btn small primary" id="tdyOffGo"' + (all ? "" : " disabled") + ">決める</button></div>";
+    return h + (o.other ? '<div class="today-offer-foot">共通テスト以外の案は勉強ホームで決めます。</div>' : "") + "</div>";   /* ほかの説明は出さない（「決める」は全部選ぶまで押せない。2026-12-21 説明文の点検） */
   }
   function renderToday(){
     var box = $("tdy"); if (!box) return;
     if (!env.today || !S.data || S.mode !== "db" || (S.view !== "t" && S.view !== "r")) { box.hidden = true; return; }
-    // 時間を打っている途中で描き直しても、打った分と入力の場所を残す
-    var inEl = $("tdyIn"), focused = !!inEl && document.activeElement === inEl;
-    if (inEl) TDY.editV = inEl.value;
+    // 時間を打っている途中で描き直しても、打った分（TDY.rv）と入力の場所を残す。窓の中のスクロールも残す
+    var ae = document.activeElement, fri = ae && ae.dataset && ae.dataset.tdyri !== undefined && S.tdyRows && S.tdyRows[+ae.dataset.tdyri] ? S.tdyRows[+ae.dataset.tdyri].id : "";
+    var w0 = box.querySelector(".today-sheet"), wst = w0 ? w0.scrollTop : 0;
     var list = readTodayKy(TDY.raw);
     var sum = null;
     // 共通テスト専用の案（kyoffer）がその日の分ならそれだけを出す。ない日は勉強ホームの案の共テの行（前からの形）
@@ -2990,30 +2998,33 @@ export function startApp(env){
     if (TDY.edit && !rows.some(function(r){ return r.id === TDY.edit && r.k === "kyotsu" && !r.done; })) TDY.edit = "";
     var done = rows.filter(function(r){ return r.done; }).length, open = lsGet("ktx:tdyopen", true) !== false;
     var mins = rows.reduce(function(a, r){ return a + (r.mins || 0); }, 0);
-    var h = '<div class="tdyh"><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyList"><span class="arr" aria-hidden="true">▽</span><span class="tdyt">今日やること（共通テスト）</span></button><span class="tdyhr">' + (rows.length ? '<span class="tdyn tdycount">' + done + "/" + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") + "</span>" : off ? '<span class="tdyn">AI案から選べます</span>' : "") + '<button type="button" class="tb" id="tdyAddB" aria-expanded="' + TDY.add + '" aria-controls="tdyAdd">＋ 追加</button></span></div>';
-    if (TDY.add) h += tdyAddHtml(sum);
-    if (open && off) h += tdyOffHtml(off);
-    // 共テ専用の案があるのに出す行がないとき、わけを一行出す（全部×にした・候補と合わない）
-    if (open && own && !off && !rows.length) {
-      var kst = kyOwnState(TDY.kyo, TDY.raw, TDY.day, ps);
-      if (kst === "skip") h += '<p class="note">今日の共通テストの案は、全部×にしました。「＋ 追加」から追加できます。</p>';
-      else if (kst === "nomatch") h += '<p class="note">今日の共通テストの案の行が、いまの候補と合いませんでした。「＋ 追加」から選べます。</p>';
-      else h += '<p class="note">まだありません。「追加」から今日やることを入れられます。</p>';
-    }
-    // 何もないときの一言は勉強ホームの今日やることと同じ（2026-12-17 見た目の統一）
-    else if (open && !off && !rows.length) h += '<p class="note">まだありません。「追加」から今日やることを入れられます。</p>';
-    if (open && rows.length) {
-      h += '<ul class="tdyl" id="tdyList">' + rows.map(function(r, i){
-        var inner = '<span class="tdyck' + (r.done ? " on" : "") + '" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span class="tdyb"><span class="tdyname">' + (r.p ? '<span class="tdyp">' + r.p + "</span>" : "") + esc(r.label) + '</span><span class="tdysub">' + esc(r.sub) + "</span></span>";
-        var lab = esc(r.label + (r.done ? "（済み）" : "") + (r.open ? (r.open.review ? "、復習の画面を開く" : "、開く") : ""));
-        var row = r.open ? '<button type="button" class="tdyr' + (r.done ? " done" : "") + '" data-tdy="' + i + '" aria-label="' + lab + '">' + inner + "</button>" : '<div class="tdyr' + (r.done ? " done" : "") + '" aria-label="' + lab + '">' + inner + "</div>";
-        var ctl = tdyCtlHtml(r, i);
-        return '<li class="tdyli">' + row + (ctl ? '<span class="tdyctl">' + ctl + "</span>" : "") + "</li>";
+    var h = '<div class="today-head"><h2><button type="button" class="fold" id="tdyFold" aria-expanded="' + open + '" aria-controls="tdyBody" title="' + (open ? "閉じる" : "開く") + '"><span class="chev" aria-hidden="true">▽</span>今日やること（共通テスト）</button></h2>' +
+      (rows.length ? '<span class="today-count">' + done + "/" + rows.length + " 済み" + (mins ? " ・ " + esc(fmtMins(mins)) : "") + "</span>" : off ? '<span class="note">AI案から選べます</span>' : "") +
+      '<span class="today-head-acts"><button type="button" class="btn small" id="tdyAddB" aria-haspopup="dialog" aria-expanded="' + TDY.add + '">＋ 追加</button></span></div>';
+    if (open) {
+      h += '<div class="today-body" id="tdyBody">';
+      if (off) h += tdyOffHtml(off);
+      // 共テ専用の案があるのに出す行がないとき、わけを一行出す（全部×にした・候補と合わない）。何もないときの一言は勉強ホームの今日やることと同じ
+      if (!off && !rows.length) {
+        var kst = own ? kyOwnState(TDY.kyo, TDY.raw, TDY.day, ps) : "";
+        h += '<p class="note today-empty">' + (kst === "skip" ? "今日の共通テストの案は、全部×にしました。「＋ 追加」から追加できます。" : kst === "nomatch" ? "今日の共通テストの案の行が、いまの候補と合いませんでした。「＋ 追加」から選べます。" : "まだありません。「追加」から今日やることを入れられます。") + "</p>";
+      }
+      /* 行は勉強ホームの今日やることと同じ：済みの丸・名前とノルマ・時間・「開く →」・×（外せるのは共通テストの項目だけ。自分で書いた項目の丸は勉強ホームで） */
+      if (rows.length) h += '<ul class="today-list">' + rows.map(function(r, i){
+        return '<li class="today-row' + (r.done ? " is-done" : "") + '"><span class="today-mark" role="img" aria-label="' + (r.done ? "済み" : "まだ") + '">' + (r.done ? TDY_CHECK : "") + "</span>" +
+          '<span class="today-text"><span class="today-label">' + (r.p ? '<span class="order" aria-label="' + r.p + '番目">' + r.p + "</span>" : "") + esc(r.label) + '</span><span class="today-sub">' + esc(r.sub) + "</span></span>" +
+          tdyTimeHtml(r, i) +
+          (r.open && !r.done ? '<button type="button" class="today-open" data-tdy="' + i + '" aria-label="' + esc(r.label + (r.open.review ? "の復習の画面を開く" : "を開く")) + '">開く →</button>' : "") +
+          (r.k === "kyotsu" ? '<button type="button" class="xbtn" data-tdyx="' + i + '" aria-label="' + esc(r.label) + 'を外す" title="外す">×</button>' : '<span class="xbtn" aria-hidden="true"></span>') + "</li>";
       }).join("") + "</ul>";
-      /* 「自分で書いた項目の丸は勉強ホームで」の一言は出さない（その行の小さな文字に書いてある。2026-12-21 説明文の点検） */
+      h += "</div>";
     }
+    if (TDY.add) h += tdyAddHtml(sum);
     box.innerHTML = h; box.hidden = false; S.tdyRows = rows;
-    if (TDY.edit) { var ni = $("tdyIn"); if (ni && (focused || TDY.editFocus)) { ni.focus(); TDY.editFocus = false; } }
+    var w1 = box.querySelector(".today-sheet"); if (w1 && wst) w1.scrollTop = wst;
+    var fid = TDY.editFocus ? TDY.edit : fri, fix = fid ? rows.map(function(r){ return r.id; }).indexOf(fid) : -1;
+    TDY.editFocus = false;
+    if (fix >= 0) { var ni = box.querySelector('[data-tdyri="' + fix + '"]'); if (ni) { ni.focus(); var NL = ni.value.length; try { ni.setSelectionRange(NL, NL); } catch (_) {} } }
     if (ofo !== undefined) { var oi = box.querySelector('[data-tdyom="' + ofo + '"]'); if (oi) { oi.focus(); var L = oi.value.length; try { oi.setSelectionRange(L, L); } catch (_) {} } }
   }
   /* 今日のリストを書く（src/today.js の todayAdd・todaySetMins・todayRemove を、読んだその時の中身に当てる） */
@@ -3045,6 +3056,7 @@ export function startApp(env){
   }
   document.addEventListener("click", function(ev){
     var t = ev.target; if (!t.closest || !t.closest("#tdy")) return;
+    if (t.id === "tdyAddBg") { TDY.add = false; renderToday(); return; }   // 窓の外
     var f = t.closest("#tdyFold"); if (f) { lsSet("ktx:tdyopen", f.getAttribute("aria-expanded") !== "true"); renderToday(); return; }
     if (t.closest("#tdyAddB")) { TDY.add = !TDY.add; renderToday(); return; }
     if (t.closest("#tdyAddX")) { TDY.add = false; renderToday(); return; }
@@ -3053,7 +3065,7 @@ export function startApp(env){
     x = t.closest("[data-tdyg]"); if (x) { TDY.mode = x.dataset.tdyg; renderToday(); return; }
     x = t.closest("[data-tdyp]"); if (x && S.tdyPick) { tdyAdd(S.tdyPick.pick[+x.dataset.tdyp]); return; }
     x = t.closest("[data-tdyy]"); if (x && S.tdyPick) { if (!x.disabled) tdyAdd(S.tdyPick.list[+x.dataset.tdyy]); return; }
-    x = t.closest("[data-tdyt]"); if (x && S.tdyRows) { var rt = S.tdyRows[+x.dataset.tdyt]; if (rt) { TDY.edit = rt.id; TDY.editV = rt.mins ? String(rt.mins) : ""; TDY.editFocus = true; renderToday(); } return; }
+    x = t.closest("[data-tdyt]"); if (x && S.tdyRows) { var rt = S.tdyRows[+x.dataset.tdyt]; if (rt) { TDY.edit = rt.id; TDY.rv[rt.id] = rt.mins ? String(rt.mins) : ""; TDY.editFocus = true; renderToday(); } return; }
     x = t.closest("[data-tdyx]"); if (x && S.tdyRows) { var rx = S.tdyRows[+x.dataset.tdyx]; if (rx) { if (TDY.edit === rx.id) TDY.edit = ""; tdyWrite(function(raw){ return todayRemove(raw, rx.id); }, "今日やることから外しました：" + rx.label); } return; }
     x = t.closest("[data-tdyo]"); if (x && S.tdyOff) { var ro = S.tdyOff.rows[+x.dataset.tdyo]; if (ro) { TDY.pick[ro.t] = x.dataset.v === "1"; renderToday(); } return; }
     if (t.closest("#tdyOffGo") && S.tdyOff) { tdyDecide(S.tdyOff); return; }
@@ -3074,20 +3086,29 @@ export function startApp(env){
       var v0 = minsDigits(ev.target.value); if (v0 !== ev.target.value) ev.target.value = v0;
       TDY.kmin[ro.t] = v0;
       var q = $("tdyoq" + oi); if (q) q.textContent = tdyOffQuota(S.tdyOff, ro);
-      var tt = $("tdyoT"); if (tt) tt.textContent = "合計 " + fmtMins(tdyOffTotal(S.tdyOff));
+      var tt = $("tdyoT"); if (tt) tt.innerHTML = "合計 <b>" + esc(fmtMins(tdyOffTotal(S.tdyOff))) + "</b>";
       return;
     }
-    if (ev.target && ev.target.id === "tdyIn") { var v = minsDigits(ev.target.value); if (v !== ev.target.value) ev.target.value = v; TDY.editV = v; } });
+    var ri = ev.target && ev.target.dataset && ev.target.dataset.tdyri;
+    if (ri !== undefined && S.tdyRows && S.tdyRows[+ri]) {
+      var v = minsDigits(ev.target.value); if (v !== ev.target.value) ev.target.value = v;
+      TDY.rv[S.tdyRows[+ri].id] = v;
+      var sb = ev.target.form && ev.target.form.querySelector('button[type="submit"]'); if (sb) sb.disabled = !minsOk(v);   // 「決める」は 1〜480分のときだけ押せる（勉強ホームと同じ）
+    } });
   document.addEventListener("submit", function(ev){
-    if (!ev.target || ev.target.id !== "tdyTime") return;
+    var fm = ev.target; if (!fm || !fm.dataset || fm.dataset.tdyf === undefined) return;
     ev.preventDefault();
-    var r = S.tdyRows && S.tdyRows[+ev.target.dataset.i], m = minsOk($("tdyIn") ? $("tdyIn").value : "");
-    if (!r) return;
-    if (!m) { toast("時間は1〜480分で入れてください"); return; }
-    TDY.edit = ""; TDY.editV = ""; renderToday();
+    var r = S.tdyRows && S.tdyRows[+fm.dataset.tdyf], inp = fm.querySelector("input"), m = minsOk(inp ? inp.value : "");
+    if (!r || !m) return;
+    TDY.edit = ""; renderToday();
     tdyWrite(function(raw){ return todaySetMins(raw, r.id, m); });
   });
-  document.addEventListener("keydown", function(ev){ if (ev.key === "Escape" && ev.target && ev.target.id === "tdyIn") { TDY.edit = ""; TDY.editV = ""; renderToday(); } });
+  document.addEventListener("keydown", function(ev){
+    if (ev.key !== "Escape") return;
+    if (TDY.add) { TDY.add = false; renderToday(); return; }   // 「＋ 追加」の窓を閉じる
+    var ri = ev.target && ev.target.dataset && ev.target.dataset.tdyri;   // 時間の入れ直しをやめる
+    if (ri !== undefined && TDY.edit && S.tdyRows && S.tdyRows[+ri] && S.tdyRows[+ri].id === TDY.edit) { delete TDY.rv[TDY.edit]; TDY.edit = ""; renderToday(); }
+  });
   setInterval(tdySync, 60000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) tdySync(); });
   function aiOpen(){
@@ -3095,7 +3116,7 @@ export function startApp(env){
     $("aiText").value = txt; $("aiBox").hidden = false; aiBtnShow(true);
   }
   /* 勉強ホームの学習状況と同じく、閉じているときは青い「作る」、開いているときは白い「閉じる」 */
-  function aiBtnShow(open){ var b = $("aiBtn"); b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "閉じる" : "作成"; b.classList.toggle("pri", !open); }
+  function aiBtnShow(open){ var b = $("aiBtn"); b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "閉じる" : "作成"; b.classList.toggle("primary", !open); }
   $("aiBtn").addEventListener("click", function(){ if ($("aiBox").hidden) aiOpen(); else { $("aiBox").hidden = true; aiBtnShow(false); } });
   $("aiCopy").addEventListener("click", function(){
     var ta = $("aiText"), done = function(){ toast("コピーしました。AIの入力欄に貼り付けてください"); };

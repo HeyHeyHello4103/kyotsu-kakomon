@@ -29,20 +29,20 @@ const $ = (id) => document.getElementById(id);
 
 function build() {
   dlg = document.createElement('div');
-  dlg.className = 'modal';
+  dlg.className = 'win-bg';
   dlg.id = 'tsDlg';
   dlg.hidden = true;
   dlg.setAttribute('role', 'dialog');
   dlg.setAttribute('aria-modal', 'true');
   dlg.setAttribute('aria-labelledby', 'tsT');
-  dlg.innerHTML = `<div class="box acct ts">
-    <div class="acct-h"><h2 id="tsT">訂正を送る</h2><button type="button" class="tb" id="tsClose">閉じる</button></div>
+  dlg.innerHTML = `<div class="win acct ts">
+    <h2 id="tsT">訂正を送る</h2>
     <p class="note" id="tsWhere"></p>
     <label class="tsl"><span>設問</span><select id="tsQ"></select></label>
     <label class="tsl"><span>どこが違うか</span><select id="tsKind">${KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
     <label class="tsl"><span>内容</span><textarea id="tsText" rows="5" maxlength="${MAXTEXT}" placeholder="例：問3の正解は③ではなく④だと思います。理由は…"></textarea></label>
     <p class="note">名前やメールは送られません。個人のことは書かないでください。</p>
-    <div class="acts"><span class="sp"></span><button type="button" class="btn" id="tsSend">送る</button></div>
+    <div class="win-acts"><button type="button" class="btn" id="tsClose">やめる</button><button type="button" class="btn primary" id="tsSend">送る</button></div>
     <p class="note tsmsg" id="tsMsg" role="status"></p>
   </div>`;
   document.body.appendChild(dlg);
@@ -159,18 +159,17 @@ export async function setupTeisei() {
   setupDone = true;
   if (!(await isAdmin())) return;
   autoDone().catch(() => {});
-  const box = document.querySelector('#acct .box');
+  const box = document.querySelector('#acct .win');
   if (!box) return;
   const sec = document.createElement('section');
   sec.className = 'acct-sec';
   sec.id = 'acctTs';
   sec.innerHTML = `<details id="tsAdm"><summary><h3>届いた訂正（管理者）</h3></summary>
     <p class="note">AIに「訂正を反映して」と頼むと直します。</p>
-    <div class="acts"><button type="button" class="tb" id="tsReload">読み直す</button><button type="button" class="tb" id="tsCopy">AIに渡す文をコピー</button></div>
+    <div class="acts"><button type="button" class="btn small" id="tsReload">読み直す</button><button type="button" class="btn small" id="tsCopy">AIに渡す文をコピー</button></div>
     <p class="note" id="tsAMsg" role="status"></p>
     <ul class="tslist" id="tsList"></ul></details>`;
-  const last = box.querySelector(':scope > .acts:last-child');
-  box.insertBefore(sec, last);
+  box.insertBefore(sec, document.getElementById('acctFoot'));
   let items = [];
   const amsg = (t) => {
     $('tsAMsg').textContent = t;
@@ -183,7 +182,7 @@ export async function setupTeisei() {
         (r) => `<li class="${r.st === 'done' ? 'done' : ''}" data-id="${esc(r.id)}">
         <div class="tsh"><b>${esc(r.ref)}</b><span>${esc(KIND_NAME[r.kind] || r.kind)}・${esc(when(r))}${r.st === 'done' ? '・済み' : ''}</span></div>
         <p>${esc(r.text)}</p>
-        <div class="acts"><button type="button" class="tb" data-a="st">${r.st === 'done' ? '未処理に戻す' : '済みにする'}</button><button type="button" class="tb" data-a="del">消す</button></div></li>`,
+        <div class="acts"><button type="button" class="btn small" data-a="st">${r.st === 'done' ? '未処理に戻す' : '済みにする'}</button><button type="button" class="btn small" data-a="del">消す</button></div></li>`,
       )
       .join('');
   };
