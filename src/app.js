@@ -113,6 +113,7 @@ import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, penStillDown, readFlag,
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
+import { inkFits } from "./ink-size.js";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
 export function startApp(env){
@@ -551,8 +552,15 @@ export function startApp(env){
   function saveInk(key){
     if (!key || key !== S.inkKey || !S.inkDirty) return Promise.resolve();
     var body = { pages:S.ink, upd:Date.now() }; S.inkDirty = false;
-    if (JSON.stringify(body).length > 240000) { saveWarn("ink", "書き込みが多すぎて保存できません。一部を消してください"); return Promise.resolve(); }
     if (S.mode !== "db" || !S.db) { if (inkLocal(key, body)) saveOk("ink"); else saveWarn("ink", "書き込みを保存できませんでした"); return Promise.resolve("local"); }
+    /* 保存先の1つのドキュメントに入りきらない（src/ink-size.js）：消えないようにこの端末に残す。
+       開き直したときは loadInk が新しいほう（この端末の分）を出し、少し消して入るようになれば保存先へ送る */
+    if (!inkFits(body)) {
+      if (S.inkSaving) { S.inkAgain = true; S.inkDirty = true; }   /* 送っている途中の前の分が（通信できずに）この端末に書かれても、終わったら今の分で書き直す */
+      if (lsSet("ktx:ink:" + key, body)) saveWarn("ink", "書き込みが多いので、この端末だけに保存しました。少し消すとアカウントにも保存できます");
+      else { S.inkDirty = true; saveWarn("ink", "書き込みが多すぎて保存できません。一部を消してください"); }
+      return Promise.resolve("local");
+    }
     if (S.inkSaving) { S.inkAgain = true; S.inkDirty = true; return Promise.resolve(); }
     S.inkSaving = true;
     var slow = saveSlow("ink", "書き込みをまだ保存できていません。電波を確かめてください");
@@ -612,7 +620,7 @@ export function startApp(env){
       if (!inkCount(pages) && S.inkKey === key && inkCount(S.ink)) pages = S.ink;
       if (!inkCount(pages)) return true;
       var out = { pages:pages, upd:Date.now() };
-      if (JSON.stringify(out).length > 240000) return false;
+      if (!inkFits(out) && S.mode === "db" && S.db) return lsSet("ktx:ink:" + archKey(key, tag), out);   /* 保存先に入りきらない（この端末だけにある）書き込みは、この端末にしまう。しまえなければ消さない */
       return writeInk(archKey(key, tag), out);
     }).catch(function(){ return false; });
   }
