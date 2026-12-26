@@ -377,6 +377,8 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .brow .lnk{font-size:14px;text-align:left}
 /* 記録の画面の「正答率の数え方」（最新の結果・初回の結果） */
 .lbasis .lbk{font-size:13px;color:var(--muted)}
+/* スマホ：見出しの右に切り替えを横いっぱいに（切り替えだけ次の行に落ちないように） */
+@media (max-width:520px){.lbasis{flex:1 1 100%;flex-wrap:nowrap}.lbasis > .seg{flex:1 1 auto;width:auto}}
 @media (max-width:520px){
   #lStats{grid-template-columns:repeat(3,minmax(0,1fr))}   /* 記録の3つの数（解いた問・初回で正解・最新が正解）はスマホでも1段に */
   #lStats .stat{padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between}
