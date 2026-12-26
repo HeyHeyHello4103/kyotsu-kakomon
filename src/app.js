@@ -534,8 +534,9 @@ export function startApp(env){
   function penCheck(e){ if (penDown && !penStillDown(e.touches, penAt, Date.now())) penDown = false; }
   document.addEventListener("touchstart", penCheck, { capture:true, passive:true });
   document.addEventListener("touchmove", penCheck, { capture:true, passive:true });
-  /* 指でスクロールできるとき（「読む」と、ペンを使う端末の「書く」）も、ペンで書いている間は画面を動かさない（手のひらが触れても） */
-  function stylusGuard(e){ if (!e.cancelable || (S.pmode === "write" && !fingerScrolls(S.pmode, S.pencil, S.finger))) return; if (penDown) { e.preventDefault(); return; } for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
+  /* ペンを使う端末の「書く」（指はスクロール）でも、ペンで書いている間は画面を動かさない（手のひらが触れても）。
+     「読む」はペンでもスクロールするので止めない。指でも書く「書く」は CSS の touch-action: none で止まっている */
+  function stylusGuard(e){ if (!e.cancelable || !fingerScrolls(S.pmode, S.pencil, S.finger)) return; if (penDown) { e.preventDefault(); return; } for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
   stack.addEventListener("touchstart", stylusGuard, { passive:false });
   stack.addEventListener("touchmove", stylusGuard, { passive:false });
 
