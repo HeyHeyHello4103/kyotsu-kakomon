@@ -107,7 +107,7 @@ import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
-import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, readFlag, saveFlag } from "./pen.js";
+import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, penStillDown, readFlag, saveFlag } from "./pen.js";
 import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
@@ -446,7 +446,7 @@ export function startApp(env){
     list.forEach(function(st){ if (st.c !== "y") drawStroke(ctx, st); });
   }
   function drawAll(resize){ pages().forEach(function(pg){ var k = +pg.dataset.k, c = pg.querySelector("canvas"); if (c && resize) sizeCanvas(c, pg); drawPage(k); }); }
-  var cur = null, curId = null, penDown = false, erasing = false, eraseSnap = null, active = null, base = null;
+  var cur = null, curId = null, penDown = false, penAt = 0, erasing = false, eraseSnap = null, active = null, base = null;
   function snapInk(){ var o = {}; Object.keys(S.ink).forEach(function(k){ o[k] = S.ink[k].slice(); }); return o; }
   function inkCount(o){ var n = 0; Object.keys(o).forEach(function(k){ n += o[k].length; }); return n; }
   function updHist(){ $("undo").disabled = !S.undo.length; $("redo").disabled = !S.redo.length; }
@@ -490,7 +490,7 @@ export function startApp(env){
     if (isPen && curId !== null) cancelStroke();   /* 先に置いた手のひらの線は残さない */
     e.preventDefault();
     try { pg.setPointerCapture(e.pointerId); } catch (_) {}
-    curId = e.pointerId; if (isPen) penDown = true;
+    curId = e.pointerId; if (isPen) { penDown = true; penAt = Date.now(); }
     var k = +pg.dataset.k, pt = toPage(e, pg);
     if (S.tool === "e") { erasing = true; eraseSnap = snapInk(); active = { k:k, pg:pg, c:null }; eraseAt(k, pt); return; }
     var c = ensureCanvas(k);
@@ -528,8 +528,15 @@ export function startApp(env){
   function penUp(e){ if (e.pointerType !== "pen") return; penDown = false; if (!S.pencil) { S.pencil = true; saveFlag(PENCIL_KEY, true); showFinger(); } }
   window.addEventListener("pointerup", penUp, true);
   window.addEventListener("pointercancel", penUp, true);
-  /* 指でスクロールできるとき（「読む」と、ペンを使う端末の「書く」）も、ペンで書いている間は画面を動かさない（手のひらが触れても） */
-  function stylusGuard(e){ if (!e.cancelable || (S.pmode === "write" && !fingerScrolls(S.pmode, S.pencil, S.finger))) return; if (penDown) { e.preventDefault(); return; } for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
+  /* ペンを離したのを取りこぼしても、指のスクロールを止め続けない（src/pen.js の penStillDown）。
+     ペンが動いた時刻を覚え、画面から浮いて動いた（buttons が 0）なら離したとみなす。指が触れたら、ペンがまだ画面にあるか確かめる */
+  window.addEventListener("pointermove", function(e){ if (e.pointerType !== "pen" || !penDown) return; if (e.buttons) penAt = Date.now(); else penDown = false; }, { capture:true, passive:true });
+  function penCheck(e){ if (penDown && !penStillDown(e.touches, penAt, Date.now())) penDown = false; }
+  document.addEventListener("touchstart", penCheck, { capture:true, passive:true });
+  document.addEventListener("touchmove", penCheck, { capture:true, passive:true });
+  /* ペンを使う端末の「書く」（指はスクロール）でも、ペンで書いている間は画面を動かさない（手のひらが触れても）。
+     「読む」はペンでもスクロールするので止めない。指でも書く「書く」は CSS の touch-action: none で止まっている */
+  function stylusGuard(e){ if (!e.cancelable || !fingerScrolls(S.pmode, S.pencil, S.finger)) return; if (penDown) { e.preventDefault(); return; } for (var i = 0; i < e.touches.length; i++) { if (e.touches[i].touchType === "stylus") { e.preventDefault(); return; } } }
   stack.addEventListener("touchstart", stylusGuard, { passive:false });
   stack.addEventListener("touchmove", stylusGuard, { passive:false });
 
@@ -803,6 +810,7 @@ export function startApp(env){
   function tdist(t){ return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
   function tmid(t){ return [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2]; }
   document.addEventListener("touchstart", function(ev){
+    if (zg && ev.touches.length < 2) { if (zg.raf) cancelAnimationFrame(zg.raf); zg = null; pinch = null; zDone(); }   /* 指を離したのを取りこぼした拡大は、次に1本で触れたら終わりにする（ずっと画面を止めない） */
     if (ev.touches.length !== 2 || penDown || !onPaper(ev.target)) return;   /* ペンと手のひらは、2本指の拡大にしない */
     cancelStroke(); var m = tmid(ev.touches);
     zg = zAnchor(m[0], m[1]); zg.d0 = tdist(ev.touches); pinch = zg; ev.preventDefault();
