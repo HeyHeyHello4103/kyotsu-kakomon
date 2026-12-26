@@ -1868,7 +1868,7 @@ export function startApp(env){
     function rows(){
       return items.map(function(it, i){
         var on = isOn(it);
-        return '<button type="button" class="pickrow' + (it.cls ? " " + it.cls : "") + '" data-i="' + i + '" aria-pressed="' + on + '"><span class="picklb">' + esc(it.name) + '</span><span class="pickn">' + it.n + '問</span><span class="pickck">' + (on ? CHECK : "") + "</span></button>";
+        return '<button type="button" class="pickrow' + (it.cls ? " " + it.cls : "") + '" role="checkbox" data-i="' + i + '" aria-checked="' + on + '"><span class="picklb">' + esc(it.name) + '</span><span class="pickn">' + it.n + '問</span><span class="pickck">' + (on ? CHECK : "") + "</span></button>";
       }).join("");
     }
     m.innerHTML = '<div class="box cbox"><h2 id="cModalT">' + (kind === "ty" ? "種類" : "分野") + "<small>" + esc(S.data.subjects[S.subj].name) + '</small></h2><div class="cbody">' + rows() + '</div><div class="cbtns"><button type="button" class="cno">やめる</button><button type="button" class="cok">決める</button></div></div>';
@@ -1879,8 +1879,11 @@ export function startApp(env){
       if (!it.ids.length) cur = [];
       else if (isOn(it)) cur = cur.filter(function(id){ return it.ids.indexOf(id) < 0; });
       else it.ids.forEach(function(id){ if (cur.indexOf(id) < 0) cur.push(id); });
-      var st = body.scrollTop; body.innerHTML = rows(); body.scrollTop = st;
-      var nb = body.querySelector('[data-i="' + b.dataset.i + '"]'); if (nb) nb.focus();
+      /* 行は作り直さず ✓ だけ付け外す（押した行のフォーカス・窓のスクロールをそのままに。勉強ホームの openChoice と同じ） */
+      body.querySelectorAll(".pickrow").forEach(function(r){
+        var on = isOn(items[+r.dataset.i]);
+        r.setAttribute("aria-checked", String(on)); r.querySelector(".pickck").innerHTML = on ? CHECK : "";
+      });
     };
     m.onclick = function(e){
       if (e.target === m || e.target.closest(".cno")) { m.hidden = true; return; }
