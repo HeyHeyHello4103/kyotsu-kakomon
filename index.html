@@ -80,18 +80,18 @@
       <button type="button" data-v="r" aria-pressed="false">復習<span class="badge" id="rvBadge" hidden></span></button>
       <button type="button" data-v="l" aria-pressed="false">記録</button>
     </nav>
-    <button type="button" class="tb acct-btn" id="acctBtn" aria-haspopup="dialog" aria-controls="acct" title="アカウント・記録の取り込み">アカウント</button>
+    <button type="button" class="btn small acct-btn" id="acctBtn" aria-haspopup="dialog" aria-controls="acct" title="アカウント・記録の取り込み">アカウント</button>
   </header>
   <p class="save" id="saveInfo" hidden></p>
 
   <!-- 勉強ホームの「今日やること」の共通テストの項目（演習・復習の画面の上。src/today.js） -->
-  <section class="tdy" id="tdy" hidden aria-label="今日やること（共通テスト）"></section>
+  <section class="today" id="tdy" hidden aria-label="今日やること（共通テスト）"></section>
 
   <!-- 通し演習：得点表 -->
   <section id="v-t" class="view">
     <!-- 一覧の点数（大問のマス・合計・色）を初回の結果で出すか、最新の結果で出すか。記録の画面の「正答率の数え方」と同じ設定（ktx:lb。はじめは初回。2026-12-16） -->
     <div class="tvhead"><div class="legend" id="tLegend"></div><span class="bar2 lbasis"><span class="lbk" id="tBasisK">点数</span><span class="seg" id="tBasis" role="group" aria-labelledby="tBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></span></div>
-    <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span class="arr" aria-hidden="true">▽</span><span id="tFoldT">2022〜2026年（60分通し）</span></button></h2>
+    <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span class="chev" aria-hidden="true">▽</span><span id="tFoldT">2022〜2026年（60分通し）</span></button></h2>
     <div class="tblwrap" id="tGridW" hidden><table class="grid" id="tGrid"></table></div>
     <h2 id="dH">2021年以前（設問別）</h2>
     <!-- 絞り込み：分野・種類は「すべて ▾」から窓で選ぶ（暗記カードの区分・定着度と同じ形）。中身は src/app.js の renderFilter -->
@@ -125,15 +125,15 @@
         <button type="button" class="sw y" data-tool="y" aria-pressed="false" aria-label="蛍光ペン"><i></i></button>
         <button type="button" class="sw e" data-tool="e" aria-pressed="false" aria-label="消しゴム"><i></i></button>
       </div>
-      <button type="button" class="tb" id="clear">全部消す</button>
-      <button type="button" class="tb" id="undo" disabled title="一つ前に戻る（Ctrl+Z）">↶</button>
-      <button type="button" class="tb" id="redo" disabled title="一つ先に進む（Ctrl+Shift+Z）">↷</button>
-      <button type="button" class="tb" id="tCol" aria-expanded="true" title="道具の帯をたたむ" aria-label="道具の帯をたたむ">▲</button>
+      <button type="button" class="btn small danger" id="clear">全部消す</button>
+      <button type="button" class="btn small" id="undo" disabled title="一つ前に戻る（Ctrl+Z）">↶</button>
+      <button type="button" class="btn small" id="redo" disabled title="一つ先に進む（Ctrl+Shift+Z）">↷</button>
+      <button type="button" class="btn small" id="tCol" aria-expanded="true" title="道具の帯をたたむ" aria-label="道具の帯をたたむ">▲</button>
       <span class="tbr" aria-hidden="true"></span>
       <!-- 下の段：一覧・前の問・次の問（通しは得点表・タイマー）、表示の大きさ -->
       <div class="grp nav" id="navg" role="group" aria-label="移動"></div>
       <span class="timer" id="timer" hidden><span id="tmv">0:00</span><span class="tgt" id="tmt"></span></span>
-      <button type="button" class="tb" id="tmPause" hidden>一時停止</button>
+      <button type="button" class="btn small" id="tmPause" hidden>一時停止</button>
       <!-- 国語：本文のページだけ・設問のページだけを出す（src/kv.js） -->
       <div class="seg kvseg" id="kvSeg" role="group" aria-label="本文と設問の切り替え" hidden>
         <button type="button" data-kv="all" aria-pressed="true" title="本文と設問をつなげて出す">全体</button>
@@ -151,13 +151,13 @@
         <div class="seg auspd" id="auSpd" role="group" aria-label="再生速度"><span class="lb" aria-hidden="true">速度</span><button type="button" data-v="0.8" aria-pressed="false">0.8</button><button type="button" data-v="0.9" aria-pressed="false">0.9</button><button type="button" data-v="1" aria-pressed="true">1.0</button><button type="button" data-v="1.1" aria-pressed="false">1.1</button><button type="button" data-v="1.25" aria-pressed="false">1.25</button><button type="button" data-v="1.5" aria-pressed="false">1.5</button></div>
       </div>
       <!-- ペン（Apple Pencil など）を使う端末の「書く」のときだけ。上の段は「戻す・進める」まででいっぱいなので下の段に置く（src/pen.js） -->
-      <button type="button" class="tb r2" id="m-finger" aria-pressed="false" title="ペンを使う端末では、指はスクロールになる。押しておくと指でも書ける" hidden>指でも書く</button>
-      <button type="button" class="tb r2" id="awBtn" aria-pressed="false" aria-controls="awBox" hidden>原子量</button>
-      <button type="button" class="tb r2" id="szBtn" aria-pressed="false" aria-controls="szWin" hidden title="いくつかの問で使う図・表を、動かせる小窓に出す">資料</button>
-      <button type="button" class="tb r2" id="ntBtn" aria-pressed="false" aria-controls="ntBox" hidden title="冊子についている数表を、この下に出す">数表</button>
+      <button type="button" class="btn small r2" id="m-finger" aria-pressed="false" title="ペンを使う端末では、指はスクロールになる。押しておくと指でも書ける" hidden>指でも書く</button>
+      <button type="button" class="btn small r2" id="awBtn" aria-pressed="false" aria-controls="awBox" hidden>原子量</button>
+      <button type="button" class="btn small r2" id="szBtn" aria-pressed="false" aria-controls="szWin" hidden title="いくつかの問で使う図・表を、動かせる小窓に出す">資料</button>
+      <button type="button" class="btn small r2" id="ntBtn" aria-pressed="false" aria-controls="ntBox" hidden title="冊子についている数表を、この下に出す">数表</button>
       <span class="sp r2"></span>
-      <button type="button" class="tb r2" id="tsBtn" aria-haspopup="dialog" title="問題・正解・解説などの誤りを知らせる">訂正</button>
-      <button type="button" class="tb r2" id="toQ">先頭へ</button>
+      <button type="button" class="btn small r2" id="tsBtn" aria-haspopup="dialog" title="問題・正解・解説などの誤りを知らせる">訂正</button>
+      <button type="button" class="btn small r2" id="toQ">先頭へ</button>
       <div class="seg r2" role="group" aria-label="表示の大きさ">
         <button type="button" id="z-fit" aria-pressed="true">幅</button>
         <button type="button" id="z-page" aria-pressed="false">1ページ</button>
@@ -209,11 +209,11 @@
     <div class="bars" id="lProg"></div>
     <!-- AIに渡す学習記録：勉強ホームの学習状況と同じく、いちばん下に「枠＋説明＋作る」 -->
     <section class="aiexp" aria-labelledby="aiH">
-      <div class="aihead"><h2 id="aiH">AIに渡す学習記録</h2><button type="button" class="tb pri" id="aiBtn" aria-expanded="false" aria-controls="aiBox">作成</button></div>
+      <div class="aihead"><h2 id="aiH">AIに渡す学習記録</h2><button type="button" class="btn small primary" id="aiBtn" aria-expanded="false" aria-controls="aiBox">作成</button></div>
       <p class="note">全科目の記録を、AIに貼って読める文章にします。</p>
       <div id="aiBox" hidden>
         <textarea id="aiText" readonly spellcheck="false" rows="12" aria-label="AIに渡す学習記録"></textarea>
-        <div class="aiacts"><button type="button" class="btn" id="aiCopy">コピー</button><button type="button" class="btn sub2" id="aiSave">ファイルで保存</button></div>
+        <div class="aiacts"><button type="button" class="btn primary" id="aiCopy">コピー</button><button type="button" class="btn" id="aiSave">ファイルで保存</button></div>
       </div>
     </section>
   </section>
@@ -241,20 +241,20 @@
   <div class="dr-head">
     <h2 id="dr-title">マーク</h2>
     <span class="dr-sub" id="drSub"></span>
-    <button type="button" class="tb" id="closeAns" aria-label="マークの欄を閉じる" title="マークの欄を閉じる">▶</button>
+    <button type="button" class="btn small" id="closeAns" aria-label="マークの欄を閉じる" title="マークの欄を閉じる">▶</button>
   </div>
   <div class="dr-body" id="drBody"></div>
 </aside>
-<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mdText">
-  <div class="box"><p id="mdText"></p><div class="acts" id="mdActs"></div></div>
+<div class="win-bg" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mdText">
+  <div class="win"><p id="mdText"></p><div class="win-acts" id="mdActs"></div></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- アカウント（src/account.js） -->
-<div class="modal" id="acct" hidden role="dialog" aria-modal="true" aria-labelledby="acctT">
-  <div class="box acct">
-    <div class="acct-h"><h2 id="acctT">アカウント</h2><button type="button" class="tb" id="acctClose" aria-label="閉じる">閉じる</button></div>
-    <p class="note" id="acctWho"></p>
+<!-- 勉強ホームの入口と同じく「○○ でログイン中 … ログアウト」を1行に。する動きのない窓なので、下に横いっぱいの「閉じる」（docs/DESIGN.md。2026-12-26） -->
+<div class="win-bg" id="acct" hidden role="dialog" aria-modal="true" aria-labelledby="acctT">
+  <div class="win acct">
+    <h2 id="acctT">アカウント</h2>
     <section class="acct-sec">
       <h3>表示</h3>
       <div class="seg" id="themeSeg" role="group" aria-label="表示の明るさ">
@@ -267,13 +267,13 @@
       <h3>記録を取り込む</h3>
       <p class="note">「書き出す」で保存したファイルか文字を入れます（新しい記録だけ入ります）。</p>
       <textarea id="impText" rows="4" placeholder="ここに貼り付け" spellcheck="false"></textarea>
-      <div class="acts"><label class="btn sub2 file">ファイルを選ぶ<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label><button type="button" class="btn" id="impGo">取り込む</button></div>
+      <div class="acts"><label class="btn file">ファイルを選ぶ<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label><button type="button" class="btn primary" id="impGo">取り込む</button></div>
       <p class="note" id="impMsg" role="status"></p>
     </section>
     <section class="acct-sec">
       <h3>記録を書き出す</h3>
       <p class="note">記録の控えをファイルに保存します。</p>
-      <div class="acts"><button type="button" class="btn sub2" id="expGo">書き出す</button></div>
+      <div class="acts"><button type="button" class="btn" id="expGo">書き出す</button></div>
     </section>
     <section class="acct-sec" id="acctInv" hidden>
       <h3>招待コード（管理者）</h3>
@@ -282,17 +282,18 @@
       <div class="invnew">
         <input type="text" id="invCode" aria-label="新しい招待コード" spellcheck="false" autocapitalize="off" autocomplete="off">
         <input type="text" id="invNote" aria-label="メモ" placeholder="メモ（例：高校の友人）" maxlength="60" autocomplete="off">
-        <button type="button" class="btn" id="invMake">作成</button>
+        <button type="button" class="btn primary" id="invMake">作成</button>
       </div>
       <p class="note" id="invMsg" role="status"></p>
     </section>
     <section class="acct-sec" id="acctAdmin" hidden>
       <h3>問題データの鍵（管理者）</h3>
       <p class="note">問題データの鍵です。人に見せないでください。</p>
-      <div class="acts"><button type="button" class="tb" id="keyShow">鍵を表示</button></div>
+      <div class="acts"><button type="button" class="btn small" id="keyShow">鍵を表示</button></div>
       <code class="keyval" id="keyVal" hidden></code>
     </section>
-    <div class="acts"><span class="sp"></span><button type="button" class="btn sub2" id="logout">ログアウト</button></div>
+    <div class="acct-who" id="acctFoot"><span id="acctWho"></span><button type="button" class="btn small" id="logout">ログアウト</button></div>
+    <button type="button" class="btn block" id="acctClose">閉じる</button>
   </div>
 </div>
 <script type="module" src="/src/main.js"></script>
