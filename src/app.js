@@ -7,7 +7,7 @@
 
   共通テスト過去問演習（物理・化学）
   ・通し演習：2022〜2026年の共通テスト（本試・追試）は、60分で1回分を通して解く。得点表には大問ごとの得点を出す。
-  ・設問別：2021年以前（共通テスト第1・第2日程、センター試験 2002〜2020年）を1問ずつ解く。分野で絞り込める。
+  ・設問別：2021年以前（共通テスト第1・第2日程、センター試験 2002〜2020年）を1問ずつ解く。分野と種類（知識・計算・考察。理科・社会だけ）で絞り込める（どちらも「すべて ▾」の窓で複数選べる）。
   ・通しの回も設問別・大問別で解ける（2026-12-09 から。ユーザーの希望）：1問ずつ解く科目（物理・化学・生物・日本史・公共，倫理）の通しの回には qd:1（isD）、
     大問ずつ解く科目（国語・英語・リスニング・数学・情報・公共，政治・経済）の通しの回には bd:1（isB）。通し演習はそのまま残り、記録も別
     （通しは t・dr、設問別・大問別は q。書き込みのキーも t-… と q-…・b-… で分かれる）。問ごとの最新の結果は、通しと設問別・大問別の新しい方（latestOf）。
@@ -20,6 +20,8 @@
         問題冊子のページ画像は img/<回>.webp に1回分をつなげて入れ、pages の [位置, 長さ, 縦横比] で切り出す。
         pages の4つ目に文字があるページは img/<回>_<文字>.webp から切り出す（国語の現代文は "g"。開いた冊子に要るファイルだけ読む）。
         回に ext（{文字: 拡張子}、文字なしは ""）があればその形式のファイル（国語の現代文・英語は avif）。
+  種類：data/ty.json（設問id → ["k","c","t"] のどれか。k 知識・c 計算・t 考察、先頭が主。理科・社会の全問。2026-12-26 尾田さんの希望）。
+        根拠（data/kk）と目安のメモ（data/tm.json）から付けた。絞り込みの選んだ種類は ktx:tyf:<科目> に覚える（分野の ktx:filt:<科目> と同じ）。
   保存：env.db のコレクション q（設問ごとのマーク・結果・解き直し予定・メモ）、t（通し演習の結果）、dr（通し演習の途中）、ink（書き込み）。
         env.db は src/store.js（Firestore。q・t・dr は回ごとに1ドキュメントにまとめる）。
         db が使えないときはこの端末（localStorage、ログインした人ごとに env.lsPrefix で分ける）に保存し、使えるようになったらアカウントへ移す。
@@ -129,7 +131,7 @@ export function startApp(env){
     sess:null, rec:{}, att:{}, dr:{}, db:null, mode:"local", pending:{},
     pmode:"read", pencil:readFlag(PENCIL_KEY), finger:readFlag(FINGER_KEY), tool:"k", zoom:"fit", custom:1, scale:1,
     ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkSaving:false, inkAgain:false,
-    drOpen:false, filt:[], fOpen:false, list:[]
+    drOpen:false, filt:[], tyf:[], TY:{}, list:[]
   };
 
   /* ---------- 小道具 ---------- */
@@ -1330,7 +1332,7 @@ export function startApp(env){
   function isD(e){ return !!e && (e.mode === "d" || (!!e.qd && !isB(e))); }   /* 1問ずつ解ける回：d（物理・化学などの設問別）と、通しの回で qd:1 のもの（物理・化学・生物・日本史・公共，倫理の通しの回） */
   function isDrill(e){ return !!e && (isD(e) || isB(e)); }   /* d：物理・化学の設問別、b：国語などの大問別 */
   function drillExams(){ return S.data.exams.filter(function(e){ return e.s === S.subj && isDrill(e); }); }
-  function hitQ(id){ return !(S.noOld && dhOf(id) && dhOf(id).k && !(S.sess && S.sess.qid === id)) && (!S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; })) && (!revOn() || !!RQ()[id] || !!(S.sess && S.sess.qid === id)); }
+  function hitQ(id){ return tyHit(id) && !(S.noOld && dhOf(id) && dhOf(id).k && !(S.sess && S.sess.qid === id)) && (!S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; })) && (!revOn() || !!RQ()[id] || !!(S.sess && S.sess.qid === id)); }
 
   /* ---------- 類題で復習（物理・化学）：点数は中だけで使い、画面には「復習」の印だけを出す ---------- */
   var REVP = [3, 2, 2, 1, 1, 1], REV_PTS = 4, REV_N = 2;
@@ -1603,7 +1605,7 @@ export function startApp(env){
      cols：列の幅を先に決める <colgroup>。大問と合計の列は、点数や時間の長さによらずどれも同じ幅にする（2026-12-25 尾田さんの希望。幅は app.css の .grid） */
   function eraTable(tbl, rows, n){
     var gs = eraGroups(rows), show = eraShow(gs);
-    $(tbl).classList.toggle("hasg", show); $(tbl).classList.toggle("flt", tbl === "dGrid" && (S.filt.length > 0 || revOn()));   /* flt：絞り込み中（マスに問の並びを出す） */
+    $(tbl).classList.toggle("hasg", show); $(tbl).classList.toggle("flt", tbl === "dGrid" && (S.filt.length > 0 || S.tyf.length > 0 || revOn()));   /* flt：絞り込み中（マスに問の並びを出す） */
     n = Math.max(1, n); $(tbl).style.setProperty("--n", n);
     var body = gs.map(function(g, gi){
       return g.items.map(function(r, i){
@@ -1630,8 +1632,8 @@ export function startApp(env){
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; continue; }
         any = true;
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length;
-        var sc = daiScore(d), rvc = revOn(), sub = S.filt.length || rvc ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
-        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+        var sc = daiScore(d), rvc = revOn(), sub = S.filt.length || S.tyf.length || rvc ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !S.tyf.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       }
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
@@ -1668,8 +1670,8 @@ export function startApp(env){
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; return; }
         any = true;
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d), rvc = revOn();
-        var sub = S.filt.length || rvc ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
-        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+        var sub = S.filt.length || S.tyf.length || rvc ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
+        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !S.tyf.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
       });
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
@@ -1800,48 +1802,105 @@ export function startApp(env){
   }
   document.addEventListener("click", function(ev){ var b = ev.target.closest("[data-q]"); if (b) openQ(b.dataset.q); });
 
-  /* 分野で絞り込む（大問の中にその分野の問があれば表に残す） */
+  /* 絞り込み（分野・種類・ほか）。分野と種類は「すべて ▾」のボタンから窓で選ぶ（暗記カードの区分・定着度と同じ形で、複数選べる）。
+     大問の中に当てはまる問があれば表に残す。種類は data/ty.json（問ごとに k 知識・c 計算・t 考察。理科・社会だけ）。
+     数は、分野は科目全体で、種類は選んだ分野の中で数える（暗記カードの区分→定着度と同じ） */
+  var TYN = { k:"知識", c:"計算", t:"考察" }, TYK = ["k", "c", "t"];
+  var CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+  function drillQs(){ return S.QORD.filter(function(id){ var e = S.EX[S.Q[id].e]; return e.s === S.subj && isDrill(e); }); }
+  function fHit(id){ return !S.filt.length || S.Q[id].t.some(function(t){ return S.filt.indexOf(t) >= 0; }); }
+  function tyHit(id){ return !S.tyf.length || (S.TY[id] || []).some(function(t){ return S.tyf.indexOf(t) >= 0; }); }
   function fieldCounts(){
-    var c = {};
-    S.QORD.forEach(function(id){ var q = S.Q[id], e = S.EX[q.e]; if (e.s !== S.subj || !isDrill(e)) return; q.t.forEach(function(t){ c[t] = (c[t] || 0) + 1; }); });
+    var c = { all:0 };
+    drillQs().forEach(function(id){ c.all++; S.Q[id].t.forEach(function(t){ c[t] = (c[t] || 0) + 1; }); });
     return c;
   }
+  function cntF(ids){ return drillQs().filter(function(id){ return S.Q[id].t.some(function(t){ return ids.indexOf(t) >= 0; }); }).length; }
+  function tyCounts(){
+    var c = { all:0 };
+    drillQs().forEach(function(id){ if (!fHit(id)) return; c.all++; (S.TY[id] || []).forEach(function(t){ c[t] = (c[t] || 0) + 1; }); });
+    return c;
+  }
+  function hasTy(){ return drillQs().some(function(id){ return !!S.TY[id]; }); }
+  /* ボタンの文字：1つなら名前、2つ以上で10字以内なら「理論・無機」、長ければ「分野3つ」。大分類の中を全部選んだときは大分類の名前にまとめる */
+  function fSelNames(){
+    var rest = S.filt.slice(), names = [];
+    S.data.subjects[S.subj].fields.forEach(function(g){
+      var ids = g.items.map(function(x){ return x.id; });
+      if (ids.length > 1 && ids.every(function(id){ return rest.indexOf(id) >= 0; })) { names.push(g.big); rest = rest.filter(function(id){ return ids.indexOf(id) < 0; }); }
+    });
+    return names.concat(rest.map(function(id){ return S.F[id].name; }));
+  }
+  function manyLabel(names, kind){ var j = names.join("・"); return names.length === 1 || j.length <= 10 ? j : kind + names.length + "つ"; }
+  function choiceBtn(kind, label, n){ return '<button type="button" class="pickbtn' + (label ? " on" : "") + '" data-open="' + kind + '" aria-haspopup="dialog"><span>' + (label ? esc(label) + "（" + n + "）" : "すべて") + "</span>" + CHEV + "</button>"; }
   function renderFilter(){
     S.RQ = null;
-    /* 選んだ分野はパネルの黒いチップで分かるので、ボタンの文字は変えない（絞り込み中は枠だけ太くする） */
-    $("fToggle").textContent = "分野で絞り込む";
-    $("fToggle").setAttribute("aria-pressed", String(!!(S.filt.length || revOn() || (S.noOld && nOld()))));
-    $("fToggle").setAttribute("aria-expanded", String(S.fOpen));
-    $("fPanel").hidden = !S.fOpen;
-    if (!S.fOpen) return;
-    var c = fieldCounts(), fs = S.data.subjects[S.subj].fields;
-    var h = fs.map(function(g){
-      var ids = g.items.map(function(x){ return x.id; }), all = ids.every(function(id){ return S.filt.indexOf(id) >= 0; });
-      var n = ids.reduce(function(s0, id){ return s0 + (c[id] || 0); }, 0);
-      return '<div class="fgrp"><button type="button" class="fchip big" data-fb="' + esc(g.big) + '" aria-pressed="' + all + '">' + esc(g.big) + "<small>" + n + "</small></button>" +
-        g.items.map(function(x){ return '<button type="button" class="fchip" data-f="' + x.id + '" aria-pressed="' + (S.filt.indexOf(x.id) >= 0) + '">' + esc(x.name) + "<small>" + (c[x.id] || 0) + "</small></button>"; }).join("") + "</div>";
-    }).join("");
-    var no = nOld();
-    h = '<div class="fgrp"><button type="button" class="fchip big" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印が付いた問だけ<small>' + Object.keys(RQ()).length + "</small></button>" +
-      (no ? '<button type="button" class="fchip big" data-noold="1" aria-pressed="' + !!S.noOld + '" title="熱化学方程式の書き方や Q の符号など、旧課程の表記そのものを問う問">旧課程の形式の問を除く<small>' + no + "</small></button>" : "") + "</div>" + h;
-    h += '<div class="acts"><span class="sp"></span><button type="button" class="tb" id="fClear">外す</button></div>';
-    $("fPanel").innerHTML = h;
+    var fs = S.data.subjects[S.subj].fields, rows = [], no = nOld();
+    if (fs.length) rows.push(["分野", choiceBtn("f", S.filt.length ? manyLabel(fSelNames(), "分野") : "", cntF(S.filt))]);
+    if (hasTy()) rows.push(["種類", choiceBtn("ty", TYK.filter(function(t){ return S.tyf.indexOf(t) >= 0; }).map(function(t){ return TYN[t]; }).join("・"), drillQs().filter(function(id){ return fHit(id) && tyHit(id); }).length)]);
+    rows.push(["ほか", '<button type="button" class="fchip" data-rvonly="1" aria-pressed="' + revOn() + '">「復習」の印だけ<small>' + Object.keys(RQ()).length + "</small></button>" +
+      (no ? '<button type="button" class="fchip" data-noold="1" aria-pressed="' + !!S.noOld + '" title="熱化学方程式の書き方や Q の符号など、旧課程の表記そのものを問う問">旧課程の形式を除く<small>' + no + "</small></button>" : "")]);
+    $("fRows").innerHTML = rows.map(function(r){ return '<div class="frow"><span class="fl">' + r[0] + '</span><div class="fv">' + r[1] + "</div></div>"; }).join("");
+  }
+  /* 分野・種類を選ぶ窓。行を押すと右に ✓ が付く・外れる（選んだ行の色は変えない。2026-12-26 尾田さん）。「すべて」で全部外す。
+     大分類の行は中の分野をまとめて付け外しする。「決める」で切りかえて閉じ、「やめる」・窓の外・Esc は変えずに閉じる */
+  function openChoiceF(kind){
+    var m = $("cModal");
+    if (!m) {
+      m = document.createElement("div"); m.id = "cModal"; m.className = "modal"; m.hidden = true;
+      m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "cModalT");
+      document.body.appendChild(m);
+    }
+    var cur = (kind === "ty" ? S.tyf : S.filt).slice(), items = [];
+    if (kind === "ty") {
+      var tc = tyCounts(); items.push({ name:"すべて", n:tc.all, ids:[] });
+      TYK.forEach(function(t){ items.push({ name:TYN[t], n:tc[t] || 0, ids:[t] }); });
+    } else {
+      var fc = fieldCounts(); items.push({ name:"すべて", n:fc.all, ids:[] });
+      S.data.subjects[S.subj].fields.forEach(function(g){
+        var ids = g.items.map(function(x){ return x.id; });
+        if (ids.length > 1) items.push({ name:g.big, n:cntF(ids), ids:ids, cls:"big" });
+        g.items.forEach(function(x){ items.push({ name:x.name, n:fc[x.id] || 0, ids:[x.id], cls:ids.length > 1 ? "sub" : "big" }); });
+      });
+    }
+    function isOn(it){ return it.ids.length ? it.ids.every(function(id){ return cur.indexOf(id) >= 0; }) : !cur.length; }
+    function rows(){
+      return items.map(function(it, i){
+        var on = isOn(it);
+        return '<button type="button" class="pickrow' + (it.cls ? " " + it.cls : "") + '" data-i="' + i + '" aria-pressed="' + on + '"><span class="picklb">' + esc(it.name) + '</span><span class="pickn">' + it.n + '問</span><span class="pickck">' + (on ? CHECK : "") + "</span></button>";
+      }).join("");
+    }
+    m.innerHTML = '<div class="box cbox"><h2 id="cModalT">' + (kind === "ty" ? "種類" : "分野") + "<small>" + esc(S.data.subjects[S.subj].name) + '</small></h2><div class="cbody">' + rows() + '</div><div class="cbtns"><button type="button" class="cno">やめる</button><button type="button" class="cok">決める</button></div></div>';
+    var body = m.querySelector(".cbody");
+    body.onclick = function(e){
+      var b = e.target.closest(".pickrow"); if (!b) return;
+      var it = items[+b.dataset.i];
+      if (!it.ids.length) cur = [];
+      else if (isOn(it)) cur = cur.filter(function(id){ return it.ids.indexOf(id) < 0; });
+      else it.ids.forEach(function(id){ if (cur.indexOf(id) < 0) cur.push(id); });
+      var st = body.scrollTop; body.innerHTML = rows(); body.scrollTop = st;
+      var nb = body.querySelector('[data-i="' + b.dataset.i + '"]'); if (nb) nb.focus();
+    };
+    m.onclick = function(e){
+      if (e.target === m || e.target.closest(".cno")) { m.hidden = true; return; }
+      if (!e.target.closest(".cok")) return;
+      if (kind === "ty") { S.tyf = cur; lsSet("ktx:tyf:" + S.subj, S.tyf); }
+      else { S.filt = cur; lsSet("ktx:filt:" + S.subj, S.filt); }
+      m.hidden = true; renderFilter(); renderDGrid();
+    };
+    m.onkeydown = function(e){ if (e.key === "Escape") { e.preventDefault(); m.hidden = true; } };
+    m.hidden = false;
+    m.querySelector(".cok").focus();
   }
   /* 今の科目で「旧課程の形式」の印が付いた問の数 */
   function nOld(){ return Object.keys(S.DH || {}).filter(function(id){ var q = S.Q[id]; return S.DH[id].k && q && S.EX[q.e].s === S.subj; }).length; }
-  $("fToggle").addEventListener("click", function(){ S.fOpen = !S.fOpen; renderFilter(); });
-  $("fPanel").addEventListener("click", function(e){
+  $("fRows").addEventListener("click", function(e){
     var b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.rvonly) { S.revOnly = !S.revOnly; lsSet("ktx:revonly", S.revOnly); renderFilter(); renderDGrid(); return; }
-    if (b.dataset.noold) { S.noOld = !S.noOld; lsSet("ktx:noold", S.noOld); renderFilter(); renderDGrid(); return; }
-    if (b.dataset.f) { var i = S.filt.indexOf(b.dataset.f); if (i >= 0) S.filt.splice(i, 1); else S.filt.push(b.dataset.f); }
-    else if (b.dataset.fb) {
-      var g = S.data.subjects[S.subj].fields.filter(function(x){ return x.big === b.dataset.fb; })[0], ids = g.items.map(function(x){ return x.id; });
-      var all = ids.every(function(id){ return S.filt.indexOf(id) >= 0; });
-      S.filt = S.filt.filter(function(id){ return ids.indexOf(id) < 0; }); if (!all) S.filt = S.filt.concat(ids);
-    } else if (b.id === "fClear") { S.filt = []; S.revOnly = false; lsSet("ktx:revonly", false); S.noOld = false; lsSet("ktx:noold", false); }
+    if (b.dataset.open) { openChoiceF(b.dataset.open); return; }
+    if (b.dataset.rvonly) { S.revOnly = !S.revOnly; lsSet("ktx:revonly", S.revOnly); }
+    else if (b.dataset.noold) { S.noOld = !S.noOld; lsSet("ktx:noold", S.noOld); }
     else return;
-    lsSet("ktx:filt:" + S.subj, S.filt);
     renderFilter(); renderDGrid();
   });
 
@@ -3042,7 +3101,7 @@ export function startApp(env){
   });
   $("lFields").addEventListener("click", function(e){
     var b = e.target.closest("[data-fopen]"); if (!b) return;
-    S.filt = [b.dataset.fopen]; S.fOpen = true; lsSet("ktx:filt:" + S.subj, S.filt);
+    S.filt = [b.dataset.fopen]; S.tyf = []; lsSet("ktx:filt:" + S.subj, S.filt); lsSet("ktx:tyf:" + S.subj, S.tyf);
     setView("t"); renderFilter(); renderDGrid();
     var g = $("dGrid"); if (g) g.scrollIntoView({ block:"start" });
   });
@@ -3065,6 +3124,7 @@ export function startApp(env){
     var sg = $("subj"), cb = sg.querySelector('button[aria-pressed="true"]');   /* 狭い画面で横にずらしているとき、選んだ科目が見えるように */
     if (cb && sg.scrollWidth > sg.clientWidth) { var l = cb.offsetLeft - sg.offsetLeft; if (l < sg.scrollLeft || l + cb.offsetWidth > sg.scrollLeft + sg.clientWidth) sg.scrollLeft = Math.max(0, l - 24); }
     S.filt = lsGet("ktx:filt:" + s, []).filter(function(id){ return S.F[id]; });
+    S.tyf = [].concat(lsGet("ktx:tyf:" + s, [])).filter(function(t){ return TYN[t]; });
     if (!quiet) { leaveSession(); setView(S.view === "x" || S.view === "y" ? "t" : S.view); }
   }
   /* 教科（上の段 #cat、data-c）と科目（下の段 #subj、data-s）。下の段には、選んだ教科の科目だけを出し、
@@ -3186,6 +3246,11 @@ export function startApp(env){
     env.fetchPlain("data/tm.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
       S.TM = j && typeof j === "object" ? j : {};
       var s0 = S.sess; if (s0 && s0.tm && s0.type === "d") { s0.tm.tgt = tgtQ(S.Q[s0.qid]); timerShow(); if (tmDone()) renderDrawer(true); }
+    });
+    /* 問の種類（知識・計算・考察）。届いたら絞り込みの行に「種類」を出す */
+    env.fetchPlain("data/ty.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
+      S.TY = j && typeof j === "object" ? j : {};
+      if (S.view === "t") { renderFilter(); renderDGrid(); }
     });
     env.fetchPlain("data/dh.json", { cache:"no-cache" }).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
       S.DH = j && typeof j === "object" ? j : {};

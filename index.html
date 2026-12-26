@@ -94,8 +94,8 @@
     <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span class="arr" aria-hidden="true">▽</span><span id="tFoldT">2022〜2026年（60分通し）</span></button></h2>
     <div class="tblwrap" id="tGridW" hidden><table class="grid" id="tGrid"></table></div>
     <h2 id="dH">2021年以前（設問別）</h2>
-    <div class="bar2"><button type="button" class="tb" id="fToggle" aria-expanded="false">分野で絞り込む</button></div>
-    <div class="fpanel" id="fPanel" hidden></div>
+    <!-- 絞り込み：分野・種類は「すべて ▾」から窓で選ぶ（暗記カードの区分・定着度と同じ形）。中身は src/app.js の renderFilter -->
+    <div class="frows" id="fRows"></div>
     <div class="tblwrap"><table class="grid" id="dGrid"></table></div>
     <p class="note" id="dEmpty" hidden>当てはまる問はありません。</p>
     <h2 id="tHistH">通しの結果</h2>
