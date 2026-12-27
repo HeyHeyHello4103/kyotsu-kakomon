@@ -147,7 +147,7 @@ export function startApp(env){
   function addDays(s, n){ var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return dstr(d); }
   function md(s){ if (!s) return ""; var p = s.split("-"); return (+p[1]) + "/" + (+p[2]); }
   /* 得点表の凡例。過去問セット（勉強ホーム）の得点表と同じ並び・言葉（薄い→濃い＝低い→高い。docs/DESIGN.md） */
-  var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><i class="g5"></i></span>100%</span><span><i class="pk" aria-hidden="true"></i>50%未満</span>';
+  var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="sc0"></i><i class="sc1"></i><i class="sc2"></i><i class="sc3"></i><i class="sc4"></i><i class="sc5"></i></span>100%</span><span><i class="scpk" aria-hidden="true"></i>50%未満</span>';
   function fmtT(ms){ var s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m + ":" + pad2(s % 60); }
   function fmtMin(ms){ return Math.round(ms / 60000) + "分"; }
   var toastT = null;
@@ -992,7 +992,7 @@ export function startApp(env){
     if (!S.szCut) szHint(items.length ? "" : "資料の登録がありません。「切り取る」でページの一部を出せます。");
     $("szTabs").innerHTML = items.map(function(x, i){
       var q = x.q && x.q.length ? "<small>" + x.q.map(function(n){ return "問" + n; }).join("・") + "</small>" : "";
-      return '<button type="button" class="szt" data-szsel="' + i + '" aria-pressed="' + (i === S.szSel) + '">' + esc(x.n) + q + "</button>";
+      return '<button type="button" class="fw-t" data-szsel="' + i + '" aria-pressed="' + (i === S.szSel) + '">' + esc(x.n) + q + "</button>";
     }).join("");
     $("szZoom").hidden = !cur;
     $("szGo").hidden = !cur; $("szDel").hidden = !(cur && cur.mine != null);
@@ -1071,7 +1071,7 @@ export function startApp(env){
   /* 小窓を動かす（上の帯）・幅を変える（右下の角）・つまみを動かす（動かさずに離したら開く） */
   function szDragger(el, onMove, onEnd){
     el.addEventListener("pointerdown", function(e){
-      if (e.button > 0 || e.target.closest(".szb")) return;   /* 小窓の操作ボタンからは動かさない（資料の切り替えボタンからは動かせる） */
+      if (e.button > 0 || e.target.closest(".fw-b")) return;   /* 小窓の操作ボタンからは動かさない（資料の切り替えボタンからは動かせる） */
       if (e.pointerType !== "mouse") e.preventDefault();
       var st = { id:e.pointerId, x:e.clientX, y:e.clientY, moved:false, r:$("szWin").hidden ? $("szTab").getBoundingClientRect() : $("szWin").getBoundingClientRect() };
       function mv(ev){
@@ -2505,8 +2505,8 @@ export function startApp(env){
   /* ---------- 得点表 ---------- */
   function shade(got, max){
     if (!max) return "";
-    var r = got / max; if (r < 0.5) return "pk";
-    return r >= 1 ? "g5" : r >= 0.9 ? "g4" : r >= 0.8 ? "g3" : r >= 0.7 ? "g2" : r >= 0.6 ? "g1" : "g0";
+    var r = got / max; if (r < 0.5) return "scpk";   /* 得点の色（共通の部品 src/parts.css の .sc0〜.sc5・.scpk） */
+    return r >= 1 ? "sc5" : r >= 0.9 ? "sc4" : r >= 0.8 ? "sc3" : r >= 0.7 ? "sc2" : r >= 0.6 ? "sc1" : "sc0";
   }
   function attemptsOf(eid){ return Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return a.e === eid; }).sort(function(a, b){ return b.ts - a.ts; }); }
   /* 通しの表のマスに出す結果：「点数」の切り替え（S.lb）が初回ならいちばん古い通し、最新ならいちばん新しい通し（as は attemptsOf の新しい順） */

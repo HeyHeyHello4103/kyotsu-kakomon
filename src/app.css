@@ -104,18 +104,7 @@ table.grid:has(.tm){--gw:72px} table.grid.flt{--gw:104px}
 .cell .s.faint,.cell.empty .s.faint{opacity:.5;font-size:11px}
 .cell.draft .s{color:var(--warn);opacity:1;font-weight:700}
 @media (hover:hover) and (pointer:fine){.ybtn:hover{box-shadow:inset 0 0 0 2px var(--accent)} .grid td:has(>button.cell:hover){outline:2px solid var(--accent);outline-offset:-2px}}
-.g5{background:#407C6F;color:#fff} .g4{background:#7CA59C;color:#1F2A3A} .g3{background:#9DBCB5;color:#1F2A3A}
-.g2{background:#BBD1CC;color:#2B6E5F} .g1{background:#D5E2DF;color:#2B6E5F} .g0{background:#EAF0EF;color:#2B6E5F} .pk{background:#FBDDE9;color:#B0215E}
-:root[data-theme="dark"] .g5{background:#5FAB9A;color:#181E26} :root[data-theme="dark"] .g4{background:#4C857A;color:#181E26} :root[data-theme="dark"] .g3{background:#3F6A65;color:#E3E8EE} :root[data-theme="dark"] .g2{background:#335352;color:#6CC4AE} :root[data-theme="dark"] .g1{background:#293F41;color:#6CC4AE} :root[data-theme="dark"] .g0{background:#202F34;color:#6CC4AE} :root[data-theme="dark"] .pk{background:#4E2438;color:#FF8FBD}
-/* 凡例：過去問セットの得点表と同じ並び・言葉・形（得点率 50% ▭▭▭▭▭▭ 100%、50%未満） */
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);align-items:center}
-/* 演習の一覧の上：左に凡例、右に「点数　初回の結果／最新の結果」。狭いと2段に */
-.tvhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
-.legend i{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:5px;border:1px solid var(--rule);border-radius:3px}
-.legend .grad{display:inline-flex;vertical-align:-1px;margin:0 4px}
-.legend .grad i{margin:0;border-radius:0;border-left-width:0}
-.legend .grad i:first-child{border-left-width:1px;border-radius:3px 0 0 3px}
-.legend .grad i:last-child{border-radius:0 3px 3px 0}
+/* 得点の色（.sc0〜.sc5・.scpk）・凡例（.legend）・得点表の上の段（.tblhead：左に凡例、右に「点数　初回の結果｜最新の結果」）は共通の部品（src/parts.css） */
 
 /* 設問の選び方（設問別） */
 .pick{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
@@ -177,53 +166,19 @@ details.bmore>summary{font-size:13px;color:var(--muted);cursor:pointer;min-heigh
 /* 原子量（化学の表紙の値）。道具の帯の中に入れて、問題を下へ読み進めてもついてくる */
 .awbox{flex:1 0 100%;overflow-x:auto;border-top:1px solid var(--rule);padding-top:6px;margin-top:2px;overscroll-behavior-x:contain}
 .awbox img{display:block;width:min(100%,720px);height:auto;margin:0 auto;background:#fff;border-radius:4px}
-/* 数表の箱の上の列（数表と共通） */
-.szbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
-.szbar .sp{flex:1}
-/* 地理の資料：動かせる小窓（上の帯で動かし、右下の角で幅を変える）。たたむと「資料」のつまみだけ残る。右のマーク欄の空いた所にも置けるよう、マーク欄（8）より上 */
-.szwin{position:fixed;z-index:9;left:12px;top:60%;width:360px;max-width:calc(100vw - 8px);display:flex;flex-direction:column;
-  background:var(--paper);border:1px solid var(--rule);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
-.szhead{display:flex;align-items:center;gap:4px;position:relative;padding:4px 40px 4px 2px;background:var(--soft);border-bottom:1px solid var(--rule);
-  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;flex-wrap:wrap}
-.szhead:active{cursor:grabbing}
-.szgrip{width:16px;min-height:24px;align-self:stretch;flex:none;margin-left:2px;
-  background:radial-gradient(circle,var(--muted,#888) 1.1px,transparent 1.4px) 3px 3px/5px 5px}
-.sztabs{display:flex;flex-wrap:wrap;gap:4px;flex:1 1 auto;min-width:0}
-.szt{touch-action:none}
-.szt{font:inherit;font-size:.78rem;padding:2px 8px;border:1px solid var(--rule);border-radius:999px;background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
-.szt small{margin-left:4px;font-size:.7rem;color:var(--muted,#666)}
-.szt[aria-pressed="true"]{background:var(--accentbg);color:var(--accent);border-color:var(--accent)}
-.szt[aria-pressed="true"] small{color:inherit;opacity:.8}
-.szb{font:inherit;font-size:.74rem;padding:2px 7px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:inherit;cursor:pointer;white-space:nowrap;flex:none}
-.szb[aria-pressed="true"]{background:var(--accentbg);border-color:var(--accent);color:var(--accent)}   /* 押しっぱなしのボタンは青の薄い面（docs/DESIGN.md。2026-12-17 までオレンジ） */
-.szb.warn{border-color:#c0392b;color:#c0392b}
-.szhide{position:absolute;top:4px;right:4px;font-size:.95rem;line-height:1;padding:2px 9px}  /* たたむボタンは常に右上 */
+/* 地理の資料：動かせる小窓（形は共通の部品の .fw。上の帯で動かし、右下の角で幅を変える）。たたむと「資料」のつまみだけ残る。
+   置き場所：右のマーク欄の空いた所にも置けるよう、マーク欄（8）より上 */
+.szwin{position:fixed;z-index:9;left:12px;top:60%}
+.szwin .fw-t{touch-action:none}   /* 資料の切り替えボタンからも動かせる */
 .szhint{margin:0;padding:6px 8px;font-size:.8rem;color:var(--muted,#666)}
-.szbody{background:#fff}
 .szimg{position:relative;width:100%;overflow:hidden;background:#fff}
 .szimg img{position:absolute;display:block;max-width:none;height:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
-.szrs{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;
-  background:linear-gradient(135deg,transparent 0 55%,var(--muted,#888) 55% 60%,transparent 60% 70%,var(--muted,#888) 70% 75%,transparent 75%)}
 .sztab{position:fixed;z-index:9;left:12px;top:70%;font:inherit;font-size:.82rem;font-weight:600;padding:6px 12px;border:0;border-radius:999px;
   background:var(--accent);color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.22);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
 body.sz-cut .pg{touch-action:none;cursor:crosshair}
-/* 数学の数表（正規分布表・三角比の表・常用対数表・平方根の表）：原子量と同じく道具の列の下に出す */
+/* 数学の数表（正規分布表・三角比の表・常用対数表・平方根の表）：原子量と同じく道具の列の下に出す。表の形は共通の部品（.ntbar・.ntwrap・.ntt など） */
 .ntbox{flex:1 0 100%;border-top:1px solid var(--rule);padding-top:6px;margin-top:2px;min-width:0}
-.ntwrap{overflow:auto;overscroll-behavior:contain;background:var(--paper);border-radius:7px;box-shadow:0 0 0 1px var(--rule);padding:6px 8px 8px}
-.ntttl{margin:0 0 4px;font-weight:700;font-size:14px;text-align:center}
-.ntnote{margin:0 0 6px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
 .ntfig{width:84px;flex:none;color:var(--ink)}
-.ntblks{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
-.ntt{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.35}
-.ntt th,.ntt td{border:1px solid var(--rule);padding:1px 6px;text-align:right;white-space:nowrap}
-.ntt thead th{position:sticky;top:-6px;background:var(--soft);font-weight:600;text-align:center;z-index:1}
-.ntt tbody th{background:var(--soft);font-weight:600;text-align:center;position:sticky;left:-8px}
-.ntt thead th:first-child{left:-8px;z-index:2}
-.ntt tr:nth-child(5n) td,.ntt tr:nth-child(5n) th{border-bottom-color:var(--muted)}
-.ntt td{cursor:pointer}
-.ntt tr.on td,.ntt tr.on th{background:rgba(211,84,0,.13)}
-.ntt td.on{outline:2px solid var(--accent);outline-offset:-2px;font-weight:700}
-.ntt th.on{background:var(--accentbg);color:var(--accent)}
 .ntov{border-top:1px solid currentColor;padding:0 1px}
 .szsel{position:absolute;border:2px dashed var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none;z-index:3}
 
@@ -234,15 +189,10 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 .tags{display:flex;flex-wrap:wrap;gap:4px}
 .tag{font-size:12px;border:1px solid var(--rule);border-radius:999px;padding:0 8px;color:var(--muted);background:var(--tool);line-height:1.7}
 
-/* 道具の帯 */
+/* 道具の帯（読む｜書く・ペンの色・全部消す・↶↷ と、小さくする決まりは共通の部品の .inkbar・.pens・.sw。時間の札は .clock） */
 .tools{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;
   padding:7px 10px;background:var(--tool);border:1px solid var(--rule);border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .grp{display:flex;gap:4px;align-items:center}
-.sw{width:30px;height:30px;border-radius:50%;border:1px solid var(--rule);background:var(--paper);display:grid;place-items:center;padding:0}
-.sw i{display:block;width:14px;height:14px;border-radius:50%}
-.sw.k i{background:#1D2024} .sw.r i{background:#C8352B} .sw.b i{background:#2A56A6} .sw.y i{background:rgba(255,212,0,.85);border-radius:3px;width:18px;height:10px}
-.sw.e i{background:none;border:2px solid var(--muted);border-radius:3px;width:16px;height:12px}
-.sw[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
 .sp{flex:1 1 0}
 .nav:empty{display:none}
 .tbr{flex:1 0 100%;height:0;margin:-3px 0}   /* ここで段を変える */
@@ -252,9 +202,6 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 /* タブレットとスマホでは道具を少し小さくして、上の段に「全部消す」まで入るようにする */
 @media (max-width:859px){
   .tools{gap:4px 6px;padding:6px 8px}
-  .tools .seg button{padding:0 8px;font-size:13px}
-  .tools .btn{padding:0 8px;font-size:13px}
-  .tools .sw{width:28px;height:28px}
   .tools .zpct{display:none}
 }
 /* スマホでは戻す・進めるを下の段（一覧・前・次の後ろ）へ */
@@ -278,12 +225,11 @@ body.sz-cut .pg{touch-action:none;cursor:crosshair}
 /* 道具をたたんでも、数学の数表は出したまま（そのときは帯の幅を元に戻す）。地理の資料は帯の外の小窓 */
 .tools.mini:has(> #ntBox:not([hidden])){justify-self:stretch}
 .tools.mini > #ntBox{max-width:calc(100vw - 24px)}
-.tools.mini #ntBox .szbar{display:none}
+.tools.mini #ntBox .ntbar{display:none}
 .zpct{font-size:12px;color:var(--muted);min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
-.timer{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:17px;font-weight:700;min-height:36px;padding:0 12px;border-radius:10px;background:var(--soft)}
-.timer.over{color:var(--ng);background:var(--ngbg)}
-.timer .tgt{font-size:12px;font-weight:400;color:var(--muted)}
-.timer.paused{opacity:.6}
+.clock.over{color:var(--ng);background:var(--ngbg)}
+.clock .tgt{font-size:12px;font-weight:400;color:var(--muted)}
+.clock.paused{opacity:.6}
 /* リスニングの音声の帯 */
 /* リスニングの音声の帯：東大リスニングと同じ丸い再生ボタン・「−10」「+10」・速度（0.8〜1.5倍） */
 .aubar{display:inline-flex;align-items:center;gap:6px 8px;flex-wrap:wrap;max-width:100%}
@@ -375,10 +321,7 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 .btrack .bo{background:var(--ok)} .btrack .bp{background:var(--yl)} .btrack .bx{background:var(--ng)}
 .brow .bv{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .brow .lnk{font-size:14px;text-align:left}
-/* 記録の画面の「正答率の数え方」（最新の結果・初回の結果） */
-.lbasis .lbk{font-size:13px;color:var(--muted)}
-/* スマホ：見出しの右に切り替えを横いっぱいに（切り替えだけ次の行に落ちないように） */
-@media (max-width:520px){.lbasis{flex:1 1 100%;flex-wrap:nowrap}.lbasis > .seg{flex:1 1 auto;width:auto}}
+/* 「点数」「正答率の数え方」（初回の結果・最新の結果）の行は共通の部品の .segrow、得点表の上の段は .tblhead */
 @media (max-width:520px){
   #lStats{grid-template-columns:repeat(3,minmax(0,1fr))}   /* 記録の3つの数（解いた問・初回で正解・最新が正解）はスマホでも1段に */
   #lStats .stat{padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between}
@@ -386,7 +329,6 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
   .brow{grid-template-columns:minmax(0,1fr) auto}
   .brow .btrack{grid-column:1 / -1;grid-row:2}
   .tools{gap:4px 6px;padding:6px 8px}
-  .sw{width:28px;height:28px}
   .rrow{grid-template-columns:minmax(0,1fr) auto}
   .rrow .rt{grid-column:1 / -1;grid-row:2}
   table.grid{--gy:8.5em}
@@ -403,23 +345,27 @@ textarea.lined{width:100%;min-height:90px;resize:vertical;border:1px solid var(-
 /* ---------- 入口（ログイン・利用登録・鍵） ---------- */
 .gate{min-height:100vh;min-height:100dvh;padding:8vh 0 48px}
 .gbox{width:min(400px,100%);margin:0 auto;display:grid;gap:16px}
-.gbox h1{margin:0;font-size:22px}
-.gbody{display:grid;gap:12px}
+.gbox h1{margin:0;font-size:22px;line-height:1.3}
+.gbody{display:grid;gap:16px}
+/* 並びと間は勉強ホームのログインと同じ：題名のすぐ下（4px）に説明、ほかの段の間は 16px、「パスワードを忘れた場合」は 13px */
+#gBody > p.note:first-child:not(.gcenter){margin-top:-12px}
+.gbody > .lnk.gcenter{font-size:13px}
 .gbody h2{font-size:17px}
 .gbody p{margin:0}
 .gcenter{justify-self:center;text-align:center}
-.gor{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.gor{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--faint)}
 .gor::before,.gor::after{content:"";flex:1;border-top:1px solid var(--rule)}
 .gseg{width:100%;display:grid;grid-template-columns:1fr 1fr}
 /* Google でログインは白いボタン（勉強ホームのログインと同じ。青いのはメールでのログインだけ） */
 #gGoogle{background:var(--paper);color:var(--ink);border-color:var(--rule)}
-.gform{display:grid;gap:10px}
+.gform{display:grid;gap:16px}
 .gform label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .gform input{width:100%;padding:8px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);font-size:16px;color:var(--ink);min-height:44px}
-.gmsg{margin:0;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--rule);background:var(--soft)}
-.gmsg.ng{border-color:var(--ng);background:var(--ngbg);color:var(--ng)}
-.gmsg.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}
-.gmsg.warn{border-color:var(--warn);background:var(--warnbg);color:var(--warn)}
+/* 知らせの札（勉強ホームの .notice と同じ：線なし・薄い色の面・角丸10・14px） */
+.gmsg{margin:0;font-size:14px;padding:12px 14px;border-radius:10px;background:var(--soft)}
+.gmsg.ng{background:var(--ngbg);color:var(--ng)}
+.gmsg.ok{background:var(--okbg);color:var(--ok)}
+.gmsg.warn{background:var(--warnbg);color:var(--warn)}
 .acts .sp{flex:1 1 auto}
 
 /* ---------- アカウントの窓 ---------- */

@@ -90,7 +90,7 @@
   <!-- 通し演習：得点表 -->
   <section id="v-t" class="view">
     <!-- 一覧の点数（大問のマス・合計・色）を初回の結果で出すか、最新の結果で出すか。記録の画面の「正答率の数え方」と同じ設定（ktx:lb。はじめは初回。2026-12-16） -->
-    <div class="tvhead"><div class="legend" id="tLegend"></div><span class="bar2 lbasis"><span class="lbk" id="tBasisK">点数</span><span class="seg" id="tBasis" role="group" aria-labelledby="tBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></span></div>
+    <div class="tblhead"><div class="legend" id="tLegend"></div><span class="segrow"><span class="segrow-lb" id="tBasisK">点数</span><span class="seg" id="tBasis" role="group" aria-labelledby="tBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></span></div>
     <h2><button type="button" class="fold" id="tFold" aria-expanded="false" aria-controls="tGridW"><span class="chev" aria-hidden="true">▽</span><span id="tFoldT">2022〜2026年（60分通し）</span></button></h2>
     <div class="tblwrap" id="tGridW" hidden><table class="grid" id="tGrid"></table></div>
     <h2 id="dH">2021年以前（設問別）</h2>
@@ -112,13 +112,13 @@
 
   <!-- 問題冊子（設問別・通し演習で共通） -->
   <section id="paper" class="view" hidden>
-    <div class="tools" id="tools" role="toolbar" aria-label="書き込みの道具">
+    <div class="tools inkbar" id="tools" role="toolbar" aria-label="書き込みの道具">
       <!-- 上の段：読む・書く、ペン、全部消す、戻す・進める、たたむ -->
-      <div class="seg" id="modeSeg" role="group" aria-label="モード">
+      <div class="seg fit" id="modeSeg" role="group" aria-label="モード">
         <button type="button" id="m-read" aria-pressed="true">読む</button>
         <button type="button" id="m-write" aria-pressed="false">書く</button>
       </div>
-      <div class="grp" id="penGrp" role="group" aria-label="ペン">
+      <div class="pens" id="penGrp" role="group" aria-label="ペン">
         <button type="button" class="sw k" data-tool="k" aria-pressed="true" aria-label="黒のペン"><i></i></button>
         <button type="button" class="sw r" data-tool="r" aria-pressed="false" aria-label="赤のペン"><i></i></button>
         <button type="button" class="sw b" data-tool="b" aria-pressed="false" aria-label="青のペン"><i></i></button>
@@ -132,10 +132,10 @@
       <span class="tbr" aria-hidden="true"></span>
       <!-- 下の段：一覧・前の問・次の問（通しは得点表・タイマー）、表示の大きさ -->
       <div class="grp nav" id="navg" role="group" aria-label="移動"></div>
-      <span class="timer" id="timer" hidden><span id="tmv">0:00</span><span class="tgt" id="tmt"></span></span>
+      <span class="clock" id="timer" hidden><span id="tmv">0:00</span><span class="tgt" id="tmt"></span></span>
       <button type="button" class="btn small" id="tmPause" hidden>一時停止</button>
       <!-- 国語：本文のページだけ・設問のページだけを出す（src/kv.js） -->
-      <div class="seg kvseg" id="kvSeg" role="group" aria-label="本文と設問の切り替え" hidden>
+      <div class="seg fit kvseg" id="kvSeg" role="group" aria-label="本文と設問の切り替え" hidden>
         <button type="button" data-kv="all" aria-pressed="true" title="本文と設問をつなげて出す">全体</button>
         <button type="button" data-kv="hon" aria-pressed="false" title="本文のページだけを出す">本文</button>
         <button type="button" data-kv="q" aria-pressed="false" title="設問のページだけを出す">設問</button>
@@ -148,7 +148,7 @@
         <button type="button" class="auskip" id="auFwd" disabled aria-label="10秒進む" title="10秒進む">+10</button>
         <input type="range" id="auSeek" min="0" max="0" step="0.1" value="0" aria-label="再生位置" disabled>
         <span class="autime" id="auTime" aria-live="off">読み込んでいます…</span>
-        <div class="seg auspd" id="auSpd" role="group" aria-label="再生速度"><span class="lb" aria-hidden="true">速度</span><button type="button" data-v="0.8" aria-pressed="false">0.8</button><button type="button" data-v="0.9" aria-pressed="false">0.9</button><button type="button" data-v="1" aria-pressed="true">1.0</button><button type="button" data-v="1.1" aria-pressed="false">1.1</button><button type="button" data-v="1.25" aria-pressed="false">1.25</button><button type="button" data-v="1.5" aria-pressed="false">1.5</button></div>
+        <div class="seg fit auspd" id="auSpd" role="group" aria-label="再生速度"><span class="lb" aria-hidden="true">速度</span><button type="button" data-v="0.8" aria-pressed="false">0.8</button><button type="button" data-v="0.9" aria-pressed="false">0.9</button><button type="button" data-v="1" aria-pressed="true">1.0</button><button type="button" data-v="1.1" aria-pressed="false">1.1</button><button type="button" data-v="1.25" aria-pressed="false">1.25</button><button type="button" data-v="1.5" aria-pressed="false">1.5</button></div>
       </div>
       <!-- ペン（Apple Pencil など）を使う端末の「書く」のときだけ。上の段は「戻す・進める」まででいっぱいなので下の段に置く（src/pen.js） -->
       <button type="button" class="btn small r2" id="m-finger" aria-pressed="false" title="ペンを使う端末では、指はスクロールになる。押しておくと指でも書ける" hidden>指でも書く</button>
@@ -158,7 +158,7 @@
       <span class="sp r2"></span>
       <button type="button" class="btn small r2" id="tsBtn" aria-haspopup="dialog" title="問題・正解・解説などの誤りを知らせる">訂正</button>
       <button type="button" class="btn small r2" id="toQ">先頭へ</button>
-      <div class="seg r2" role="group" aria-label="表示の大きさ">
+      <div class="seg fit r2" role="group" aria-label="表示の大きさ">
         <button type="button" id="z-fit" aria-pressed="true">幅</button>
         <button type="button" id="z-page" aria-pressed="false">1ページ</button>
         <button type="button" id="z-1" aria-pressed="false">等倍</button>
@@ -167,10 +167,10 @@
       <div class="awbox r2" id="awBox" hidden><img id="awImg" alt="この回の表紙にある原子量" decoding="async"></div>
       <!-- 数学：冊子についている数表（正規分布表・三角比の表・常用対数表・平方根の表）。道具の列といっしょに画面についてくる -->
       <div class="ntbox r2" id="ntBox" hidden>
-        <div class="szbar">
-          <div class="seg" role="group" aria-label="数表の種類" id="ntTabs"></div>
+        <div class="ntbar">
+          <div class="seg fit" role="group" aria-label="数表の種類" id="ntTabs"></div>
           <span class="sp"></span>
-          <div class="seg" role="group" aria-label="数表の大きさ">
+          <div class="seg fit" role="group" aria-label="数表の大きさ">
             <button type="button" data-ntz="s" aria-pressed="false">小</button>
             <button type="button" data-ntz="m" aria-pressed="true">中</button>
             <button type="button" data-ntz="l" aria-pressed="false">大</button>
@@ -202,7 +202,7 @@
     <div class="stats" id="lStats"></div>
     <p class="note" id="lNote"></p>
     <!-- 正答率を初回の結果で数えるか、最新の結果で数えるか（分野ごとの正答率と回ごとの進み具合。はじめは初回。2026-12-14） -->
-    <div class="bar2 lbasis"><span class="lbk" id="lBasisK">正答率の数え方</span><span class="seg" id="lBasis" role="group" aria-labelledby="lBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></div>
+    <div class="segrow"><span class="segrow-lb" id="lBasisK">正答率の数え方</span><span class="seg" id="lBasis" role="group" aria-labelledby="lBasisK"><button type="button" data-lb="f" aria-pressed="true">初回の結果</button><button type="button" data-lb="n" aria-pressed="false">最新の結果</button></span></div>
     <h2 id="lFieldsH">分野ごとの正答率（初回の結果）</h2>
     <div class="bars" id="lFields"></div>
     <h2 id="lProgH">回ごとの進み具合（設問別）</h2>
@@ -222,19 +222,19 @@
 
 <button type="button" class="fab" id="openAns" hidden aria-label="マークの欄をひらく" title="マークの欄をひらく">◀</button>
 <!-- 地理：いくつかの問で使う資料（図・表）を出す小窓。上の帯をつかんで動かし、右下の角で大きさを変える。「－」でたたむと「資料」のつまみだけ残る -->
-<section class="szwin" id="szWin" hidden aria-label="この大問の資料">
-  <div class="szhead" id="szHead">
-    <span class="szgrip" aria-hidden="true"></span>
-    <div class="sztabs" id="szTabs"></div>
-    <button type="button" class="szb" id="szZoom" title="この資料を画面いっぱいに出して拡大する">拡大</button>
-    <button type="button" class="szb" id="szGo" title="冊子のこの資料の所へ移る">元の場所</button>
-    <button type="button" class="szb" id="szDel" hidden title="この切り取りを消す">消す</button>
-    <button type="button" class="szb" id="szCut" aria-pressed="false" title="ページの一部を切り取って、この小窓に追加">切り取る</button>
-    <button type="button" class="szb szhide" id="szHide" title="小窓をたたむ（「資料」のつまみだけ残る）" aria-label="小窓をたたむ">－</button>
+<section class="fw szwin" id="szWin" hidden aria-label="この大問の資料">
+  <div class="fw-head" id="szHead">
+    <span class="fw-grip" aria-hidden="true"></span>
+    <div class="fw-tabs" id="szTabs"></div>
+    <button type="button" class="fw-b" id="szZoom" title="この資料を画面いっぱいに出して拡大する">拡大</button>
+    <button type="button" class="fw-b" id="szGo" title="冊子のこの資料の所へ移る">元の場所</button>
+    <button type="button" class="fw-b" id="szDel" hidden title="この切り取りを消す">消す</button>
+    <button type="button" class="fw-b" id="szCut" aria-pressed="false" title="ページの一部を切り取って、この小窓に追加">切り取る</button>
+    <button type="button" class="fw-b fw-x" id="szHide" title="小窓をたたむ（「資料」のつまみだけ残る）" aria-label="小窓をたたむ">－</button>
   </div>
   <p class="szhint" id="szHint" hidden></p>
-  <div class="szbody" id="szRow"></div>
-  <div class="szrs" id="szRs" title="ドラッグで大きさを変える"></div>
+  <div class="fw-body" id="szRow"></div>
+  <div class="fw-rs" id="szRs" title="ドラッグで大きさを変える"></div>
 </section>
 <button type="button" class="sztab" id="szTab" hidden title="資料の小窓を開く（ドラッグで動かせる）">資料</button>
 <aside class="drawer" id="drawer" hidden aria-labelledby="dr-title">
