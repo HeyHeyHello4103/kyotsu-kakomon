@@ -1432,7 +1432,7 @@ export function startApp(env){
     S.run = { list:L, i:L.map(function(x){ return x.q ? "q:" + x.q : "b:" + x.bd; }).indexOf(k) };   /* このあと document の受け手が問を開く */
   });
   function openQ(qid){
-    var q = S.Q[qid]; if (!q) return;
+    var q = S.Q[qid]; if (!q || recWait()) return;   /* 記録が届くまでは開かない（connect の上の recWait） */
     if (isB(S.EX[q.e])) { if (S.sess && S.sess.type === "b" && S.sess.eid === q.e && S.sess.d === q.d) bFocus(qid, true); else openB(q.e, q.d, qid); return; }   /* 国語・数学などは大問ごと開く */
     if (!isD(S.EX[q.e])) return;   /* 通しだけの回の問は1問ずつでは開かない（qd:1 の通しの回は開ける） */
     var e = S.EX[q.e], d = daiOf(q.e, q.d);
@@ -1707,7 +1707,7 @@ export function startApp(env){
   function bStep(dir){ var k = bNeighbor(dir); if (k === "run") runGo(dir); else if (k) openBKey(k); }
   function openBKey(key, qid){ var p = key.lastIndexOf("-"); openB(key.slice(0, p), +key.slice(p + 1), qid); }
   function openB(eid, n, qid){
-    var e = S.EX[eid], d = daiOf(eid, n); if (!e || !d || !isB(e)) return;
+    var e = S.EX[eid], d = daiOf(eid, n); if (!e || !d || !isB(e) || recWait()) return;
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
     S.sess = { type:"b", eid:eid, d:n, qid:qid || null };
@@ -1935,7 +1935,8 @@ export function startApp(env){
   function tgtMin(e, dais){ return e.per ? dais.reduce(function(s0, n){ var d = daiOf(e.id, n); return s0 + ((d && d.min) || 20); }, 0) : e.min; }
   function inkKeyT(e, dais){ return "t-" + e.id + (e.per ? "-" + dais.join("") : ""); }
   function startTimed(eid, again, dz){
-    var e = S.EX[eid]; if (!e || e.mode !== "t") return;
+    var e = S.EX[eid]; if (!e || e.mode !== "t" || recWait()) return;
+    if (drWait()) { toast("記録を読み込んでいます。少し待ってからもう一度押してください"); return; }   /* 途中の記録が届く前に始めると、保存先の途中の記録を上書きするため */
     if (e.per && !(dz && dz.length)) return;
     leaveSession();
     var dais = e.per ? dz.slice() : e.dai.map(function(d){ return d.n; });
@@ -1965,7 +1966,7 @@ export function startApp(env){
     if (dr.el === 0 && S.mode === "db") saveDraft(true);
   }
   function openAttempt(id){
-    var a = S.att[id]; if (!a) return; var e = S.EX[a.e]; leaveSession();
+    var a = S.att[id]; if (!a || recWait()) return; var e = S.EX[a.e]; leaveSession();
     S.sess = { type:"t", eid:a.e, dais:a.dais, key:scopeKey(a.e, a.dais), run:false, att:id, locked:false };
     if (e.s !== S.subj) setSubj(e.s, true);
     setView("x", true);
@@ -2894,7 +2895,7 @@ export function startApp(env){
   var homeSumT = null, homeSumLast = "";
   function homeSumNow(){
     clearTimeout(homeSumT); homeSumT = null;
-    if (!env.saveHome || S.mode !== "db" || !S.recReady || !S.data) return;
+    if (!env.saveHome || S.mode !== "db" || !S.recReady || !S.data || !(S.srv && S.srv.q && S.srv.t)) return;   /* 保存先で確かめた記録が届いてから（connect の SRV） */
     var sum, md;
     try { sum = buildHomeSum(homeSumModel()); md = buildReport(reportModel()); } catch (_) { return; }
     var sig = JSON.stringify(sum) + md;
@@ -3287,58 +3288,107 @@ export function startApp(env){
   /* 開いたときの最初の画面（URL の # の画面）は、保存先から記録（q・t・dr）が届いてから開く。
      届く前に通しの回を開くと、空の途中の記録ができ、それが新しいとみなされて保存先の途中の記録を上書きしてしまう
      （ページを開き直したとき・iPad などが裏のタブを読み込み直したときにマークが消える）。
-     届かないとき（電波がないなど）でも、8秒たったら開く */
+     届かないあいだは開かない（以前は8秒たったら開いていたが、空の記録のまま解けてしまうので、2026-12-28 にやめた。下の recWait） */
   var routed = false;
   function firstRoute(){ if (routed) return; routed = true; route(); }
+
+  /* ---------- 記録が届くまで（2026-12-28） ----------
+     ページを開いた・読み直したとき、記録が保存先から届くまでのあいだ、一覧が全部空の表で出ていた（利用者の声「急に全部消えた」「あ戻った」）。
+     そのあいだに大問を開いてマークすると、その問の前の記録（結果の履歴・初回の結果・解き直しの予定・メモ）を空の記録で上書きしてしまう。
+     iPad などで端末の写し（Firestore のキャッシュ）が使えず、保存先にもすぐつながらないと、これが長く続く。
+     そこで、記録（q）が届くまでは一覧・復習・記録・今日やることを出さずに「記録を読み込んでいます…」と出し、問題も開かない（recWait）。
+     通しの回を解きはじめるのは、途中の記録（dr）も届いてから（drWait。届く前に始めると、保存先の途中の記録を上書きするため）。
+     通しの結果（t）・途中の記録は、無い人は保存先からの返事を待つことになるので、一覧を出すのは待たない（ある人は記録と一緒に届く）。
+     届かないまま時間がたったとき・読み込みに失敗したときは、開き直すボタンを出す（以前は失敗すると、空の記録のまま
+     「このブラウザに保存」に切り替わり、そこで解いた空の記録が、次に開いたとき保存先の記録を上書きしていた） */
+  function recWait(){ return S.mode === "db" && !S.qIn; }
+  function drWait(){ return S.mode === "db" && !S.drIn; }
+  var waitT = null, waitSlowT = null;
+  function recMsg(t){ var el = $("recLoad"); el.innerHTML = esc(t) + ' <button type="button" class="lnk" id="recReload">開き直す</button>'; el.hidden = false; }
+  function recWaitStart(){
+    $("app").classList.add("recwait");
+    waitT = setTimeout(function(){ if (recWait() && !S.recErr) { $("recLoad").textContent = "記録を読み込んでいます…"; $("recLoad").hidden = false; } }, 400);   /* すぐ届くときは何も出さない */
+    waitSlowT = setTimeout(function(){ if (recWait() && !S.recErr) recMsg("記録の読み込みに時間がかかっています。電波を確かめて、開き直してください。"); }, 12000);
+  }
+  function recWaitEnd(){ clearTimeout(waitT); clearTimeout(waitSlowT); $("app").classList.remove("recwait"); $("recLoad").hidden = true; $("recLoad").textContent = ""; }
+  function recFail(){ if (S.qIn) return; clearTimeout(waitT); clearTimeout(waitSlowT); S.recErr = true; recMsg("記録を読み込めませんでした。開き直してください。"); }
+  $("recLoad").addEventListener("click", function(e){ if (e.target.id === "recReload") location.reload(); });
+
   function connect(){
     (async function(){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
       if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); setTimeout(backfillAtt, 500); return; }
-      S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync();
+      S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync(); recWaitStart();
       var firstQ = true, firstT = true, firstD = true;
-      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { if (!S.recReady) setTimeout(backfillAtt, 8000); S.recReady = true; homeSumLater(); firstRoute(); renderToday(); } };   /* 前の通しを写す（backfillAtt）は、保存先の記録が届きそろってから */
-      setTimeout(firstRoute, 8000);
-      var localQ = Object.assign({}, S.rec), localT = Object.assign({}, S.att), localD = Object.assign({}, S.dr);
-      /* この端末だけにあった記録を保存先へ移す。全部書けたときだけ端末の分を消す（断られたら端末に残して、端末保存に切り替え） */
-      function moveUp(col, L, m, need){
-        var ks = Object.keys(L).filter(need);
-        ks.forEach(function(k){ m[k] = L[k]; });
-        Promise.all(ks.map(function(k){ return db.collection(col).doc(k).set(JSON.parse(JSON.stringify(L[k]))); }))
+      /* SRV：保存先で確かめた一覧（端末の写しだけではないもの）が届いたか。写しは欠けていることがあるので、記録を書き換える処理
+         （端末だけの記録を保存先へ移す・前の通しを写す・勉強ホームへのまとめ）は、これが届いてから */
+      var SRV = S.srv = { q:false, t:false, dr:false };
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { if (!S.recReady) { S.recReady = true; firstRoute(); } bfLater(); homeSumLater(); renderToday(); } };
+      /* 前の通しを写す（backfillAtt）は、保存先で確かめた記録と通しの結果が届きそろってから */
+      function bfLater(){ if (S.bfLater || !S.recReady || !SRV.q || !SRV.t) return; S.bfLater = true; setTimeout(backfillAtt, 8000); }
+      /* この端末だけにあった記録（ktx:q・ktx:t・ktx:dr）。画面にはすぐ出し、保存先へ移すのは保存先で確かめた一覧が届いてから
+         （写しだけの一覧に欠けている問を「保存先にない」とみなして、古い記録で上書きしないため）。全部書けたときだけ端末の分を消す
+         （断られたら端末に残して、端末保存に切り替え）。移すまでに開いて書き換えている問（保存待ち）は、その保存で書くので移さない */
+      var LOC = { q:Object.assign({}, S.rec), t:Object.assign({}, S.att), dr:Object.assign({}, S.dr) }, MOVED = {};
+      var NEED = {
+        q:function(k, m){ return !m[k] || (S.rec[k].upd || 0) > (m[k].upd || 0); },
+        t:function(k, m){ return !m[k]; },
+        dr:function(k, m){ return !m[k] || (S.dr[k].upd || 0) > (m[k].upd || 0); }
+      };
+      function moveUp(col, m, fc){
+        if (MOVED[col]) return;
+        var now = col === "q" ? S.rec : col === "t" ? S.att : S.dr;   /* 移すまでにこの端末で消したものは移さない・出さない */
+        var ks = Object.keys(LOC[col]).filter(function(k){ return now[k] && NEED[col](k, m); });
+        ks.forEach(function(k){ m[k] = now[k]; });
+        if (fc) return;
+        MOVED[col] = true;
+        if (col === "q") ks = ks.filter(function(k){ return !S.pending[k]; });
+        Promise.all(ks.map(function(k){ return db.collection(col).doc(k).set(JSON.parse(JSON.stringify(now[k]))); }))
           .then(function(){ if (S.mode === "db") lsDel("ktx:" + col); })
           .catch(function(e){ if (refused(e)) goLocal(); });
       }
       db.collection("q").onSnapshot(function(snap){
         if (S.mode !== "db") return;   /* 端末保存に切り替えたあとは保存先の一覧を使わない */
+        var fc = !!snap.fromCache;
+        /* 届きはじめで、端末の写しに記録が1つもない（写しが使えない・消えた）ときは、保存先から届くまで待つ（空の一覧を記録として使わない） */
+        if (firstQ && fc && !snap.docs.length) return;
         var m = {};
         snap.docs.forEach(function(d){ if (d.exists) { var c = cleanRec(d.data()); if (c) m[d.id] = c; } });
-        if (firstQ) { firstQ = false; moveUp("q", localQ, m, function(k){ return !m[k] || (localQ[k].upd || 0) > (m[k].upd || 0); }); }
+        firstQ = false; if (!fc) SRV.q = true;
+        var qIn0 = S.qIn; S.qIn = true;
+        moveUp("q", m, fc);
         /* 書き込み中・保存待ちの問と、この端末の方が新しい問は手元の記録を残す（古い記録で上書きしない） */
         Object.keys(S.rec).forEach(function(k){ var L = S.rec[k]; if (S.pending[k] || (m[k] && (L.upd || 0) > (m[k].upd || 0))) m[k] = L; });
+        /* 届いたあとの写しだけの一覧に無い問は、手元の記録を残す（この端末で消した問は手元からも消えているので戻らない。
+           ほかの端末で消した問は、保存先で確かめた一覧が届いたときに消える） */
+        if (fc && qIn0) Object.keys(S.rec).forEach(function(k){ if (!m[k]) m[k] = S.rec[k]; });
         /* 開いている問の記録が保存先から変わって届いたら（開き直した直後・別の端末で解いたとき）、マークの欄を描き直す */
         var cq = S.sess && S.sess.type === "d" ? S.sess.qid : null, sig0 = cq ? recSig(S.rec[cq]) : "";
         var bd = S.sess && S.sess.type === "b" ? daiOf(S.sess.eid, S.sess.d) : null, bsig = function(){ return bd.qs.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, bsig0 = bd ? bsig() : "";
-        S.rec = m; refreshAll();
+        S.rec = m; if (!qIn0) recWaitEnd(); refreshAll();
         if (bd && S.sess && S.sess.type === "b" && daiOf(S.sess.eid, S.sess.d) === bd && bsig() !== bsig0 && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.memo)) { var by = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = by; }
         if (cq && S.sess && S.sess.qid === cq && recSig(S.rec[cq]) !== sig0) { var sy = $("drBody").scrollTop; renderQHead(); renderDrawerD(true); $("drBody").scrollTop = sy; }
         allFirst();
-      }, function(){ S.mode = "local"; setSaveInfo(); firstRoute(); });
+      }, function(){ if (!S.qIn) return recFail(); S.mode = "local"; setSaveInfo(); firstRoute(); });
       db.collection("t").onSnapshot(function(snap){
         if (S.mode !== "db") return;
-        var m = {};
+        var m = {}, fc = !!snap.fromCache;
         snap.docs.forEach(function(d){ if (d.exists) { var a = cleanAtt(d.data()); if (a) m[d.id] = a; } });
-        if (firstT) { firstT = false; moveUp("t", localT, m, function(k){ return !m[k]; }); }
+        firstT = false; if (!fc) SRV.t = true;
+        moveUp("t", m, fc);
         keepLocal("t", m, S.att);
         S.att = m; if (S.view === "t") { renderGrid(); renderDGrid(); } else if (S.view === "r") renderReview();
         homeSumLater();
         if (routed && !S.sess && /^#a-/.test(location.hash) && S.att[location.hash.slice(3)]) route();   /* 結果の画面で開き直したとき */
         allFirst();
-      }, function(){ firstT = false; allFirst(); });
+      }, function(){ firstT = false; if (!S.qIn) return recFail(); allFirst(); });
       db.collection("dr").onSnapshot(function(snap){
         if (S.mode !== "db") return;
-        var m = {};
+        var m = {}, fc = !!snap.fromCache;
         snap.docs.forEach(function(d){ if (d.exists) { var x = cleanDr(d.data()); if (x) m[d.id] = x; } });
-        if (firstD) { firstD = false; moveUp("dr", localD, m, function(k){ return !m[k] || (localD[k].upd || 0) > (m[k].upd || 0); }); }
+        firstD = false; S.drIn = true; if (!fc) SRV.dr = true;
+        moveUp("dr", m, fc);
         keepLocal("dr", m, S.dr);
         var curk = S.sess && S.sess.type === "t" && !S.sess.att ? S.sess.key : null;
         if (curk && S.dr[curk]) {
@@ -3351,7 +3401,7 @@ export function startApp(env){
         }
         S.dr = m; if (S.view === "t") renderGrid();
         allFirst();
-      }, function(){ firstD = false; allFirst(); });
+      }, function(){ firstD = false; S.drIn = true; if (!S.qIn) return recFail(); allFirst(); });
       if (S.sess && S.inkKey) { var kk = S.inkKey; if (S.inkDirty) flushInk().then(function(){ if (S.inkKey === kk) loadInk(kk); }); else loadInk(kk); }
     })();
   }

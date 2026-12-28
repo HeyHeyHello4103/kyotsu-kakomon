@@ -85,15 +85,23 @@ export function createDb(fs, uid) {
             },
           };
         },
+        // fromCache：端末の写し（Firestore のキャッシュ）だけから作った一覧なら true。写しは欠けていることがあるので、
+        // 使う側（src/app.js の connect）は、保存先で確かめた一覧（false）が届くまで、記録を書き換える処理を待つ。
+        // 写しから保存先に変わったとき（中身が同じでも）にも知らせる。書き込み中の印だけが変わったときは知らせない
         onSnapshot(next, error) {
           const memo = new Map();
+          let last = null;
           return onSnapshot(
             col(name),
+            { includeMetadataChanges: true },
             (snap) => {
+              const fromCache = snap.metadata.fromCache;
+              if (last !== null && last === fromCache && snap.docChanges().length === 0) return;
+              last = fromCache;
               const docs = chunked
                 ? flatten(snap.docs.map((d) => d.data()), memo).map((x) => snapDoc(x.id, x.v))
                 : snap.docs.map((d) => snapDoc(d.id, parse(d.data().j)));
-              next({ docs });
+              next({ docs, fromCache });
             },
             error,
           );
