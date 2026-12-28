@@ -266,6 +266,7 @@ export function undoTimed(r, b, day, sc, addDays, o = {}) {
     r.rs = b ? (b.rs ? { ...b.rs } : null) : p && p.got < p.max ? { due: addDays(p.d, RS_DAYS) } : null;
     r.wr = b ? b.wr : !!r.rs || r.hist.some((x) => x.got < x.max);
   }
-  if (!r.hist.length && r.a === 1 && !r.done && !Object.keys(r.pick).length && !(r.memo || "").trim()) return "del";
+  /* 写す前に記録がなかった（b が 0）か、回数が 1 のまま（しまった書き込みがない）で、結果もメモも残っていなければ記録ごと消す */
+  if (!r.hist.length && (b === 0 || r.a === 1) && !r.done && !Object.keys(r.pick).length && !(r.memo || "").trim()) return "del";
   return true;
 }

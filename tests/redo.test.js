@@ -221,6 +221,10 @@ describe("通しを消したときに写した分を外す", () => {
     expect(timedLive(r, DAY, S0)).toBe(true);
     expect(undoTimed(r, b, DAY, S0, addDays)).toBe("del");
   });
+  it("大問別で回数をそろえて写した問も、写す前に記録がなければ記録ごと消してよい", () => {
+    const r = applyTimed(blank(), {}, S0, DAY, addDays, 3);
+    expect(undoTimed(r, 0, DAY, S0, addDays)).toBe("del");
+  });
   it("メモがあれば記録は残し、白紙に戻す", () => {
     const r0 = blank(); r0.memo = "あとで"; const b = snapTimed(r0);
     const r = applyTimed(r0, {}, S0, DAY, addDays);
