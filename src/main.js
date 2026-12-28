@@ -134,12 +134,23 @@ async function memberOf(user) {
   }
 }
 
+/*
+ * 開くまでを速くする（2026-12-28 尾田さん「全体的に重い」）：問題データ（暗号化した data/q.json）を、ログインの確認を待たずに読みはじめる。
+ * 鍵で開くのは確認のあと（tryKey が1回だけ使う）。前回この端末で誰かがログインしていたときだけ（ログインの画面で余計に読まないように）
+ */
+let qPre = null;
+function preQ() {
+  if (!qPre) qPre = fetch(encUrl('data/q.json'), { cache: 'no-cache' }).catch(() => null);
+}
+
 /** 鍵で問題の一覧を復号できるか確かめる。できたら、その読み込みの結果を返す（本体の最初の読み込みに使い回す） */
 async function tryKey(b64) {
   const key = await importKey(b64);
   let res;
   try {
-    res = await fetch(encUrl('data/q.json'), { cache: 'no-cache' });
+    const pre = qPre;
+    qPre = null;
+    res = (pre && (await pre)) || (await fetch(encUrl('data/q.json'), { cache: 'no-cache' }));
   } catch {
     throw new Error('問題データを読み込めませんでした。通信を確かめて、もう一度お試しください');
   }
@@ -370,6 +381,7 @@ function startQuick(q) {
   );
 }
 showSpectateBar('../anki-cards/#/admin/progress');
+if (quick || markedLogin()) preQ();
 if (quick) startQuick(quick);
 
 onAuthStateChanged(auth, (user) => {

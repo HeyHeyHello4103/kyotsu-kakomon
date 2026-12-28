@@ -83,6 +83,8 @@
     <button type="button" class="tb acct-btn" id="acctBtn" aria-haspopup="dialog" aria-controls="acct" title="アカウント・記録の取り込み">アカウント</button>
   </header>
   <p class="save" id="saveInfo" hidden></p>
+  <!-- 記録が保存先から届くまでの知らせ（src/app.js の recWait。届くまでは一覧・復習・記録を出さない） -->
+  <p class="save" id="recLoad" role="status" hidden></p>
 
   <!-- 勉強ホームの「今日やること」の共通テストの項目（演習・復習の画面の上。src/today.js） -->
   <section class="tdy" id="tdy" hidden aria-label="今日やること（共通テスト）"></section>
