@@ -147,7 +147,7 @@ export function startApp(env){
   function addDays(s, n){ var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return dstr(d); }
   function md(s){ if (!s) return ""; var p = s.split("-"); return (+p[1]) + "/" + (+p[2]); }
   /* 得点表の凡例。過去問セット（勉強ホーム）の得点表と同じ並び・言葉（薄い→濃い＝低い→高い。docs/DESIGN.md） */
-  var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><i class="g5"></i></span>100%</span><span><i class="pk" aria-hidden="true"></i>50%未満</span>';
+  var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><i class="g5"></i></span>100%</span><span><i class="pk" aria-hidden="true"></i>50%未満</span><span><i class="mid" aria-hidden="true"></i>途中</span>';
   function fmtT(ms){ var s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m + ":" + pad2(s % 60); }
   function fmtMin(ms){ return Math.round(ms / 60000) + "分"; }
   var toastT = null;
@@ -1550,6 +1550,20 @@ export function startApp(env){
     d.qs.forEach(function(id){ var h = first ? firstOf(id) : latestOf(id); if (!h) return; got += h.got; mx += h.max; n++; if (h.t) nt++; if (h.d > last) last = h.d; });
     return { got:got, max:mx, n:n, all:n === d.qs.length, last:last, t:n > 0 && nt === n };
   }
+  /* 途中の大問：手を付けた問（答え合わせした・マークした）があり、点のある問の結果がまだそろっていない。一覧では得点率の色ではなく黄色1色にする
+     （2026-12-28 尾田さん「やってて途中の大問は色つくように」「割合の色じゃなくて普通に黄色とかで」） */
+  function daiMid(d, sc){
+    if (sc.all || !(sc.n || d.qs.some(function(id){ return busyRec(S.rec[id]); }))) return false;
+    var res = S.lb !== "n" ? firstOf : latestOf;
+    return d.qs.some(function(id){ return !res(id) && qScore(S.Q[id], {}).max > 0; });
+  }
+  /* 設問別・大問別の一覧のマスの色と、点数の下の一言（解き終えた日・途中は解いた問の割合）。絞り込み中も同じで、どの問が当てはまるかは並べない
+     （2026-12-28 尾田さん「何問目でしぼりこんでるか一覧のときにださなくていいよ、目に悪い」）。「復習」だけのときは残りの数だけ */
+  function daiCls(sc, mid, rvc){ return sc.all ? shade(sc.got, sc.max) : (rvc ? "" : "empty") + (mid ? " mid" : ""); }
+  function daiSub(d, sc, mid, rvc){
+    var t = rvc ? "" : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : mid ? "途中" : "";
+    return t ? '<span class="s' + (sc.all || mid ? "" : " faint") + '">' + esc(t) + "</span>" : "";
+  }
   /* 1回分の合計：各大問の最新の結果を足したもの。満点は選択でない大問の配点＋選択問題1つ分（どの回も100点・国語英語は200点）。
      選択問題（sel）は、全部解いた方 → 点の高い方 → 解いた問の多い方 の1つだけを数える */
   function examTotal(e){
@@ -1613,7 +1627,7 @@ export function startApp(env){
      cols：列の幅を先に決める <colgroup>。大問と合計の列は、点数や時間の長さによらずどれも同じ幅にする（2026-12-25 尾田さんの希望。幅は app.css の .grid） */
   function eraTable(tbl, rows, n){
     var gs = eraGroups(rows), show = eraShow(gs);
-    $(tbl).classList.toggle("hasg", show); $(tbl).classList.toggle("flt", tbl === "dGrid" && (S.filt.length > 0 || S.tyf.length > 0 || revOn()));   /* flt：絞り込み中（マスに問の並びを出す） */
+    $(tbl).classList.toggle("hasg", show);
     n = Math.max(1, n); $(tbl).style.setProperty("--n", n);
     var body = gs.map(function(g, gi){
       return g.items.map(function(r, i){
@@ -1640,8 +1654,8 @@ export function startApp(env){
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; continue; }
         any = true;
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length;
-        var sc = daiScore(d), rvc = revOn(), sub = S.filt.length || S.tyf.length || rvc ? "問" + ids.map(function(id){ return S.Q[id].q; }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
-        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !S.tyf.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+        var sc = daiScore(d), rvc = revOn(), mid = daiMid(d, sc);
+        cells += '<td><button type="button" class="cell ' + daiCls(sc, mid, rvc) + (d.sel ? " sel" : "") + '" data-dq="' + e.id + "-" + n + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問" + (mid ? "、途中" : "") + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + daiSub(d, sc, mid, rvc) + "</button></td>";
       }
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
@@ -1677,9 +1691,8 @@ export function startApp(env){
         var ids = d.qs.filter(hitQ);
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; return; }
         any = true;
-        var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d), rvc = revOn();
-        var sub = S.filt.length || S.tyf.length || rvc ? ids.map(function(id){ return qLab(S.Q[id]); }).join("・") : sc.all ? (sc.t ? "通し " : "") + md(sc.last) : sc.n ? Math.round(sc.n / d.qs.length * 100) + "%" : "";
-        cells += '<td><button type="button" class="cell ' + (sc.all ? shade(sc.got, sc.max) : rvc ? "" : "empty") + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + (sub ? '<span class="s' + (!S.filt.length && !S.tyf.length && !revOn() && !sc.all ? " faint" : "") + '">' + esc(sub) + "</span>" : "") + "</button></td>";
+        var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d), rvc = revOn(), mid = daiMid(d, sc);
+        cells += '<td><button type="button" class="cell ' + daiCls(sc, mid, rvc) + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (mid ? "、途中" : "") + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + daiSub(d, sc, mid, rvc) + "</button></td>";
       });
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
@@ -2562,7 +2575,7 @@ export function startApp(env){
         full += d.pts;
         var dr = S.dr[scopeKey(e.id, [d.n])], a = attD(e.id, d.n), lab = exLabel(e) + " " + daiName(e, d.n);
         if (dr) { all = all && !!a; if (a) { var g0 = grade(e, a.picks, [d.n]); tot += g0.sc[d.n]; tmax += g0.mx[d.n]; tel += a.el; }
-          rh += '<td><button type="button" class="cell empty draft" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、途中から続ける") + '"><span class="n">/' + d.pts + '</span><span class="s">途中 ' + fmtT(dr.el) + "</span></button></td>"; return; }
+          rh += '<td><button type="button" class="cell empty mid" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、途中から続ける") + '"><span class="n">/' + d.pts + '</span><span class="s">途中 ' + fmtT(dr.el) + "</span></button></td>"; return; }
         if (a) {
           var g = grade(e, a.picks, [d.n]); tot += g.sc[d.n]; tmax += g.mx[d.n]; tel += a.el;
           rh += '<td><button type="button" class="cell ' + shade(g.sc[d.n], g.mx[d.n]) + '" data-att="' + a.id + '" title="' + esc(md(a.at)) + '" aria-label="' + esc(lab + " " + g.sc[d.n] + "点、" + fmtT(a.el) + "、結果を見る") + '"><span class="n">' + g.sc[d.n] + "<small>/" + g.mx[d.n] + '</small></span><span class="tm">' + fmtT(a.el) + (a.el > (d.min || 20) * 60000 ? "（+" + fmtT(a.el - (d.min || 20) * 60000) + "）" : "") + "</span></button></td>";
