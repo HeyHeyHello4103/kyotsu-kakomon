@@ -43,3 +43,20 @@ describe('一覧の表の列の幅', () => {
     expect(js).not.toMatch(/\$\("[td]Grid"\)\.innerHTML = "<thead>/);
   });
 });
+
+describe('一覧の表のマス（2026-12-28 尾田さんの希望）', () => {
+  const js = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+
+  it('絞り込み中も、当てはまる問の並び（問1・3・5）をマスに出さない', () => {
+    expect(js).not.toMatch(/ids\.map\([^;]*\)\.join\("・"\) : sc\.all/);
+    // 設問別・大問別のどちらも、点数の下の一言は daiSub が決める
+    expect(js.match(/daiSub\(d, sc, mid, rvc\) \+ "<\/button>/g)).toHaveLength(2);
+    expect(css).not.toMatch(/table\.grid\.flt/);
+  });
+
+  it('途中の大問は黄色1色（得点率の色を使わない）で、凡例にもある', () => {
+    expect(js).toMatch(/sc\.all \? shade\(sc\.got, sc\.max\) : \(rvc \? "" : "empty"\) \+ \(mid \? " mid" : ""\)/);
+    expect(css).toMatch(/\.cell\.mid,\.legend i\.mid\{background:var\(--ylbg\)\}/);
+    expect(js).toContain('<i class="mid" aria-hidden="true"></i>途中');
+  });
+});
