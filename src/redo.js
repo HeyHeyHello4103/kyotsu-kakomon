@@ -179,3 +179,96 @@ export function lastTry(qs, recOf) {
     return !!r && !!r.done && r.a === a;
   });
 }
+
+/*
+  通しの結果を消すときは、その通しから写した分も外す（2026-12-28 利用者の声「ふざけて採点して戻ったら消せなくなった」。
+  以前は通しの結果だけを消し、写した結果と解き直しの予定は残していた）。
+  ・採点して写すとき、写す前の記録の控えを通しの結果に残す（bk。問ごとに snapTimed の形、記録がなかった問は 0）。
+  ・消すときは、写した1回（hist の src "t"・通しの日・同じ得点）を hist から外す（undoTimed）。
+    写したあと答え合わせしていなければ、マーク・結果・根拠の○×・解き直しの予定を写す前に戻す。
+    控えのない前の通し（2026-12-28 より前に採点）は、写す前のマーク・○×が残っていないので、「解き直す」を押したあとの白紙にする。
+    写したあとに答え合わせしていれば、その結果はそのままにして、写した1回だけを外す。
+  ・設問別・大問別で解いた結果（src "d"）・メモは変えない。回数を進めて写した問の書き込みは、app.js がしまった所から今のキーへ戻す。
+*/
+
+/** 写す前の記録の控え。記録がなければ 0 */
+export function snapTimed(r) {
+  if (!r) return 0;
+  return {
+    a: r.a, pick: { ...(r.pick || {}) }, done: !!r.done, sc: r.sc ? { got: r.sc.got, max: r.sc.max } : null, ox: { ...(r.ox || {}) },
+    rs: r.rs ? { ...r.rs } : null, rsm: !!r.rsm, wr: !!r.wr, f: r.f ? { ...r.f } : null,
+  };
+}
+
+/** hist の中で、通し（解いた日 day）から写した1回の位置。sc はその問の通しの得点、skip は後ろから飛ばす数（同じ日・同じ得点の新しい通しの分）。なければ -1 */
+export function timedAt(r, day, sc, skip = 0) {
+  const H = (r && r.hist) || [];
+  for (let i = H.length - 1; i >= 0; i--) {
+    const h = H[i];
+    if (h.src === "t" && h.d === day && h.got === sc.got && h.max === sc.max && skip-- <= 0) return i;
+  }
+  return -1;
+}
+
+/** 写した結果が今のマーク・結果のままか（写したあと答え合わせも「解き直す」もしていない） */
+export function timedLive(r, day, sc) {
+  const i = timedAt(r, day, sc);
+  if (i < 0 || i !== r.hist.length - 1) return false;
+  const h = r.hist[i];
+  return !!r.done && r.a === h.a && !!r.sc && r.sc.got === h.got && r.sc.max === h.max;
+}
+
+/**
+ * 通しの結果を消すとき、その通しから写した分を記録 r から外す。
+ * b：控え（snapTimed の形。記録がなかった問は 0、控えのない前の通しは undefined）。day・sc：通しを解いた日とその問の通しの得点。
+ * o.back：控えの回数に戻してよいか（回数を進めて写した問は、しまった書き込みを今のキーへ戻せたときだけ。app.js が決める）。
+ * o.keep：同じ大問をあとの通しからも写している（今のマーク・結果はそちらのもの）。写した1回を外すだけにする。o.skip は timedAt へ。
+ * 返り値："del"（記録ごと消してよい）・true（変えた）・false（変えない）
+ */
+export function undoTimed(r, b, day, sc, addDays, o = {}) {
+  if (!r) return false;
+  const i = timedAt(r, day, sc, o.skip || 0);
+  if (i < 0) {
+    /* まだ写しておらず、点を落とした問を先に解き直しへ入れただけ（markTimedMiss。書き込みをしまえなかった・しまう前に消した）：
+       そのあと解いていなければ（回数・答え合わせ・得点が控えのまま）、予定と印を控えに戻す */
+    const due = b && (b.rs ? b.rs.due : addDays(day, RS_DAYS));
+    const same = b && r.a === b.a && !!r.done === b.done && (r.sc ? r.sc.got : null) === (b.sc ? b.sc.got : null);
+    if (o.keep || !same || !(sc.got < sc.max) || r.rsm || !r.rs || r.rs.due !== due) return false;
+    r.rs = b.rs ? { ...b.rs } : null;
+    r.rsm = b.rsm;
+    r.wr = b.wr;
+    return true;
+  }
+  const h = r.hist[i], last = i === r.hist.length - 1 && !o.keep, live = last && timedLive(r, day, sc);
+  r.hist = r.hist.slice(0, i).concat(r.hist.slice(i + 1));
+  if (r.f && i === 0 && !(b && b.f) && r.f.d === h.d && r.f.got === h.got && r.f.max === h.max) r.f = null; /* 写した結果が初回になっていた */
+  if (!last) return true; /* 写したあとに答え合わせした（またはあとの通しから写した）：今の結果はそのまま */
+  if (live && b && (o.back !== false || b.a === r.a)) {
+    r.a = b.a;
+    r.pick = { ...b.pick };
+    r.done = b.done;
+    r.sc = b.sc ? { ...b.sc } : null;
+    r.ox = { ...b.ox };
+    r.rs = b.rs ? { ...b.rs } : null;
+    r.rsm = b.rsm;
+    r.wr = b.wr;
+    if (b.f) r.f = { ...b.f };
+    return true;
+  }
+  if (live) {
+    /* 写す前のマーク・○×がない（または書き込みを戻せない）：「解き直す」を押したあとの白紙にする */
+    r.pick = {};
+    r.done = false;
+    r.sc = null;
+    r.ox = {};
+  }
+  /* 解き直しの予定は写す前に戻す（写したあと手で入れた・外したときはそのまま）。控えがなければ残った最後の結果から決め直す */
+  if (!r.rsm) {
+    const p = r.hist[r.hist.length - 1];
+    r.rs = b ? (b.rs ? { ...b.rs } : null) : p && p.got < p.max ? { due: addDays(p.d, RS_DAYS) } : null;
+    r.wr = b ? b.wr : !!r.rs || r.hist.some((x) => x.got < x.max);
+  }
+  /* 写す前に記録がなかった（b が 0）か、回数が 1 のまま（しまった書き込みがない）で、結果もメモも残っていなければ記録ごと消す */
+  if (!r.hist.length && (b === 0 || r.a === 1) && !r.done && !Object.keys(r.pick).length && !(r.memo || "").trim()) return "del";
+  return true;
+}
