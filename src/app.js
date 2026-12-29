@@ -2373,7 +2373,7 @@ export function startApp(env){
           else if (v) queueSave(id);
         });
       });
-      S.RQ = null;
+      liftRecs(S.rec); S.RQ = null;   /* 控えに残っていた前の採点の点も直す */
       return true;
     });
   }
