@@ -15,9 +15,10 @@ const SHARED = {
   dayStartHour: 4,
   kke1Magic: [0x4b, 0x4b, 0x45, 0x31],
   suhyoSha256: '8d3a729c82506d8b909a9b34374c869269f6fdafca65784d65da7f5191a7fba2',
-  // 一字一句同じファイル（2026-12-29 コードの共通化）。勉強ホームの src/lib/dates.ts・src/today/kyotsuCore.ts
+  // 一字一句同じファイル（2026-12-29 コードの共通化）。勉強ホームの src/lib/dates.ts・src/today/kyotsuCore.ts・src/lib/inkCore.ts
   datesSha256: 'd69b24a04c0646b003ff00b5b71acfa67f100c8ac1ac34d94b189c911ee52684',
   kyotsuCoreSha256: '65c6df063d3f65cd4af8ea72d83e115342f88cbe961c3e0b9fc1458fee3dc395',
+  inkCoreSha256: '902bb2d632a33b7c938a0abeafad8de750c8fc9f2fda7ea60731385b801371ff',
 };
 const list = (src, name) => {
   const m = new RegExp('const ' + name + ' = (?:new Set\\()?\\[([^\\]]*)\\]').exec(src);
@@ -48,6 +49,10 @@ describe('両サイトで写して持っているもの', () => {
 
   it('今日やることの共通テストの決まり（src/kyotsu-core.ts。勉強ホームの src/today/kyotsuCore.ts と一字一句同じ）', () => {
     expect(createHash('sha256').update(readFileSync(new URL('../src/kyotsu-core.ts', import.meta.url))).digest('hex')).toBe(SHARED.kyotsuCoreSha256);
+  });
+
+  it('書き込みの道具の決まり（src/ink-core.ts。勉強ホームの src/lib/inkCore.ts と一字一句同じ）', () => {
+    expect(createHash('sha256').update(readFileSync(new URL('../src/ink-core.ts', import.meta.url))).digest('hex')).toBe(SHARED.inkCoreSha256);
   });
 
   it('暗号の形 KKE1（src/crypto.js）', () => {

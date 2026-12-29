@@ -116,6 +116,7 @@ import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
 import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, penStillDown, readFlag, saveFlag } from "./pen.js";
+import { PEN_COLOR, strokePath } from "./ink-core.ts";
 import { buildReport } from "./report.js";
 import { packText, pickPages, fileStem } from "./ai-pack.js";
 import { buildHomeSum } from "./home-sum.js";
@@ -128,7 +129,7 @@ import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyots
 export function startApp(env){
   "use strict";
   var $ = function(id){ return document.getElementById(id); };
-  var PEN = { k:"#1D2024", r:"#C8352B", b:"#2A56A6", y:"rgba(255,212,0,0.45)" };
+  var PEN = PEN_COLOR;          /* ペンの色は勉強ホームの過去問セットと同じ（src/ink-core.ts） */
   var WIDTH = { k:5, r:5, b:5, y:40 };
   var PW = 2000;                 /* 書き込みの座標は、ページの幅を 2000 とした値 */
   var DIG = ["1","2","3","4","5","6","7","8","9","0"];
@@ -419,10 +420,7 @@ export function startApp(env){
     var p = st.p; if (p.length < 2) return;
     ctx.save(); ctx.lineCap = st.c === "y" ? "butt" : "round"; ctx.lineJoin = "round";
     ctx.strokeStyle = PEN[st.c] || PEN.k; ctx.lineWidth = st.w || WIDTH[st.c] || 5;
-    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
-    if (p.length === 2) ctx.lineTo(p[0] + 0.01, p[1]);
-    for (var i = 2; i < p.length - 2; i += 2) { var mx = (p[i] + p[i+2]) / 2, my = (p[i+1] + p[i+3]) / 2; ctx.quadraticCurveTo(p[i], p[i+1], mx, my); }
-    if (p.length > 2) ctx.lineTo(p[p.length-2], p[p.length-1]);
+    strokePath(ctx, p);   /* 線の道筋は勉強ホームの過去問セットと同じ（src/ink-core.ts） */
     ctx.stroke(); ctx.restore();
   }
   function sizeCanvas(c, pg){
