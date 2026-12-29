@@ -229,13 +229,15 @@ export function undoTimed(r, b, day, sc, addDays, o = {}) {
   if (!r) return false;
   const i = timedAt(r, day, sc, o.skip || 0);
   if (i < 0) {
-    /* 書き込みをしまえず、点を落とした問を先に解き直しへ入れただけ（markTimedMiss）：予定を控えに戻す */
-    if (!o.keep && b && !b.rs && r.rs && r.rs.due === addDays(day, RS_DAYS) && !r.rsm && !(r.hist || []).some((h) => h.d >= day)) {
-      r.rs = null;
-      r.wr = b.wr;
-      return true;
-    }
-    return false;
+    /* まだ写しておらず、点を落とした問を先に解き直しへ入れただけ（markTimedMiss。書き込みをしまえなかった・しまう前に消した）：
+       そのあと解いていなければ（回数・答え合わせ・得点が控えのまま）、予定と印を控えに戻す */
+    const due = b && (b.rs ? b.rs.due : addDays(day, RS_DAYS));
+    const same = b && r.a === b.a && !!r.done === b.done && (r.sc ? r.sc.got : null) === (b.sc ? b.sc.got : null);
+    if (o.keep || !same || !(sc.got < sc.max) || r.rsm || !r.rs || r.rs.due !== due) return false;
+    r.rs = b.rs ? { ...b.rs } : null;
+    r.rsm = b.rsm;
+    r.wr = b.wr;
+    return true;
   }
   const h = r.hist[i], last = i === r.hist.length - 1 && !o.keep, live = last && timedLive(r, day, sc);
   r.hist = r.hist.slice(0, i).concat(r.hist.slice(i + 1));
