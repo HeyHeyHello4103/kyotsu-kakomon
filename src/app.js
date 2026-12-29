@@ -28,6 +28,8 @@
         db が使えないときはこの端末（localStorage、ログインした人ごとに env.lsPrefix で分ける）に保存し、使えるようになったらアカウントへ移す。
   AIに渡す学習記録：記録の画面のボタンで、全科目の記録（通しの得点・設問別で解いた回・分野ごとの正答率・根拠の○×・解き直しの残り）を
         ほかのAIに貼れる Markdown にする（集めるのは reportModel、文章にするのは src/report.js。2026-12-09 ユーザーの希望）。
+  データの取り込み：答え合わせ（通しは採点）のあとのボタンで、冊子のページに書き込みを重ねた画像と、答え・根拠の○×などの文をほかのAIに渡す
+        （文と画像に出すページは src/ai-pack.js、画像は aiPage、窓は aiPkOpen。端末の中で作るだけで送らない。2026-12-29 尾田さんの希望）。
   採点：大学入試センター公表の正解・配点。部分点・順不同・全部正解の場合のみの注も反映。
         配点の注（noteOf。「③なら2点」「〜の組合せも正解」など）と、設問別・大問別の「これまで」の得点は、答え合わせ（通しは採点）が済むまで出さない
         （部分点の決まりや前回の部分点が答えのヒントになるため。2026-12-10 ユーザーの希望）。
@@ -112,6 +114,7 @@ import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
 import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, penStillDown, readFlag, saveFlag } from "./pen.js";
 import { buildReport } from "./report.js";
+import { packText, pickPages, fileStem } from "./ai-pack.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { inkFits } from "./ink-size.js";
@@ -1921,7 +1924,7 @@ export function startApp(env){
     if (!done) h += '<div class="acts"><button type="button" class="btn" id="bCheck">答え合わせ</button></div>';
     else {
       var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return !!rsOf(S.rec[id]); });
-      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>';
+      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>' + aiPkBtn();
     }
     var hl = done ? bHistLine(d) : ""; if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";   /* 解き直しの途中は前回の得点（部分点）を出さない */
     var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
@@ -2493,6 +2496,7 @@ export function startApp(env){
       h += '<p class="note">' + (wrong.length ? "点を落とした問" : "全問正解") + "</p>";
       if (wrong.length) h += '<div class="acts">' + wrong.map(function(qid){ var q = S.Q[qid]; return '<button type="button" class="tb" data-goq="' + qid + '">' + (e.per ? "" : "第" + q.d + "問 ") + esc(qLab(q)) + "</button>"; }).join("") + "</div>";
       if (wrong.length && a.cp) h += '<p class="mline">解き直しの予定に入れました（' + esc(md(addDays(a.at, RS_DAYS))) + "〜）</p>";   /* copyAtt */
+      h += aiPkBtn();
     }
     e.dai.forEach(function(d){
       if (s.dais.indexOf(d.n) < 0) return;
@@ -2547,7 +2551,7 @@ export function startApp(env){
       var lh = r.hist[r.hist.length - 1]; if (lh && lh.el) h += '<p class="mline tmres' + (lh.el > tgtQ(q) ? " over" : "") + '">' + esc(tmLine(lh.el, tgtQ(q))) + "</p>";
       h += groundsHtml(q, r);
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
-      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>';
+      h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="redoQ">解き直す</button></div>' + aiPkBtn();
     }
     if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + x.got + "/" + x.max; }).join("　")) + "</p>";
     h += archBtns(prevTries(r0.hist.map(function(x){ return x.a; }), r0.a));   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
@@ -2560,6 +2564,7 @@ export function startApp(env){
     var b = ev.target.closest("button"); if (!b) return;
     var s = S.sess; if (!s) return;
     if (b.dataset.goq) { scrollToQ(b.dataset.goq, true); return; }
+    if (b.id === "aiPkBtn") { aiPkOpen(); return; }
     if (b.id === "gSee") {   /* 白紙で開いた問で、前回のマーク・結果・書き込みを出す（解き直しは始めない） */
       if (!s.fresh) return;
       s.fresh = false; s.arch = null; s.locked = false; loadInk(inkKeyOf(s)); tmStart();
@@ -3320,6 +3325,131 @@ export function startApp(env){
     var url = URL.createObjectURL(new Blob([$("aiText").value], { type:"text/markdown;charset=utf-8" })), a = document.createElement("a");
     a.href = url; a.download = "学習記録_共通テスト_" + today() + ".md"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  });
+  /* ---------- データの取り込み（解いた問・大問・通しを、ほかのAIに渡す画像と文にする。src/ai-pack.js。2026-12-29 尾田さんの希望） ----------
+     答え合わせ（通しは採点）のあとの「データの取り込み」で窓を開く。画像は冊子のページに、いま画面に出している書き込み（S.ink）を重ねたもの（1ページ1枚の JPEG）。
+     画像も文もこの端末の中で作るだけで、どこにも送らない。共有できる端末（スマホ・タブレット）は共有の窓から AI のアプリへ、ほかは画像を保存して文をコピー */
+  function aiPkBtn(){ return '<div class="acts"><button type="button" class="btn sub2" id="aiPkBtn">データの取り込み</button></div>'; }
+  var AIPK = null;
+  function aiPkPagesAll(s){
+    var e = S.EX[s.eid], ds = s.type === "t" ? s.dais : [s.d];
+    return pages().map(function(pg){ var pi = +pg.dataset.k, d = e.dai.filter(function(x){ return ds.indexOf(x.n) >= 0 && x.pages.indexOf(pi) >= 0; })[0]; return { pi:pi, d:d ? d.n : ds[0] }; });
+  }
+  function aiPkQ(q, P, sc, r){
+    var e = S.EX[q.e], R = itemsOf(e).R, G = r ? kkOf(q.id) : false;
+    return { lab:(S.sess.type === "b" || (S.sess.type === "t" && e.per) ? "" : "第" + q.d + "問 ") + qLab(q), keys:q.k.map(function(k){ return keyLabel(e, k); }), mine:q.k.map(function(k){ return P[k]; }), ans:q.k.map(function(k){ return R[k].a; }),
+      got:sc.got, max:sc.max, grounds:G ? G.g.map(function(t, i){ return { t:t, m:r.ox[i] || "" }; }) : [], point:G ? G.p || "" : "", memo:r ? r.memo : "" };
+  }
+  function aiPkModel(s){
+    var e = S.EX[s.eid], m = { kind:s.type, date:today(), imgs:[], qs:[], dais:[], miss:[] }, all = aiPkPagesAll(s), pick;
+    var ink = Object.keys(S.ink).filter(function(k){ return (S.ink[k] || []).length; }).map(Number);
+    if (s.type === "d") {
+      var q = S.Q[s.qid], r = getRec(q.id); if (!r || !r.done || s.fresh) return null;
+      var lh = r.hist[r.hist.length - 1];
+      m.head = exFull(e) + "　" + daiName(e, q.d) + " " + qLab(q); m.tries = r.a; m.got = r.sc.got; m.max = r.sc.max; m.el = lh && lh.el; m.tgt = tgtQ(q); if (lh && lh.d) m.date = lh.d;
+      m.prev = r.hist.length > 1 ? r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + x.got + "/" + x.max; }).join("　") : "";
+      m.qs = [aiPkQ(q, r.pick, r.sc, r)];
+      pick = pickPages("d", all, { qpi:q.pi, inked:ink });
+    } else if (s.type === "b") {
+      var d = daiOf(s.eid, s.d); if (!bDone(d) || s.fresh) return null;
+      var cur = bTm(s), r0 = S.rec[cur[0]], l0 = r0 && r0.hist[r0.hist.length - 1];
+      m.head = exFull(e) + "　" + daiName(e, d.n); m.tries = bTry(d); m.el = l0 && l0.el; m.tgt = tgtIds(e, d, cur); if (l0 && l0.d) m.date = l0.d;
+      m.qs = cur.map(function(id){ var x = S.rec[id]; return aiPkQ(S.Q[id], x.pick, x.sc || { got:0, max:0 }, x); });
+      m.got = m.qs.reduce(function(t, x){ return t + x.got; }, 0); m.max = m.qs.reduce(function(t, x){ return t + x.max; }, 0);
+      m.prev = bHistLine(d); if (m.prev.indexOf("　") < 0) m.prev = "";   /* 1回だけなら出さない */
+      pick = pickPages("b", all);
+    } else {
+      var a = s.att ? S.att[s.att] : null; if (!a) return null;
+      var g = grade(e, a.picks, a.dais);
+      m.head = exFull(e) + "　" + (a.dais.length === e.dai.length && !e.per ? "通し（全大問）" : a.dais.map(function(n){ return daiName(e, n); }).join("・"));
+      m.got = g.tot; m.max = g.max; m.el = a.el; m.date = a.at;
+      m.tgt = e.per ? a.dais.reduce(function(t, n){ var x = daiOf(e.id, n); return t + (x && x.min ? x.min * 60000 : 0); }, 0) : e.min * 60000;
+      e.dai.forEach(function(d){
+        var sel = (e.sel || []).indexOf(d.n) >= 0;
+        if (a.dais.indexOf(d.n) < 0 || (sel && g.ch.indexOf(d.n) < 0)) return;   /* 数えなかった選択問題は出さない */
+        m.dais.push({ name:daiName(e, d.n) + (sel ? "（選択）" : ""), got:g.sc[d.n], max:g.mx[d.n] });
+        d.qs.forEach(function(id){ var q = S.Q[id], sc = qScore(q, a.picks); if (!sc.max) return; m.qs.push(aiPkQ(q, a.picks, sc, null)); if (sc.got < sc.max && m.miss.indexOf(d.n) < 0) m.miss.push(d.n); });
+      });
+      pick = pickPages("t", all, { all:AIPK && AIPK.all, missDais:m.miss });
+    }
+    m.pages = pick; m.allN = all.length;
+    m.imgs = pick.map(function(p){ return { d:daiName(e, p.d) }; });
+    m.labels = pick.map(function(p){ return exFull(e) + "　" + daiName(e, p.d) + "　（冊子 " + (all.indexOf(p) + 1) + "/" + all.length + "ページ）"; });
+    return m;
+  }
+  /* 冊子の1ページに書き込みを重ねた JPEG（上に回・大問・ページの帯）。幅は 1600 まで */
+  function aiPage(eid, pi, strokes, label){
+    return pack(eid, pgSf(S.EX[eid].pages[pi])).then(function(buf){
+      return new Promise(function(ok, ng){
+        var im = new Image();
+        im.onload = function(){
+          var nw = im.naturalWidth || 1, W = Math.min(nw, 1600), H = Math.round(W * im.naturalHeight / nw), top = Math.round(W * 0.04);
+          var cv = document.createElement("canvas"); cv.width = W; cv.height = H + top;
+          var ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H + top);
+          ctx.fillStyle = "#555"; ctx.font = Math.round(top * 0.5) + "px " + getComputedStyle(document.body).fontFamily; ctx.textBaseline = "middle"; ctx.fillText(label, Math.round(W * 0.03), Math.round(top * 0.55));
+          ctx.drawImage(im, 0, top, W, H);
+          var sc = W / PW; ctx.setTransform(sc, 0, 0, sc, 0, top);
+          (strokes || []).forEach(function(st){ if (st.c === "y") drawStroke(ctx, st); });
+          (strokes || []).forEach(function(st){ if (st.c !== "y") drawStroke(ctx, st); });
+          cv.toBlob(function(b){ if (b) ok(b); else ng(new Error("jpeg")); }, "image/jpeg", 0.85);
+        };
+        im.onerror = function(){ ng(new Error("img")); };
+        im.src = pageURL(eid, pi, buf);
+      });
+    });
+  }
+  function aiPkCanShare(){ try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files:[new File([new Blob(["x"], { type:"image/jpeg" })], "a.jpg", { type:"image/jpeg" })] })); } catch (_) { return false; } }
+  function aiPkOpen(){
+    var s = S.sess; if (!s) return;
+    if (!AIPK || AIPK.sess !== s) AIPK = { sess:s, all:false };
+    var m = aiPkModel(s); if (!m) return;
+    var tok = AIPK.tok = (AIPK.tok || 0) + 1, ink = {}; Object.keys(S.ink).forEach(function(k){ ink[k] = S.ink[k].slice(); });
+    (AIPK.urls || []).forEach(function(u){ URL.revokeObjectURL(u); });
+    AIPK.m = m; AIPK.text = packText(m); AIPK.blobs = []; AIPK.urls = []; AIPK.stem = fileStem(m.head); AIPK.share = aiPkCanShare();
+    var seg = $("aiPkSeg");
+    seg.hidden = s.type !== "t" || !m.miss.length || m.miss.length === m.dais.length;   /* 全問正解・どの大問でも点を落としたときは全部だけ */
+    if (!seg.hidden) seg.innerHTML = '<button type="button" data-aiall="0" aria-pressed="' + !AIPK.all + '">点を落とした大問</button><button type="button" data-aiall="1" aria-pressed="' + !!AIPK.all + '">全部</button>';
+    $("aiPkText").value = AIPK.text;
+    $("aiPkTh").innerHTML = m.pages.map(function(p, i){ return '<span class="aipk-im" data-i="' + i + '"><i>' + (i + 1) + "</i></span>"; }).join("");
+    $("aiPkGo").textContent = AIPK.share ? "共有" : "画像を保存"; $("aiPkGo").disabled = true;
+    $("aiPkNote").textContent = "画像を作っています（0/" + m.pages.length + "）";
+    $("aiPk").hidden = false;
+    var i = 0;
+    (function next(){
+      if (AIPK.tok !== tok) return;
+      if (i >= m.pages.length) { $("aiPkNote").textContent = "画像" + m.pages.length + "枚と文"; $("aiPkGo").disabled = false; return; }
+      var p = m.pages[i];
+      aiPage(s.eid, p.pi, ink[p.pi], m.labels[i]).then(function(b){
+        if (AIPK.tok !== tok) return;
+        AIPK.blobs[i] = b; var u = URL.createObjectURL(b); AIPK.urls.push(u);
+        var el = $("aiPkTh").querySelector('[data-i="' + i + '"]'); if (el) el.innerHTML = '<img alt="' + (i + 1) + '枚目" src="' + u + '"><i>' + (i + 1) + "</i>";
+        i++; $("aiPkNote").textContent = "画像を作っています（" + i + "/" + m.pages.length + "）"; next();
+      }).catch(function(){ if (AIPK.tok === tok) $("aiPkNote").textContent = "画像を作れませんでした。開き直してください"; });
+    })();
+  }
+  function aiPkClose(){
+    if (AIPK) { AIPK.tok = (AIPK.tok || 0) + 1; (AIPK.urls || []).forEach(function(u){ URL.revokeObjectURL(u); }); AIPK.urls = []; AIPK.blobs = []; }
+    $("aiPk").hidden = true; $("aiPkTh").innerHTML = "";
+  }
+  function aiPkCopy(quiet){
+    var ta = $("aiPkText"), done = function(){ if (!quiet) toast("文をコピーしました。AIの入力欄に貼り付けてください"); };
+    var old = function(){ ta.focus(); ta.select(); try { if (document.execCommand("copy")) { done(); return; } } catch (_) {} if (!quiet) toast("コピーできませんでした。文を選んでコピーしてください"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, old); else old();
+  }
+  $("aiPkClose").addEventListener("click", aiPkClose);
+  $("aiPk").addEventListener("click", function(ev){ if (ev.target === $("aiPk")) aiPkClose(); });
+  $("aiPkCopy").addEventListener("click", function(){ aiPkCopy(false); });
+  $("aiPkSeg").addEventListener("click", function(ev){ var b = ev.target.closest("[data-aiall]"); if (!b || !AIPK) return; var v = b.dataset.aiall === "1"; if (v === !!AIPK.all) return; AIPK.all = v; aiPkOpen(); });
+  $("aiPkGo").addEventListener("click", function(){
+    if (!AIPK || !AIPK.blobs.length) return;
+    var files = AIPK.blobs.map(function(b, i){ return new File([b], AIPK.stem + "_" + (i + 1) + ".jpg", { type:"image/jpeg" }); });
+    if (AIPK.share) {
+      aiPkCopy(true);   /* 共有先のアプリによっては文が渡らないので、先にコピーしておく */
+      navigator.share({ files:files, text:AIPK.text }).then(function(){ toast("文もコピーしてあります。入っていなければ貼り付けてください"); }, function(err){ if (!err || err.name !== "AbortError") toast("共有できませんでした"); });
+      return;
+    }
+    files.forEach(function(f, i){ setTimeout(function(){ var u = URL.createObjectURL(f), a = document.createElement("a"); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 1000); }, i * 250); });
+    toast("画像を" + files.length + "枚保存しました。文は「文をコピー」で");
   });
   ["lBasis", "tBasis"].forEach(function(k){
     $(k).addEventListener("click", function(e){ var b = e.target.closest("[data-lb]"); if (b) setBasis(b.dataset.lb); });
