@@ -252,6 +252,18 @@
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- データの取り込み：解いた結果を、ほかのAIに渡す画像と文にする（src/ai-pack.js・app.js の aiPkOpen） -->
+<div class="modal" id="aiPk" hidden role="dialog" aria-modal="true" aria-labelledby="aiPkT">
+  <div class="box aipk">
+    <h2 id="aiPkT">データの取り込み</h2>
+    <div class="seg" id="aiPkSeg" role="group" aria-label="画像にするページ" hidden></div>
+    <div class="aipk-th" id="aiPkTh"></div>
+    <p class="note" id="aiPkNote" role="status"></p>
+    <textarea id="aiPkText" readonly spellcheck="false" rows="6" aria-label="AIに渡す文"></textarea>
+    <div class="acts"><button type="button" class="btn sub2" id="aiPkClose">閉じる</button><span class="sp"></span><button type="button" class="btn sub2" id="aiPkCopy">文をコピー</button><button type="button" class="btn" id="aiPkGo">共有</button></div>
+  </div>
+</div>
+
 <!-- アカウント（src/account.js） -->
 <div class="modal" id="acct" hidden role="dialog" aria-modal="true" aria-labelledby="acctT">
   <div class="box acct">
