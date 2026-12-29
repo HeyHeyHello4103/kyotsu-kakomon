@@ -110,6 +110,18 @@ describe('src/app.js での使い方', () => {
     for (const f of ['freshStart', 'redoNow', 'startTimed']) expect(body(f)).toContain('startHold(');
     expect(body('saveHold')).toContain('cpSet("ktx:inkh:" + hd.key');
   });
+  it('しまう先に別の書き込みがあれば、上書きする前に別の名前で残す（記録を消したあとの解き直し）', () => {
+    expect(body('settleHold')).toContain('putAway(ak, rest, v)');
+    expect(body('stashInk')).toContain('putAway(archKey(key, tag), pages, old)');
+    const f = body('putAway');
+    expect(f.indexOf('keepInk(archKey(ak, "x" + (+old.upd || 0)), had)')).toBeGreaterThan(0);
+    expect(f).toContain('ok ? keepInk(ak, pages) : false');
+  });
+  it('通しを新しく始めるときは、前の結果がなくても、今のキーに残っている書き込みをしまってから白紙にする', () => {
+    const f = body('startTimed');
+    expect(f).toContain('if (prev || nw) { noInk(); startHold(ss, ik, prev ? prev.id : "x" + Date.now(), 0, nw); } else loadInk(ik);');
+    expect(f).toContain('if (dr.el === 0) saveDraft();');
+  });
   it('保存待ちの記録は、画面を離れるときにこの端末にも置く', () => {
     expect(app).toContain('keepRecs(Object.keys(S.pending)); }');
   });
