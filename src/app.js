@@ -111,7 +111,7 @@ import { itemsOf, okv, keyState, grade, scoreOf, linked, liftRec } from "./score
 import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist, redoOnly, redoLeft, lastTry, snapTimed, timedLive, undoTimed } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { openZoom, cropBox } from "./zoom.js";
-import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
+import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, SUHYO_SHORT, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
@@ -1258,7 +1258,7 @@ export function startApp(env){
   /* 冊子の画像は切り抜けないので、src/suhyo.js の計算した値で冊子と同じ形の表を作る。どの回にどの表があるかも src/suhyo.js。
      表示のオン・オフは ktx:nt（はじめはオフ。原子量と同じ）、最後に選んだ表は ktx:ntk（{ x, y }：ⅠA・ⅡBC ごと）、大きさは ktx:ntz（s・m・l）。 */
   var NTH = { s:26, m:40, l:62 };   /* 表の高さの上限（画面の高さに対する %） */
-  var NT_SHORT = { sankaku:"三角比", log:"常用対数", norm:"正規分布", heiho:"平方根" };   /* 切り替えのボタンの短い名前 */
+  var NT_SHORT = SUHYO_SHORT;   /* 切り替えのボタンの短い名前（勉強ホームと同じ src/suhyo-core.ts） */
   S.ntOn = !!lsGet("ktx:nt", false);
   S.ntK = (function(o){ return o && typeof o === "object" && !Array.isArray(o) ? o : {}; })(lsGet("ktx:ntk", {}));   /* 数学ⅠA（x）・数学ⅡBC（y）ごとに最後に選んだ表 */
   S.ntZ = (function(z){ return NTH[z] ? z : "m"; })(lsGet("ktx:ntz", "m"));
