@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LOG, NORM, SQRT, TRIG } from '../src/suhyo.js';
+import { DAY_START_HOUR } from '../src/dates.ts';
 
 // 共通テスト過去問演習と勉強ホーム（anki-cards）で写して持っているもの（docs/DESIGN.md「両サイトで写して持っているもの」）。
 // 勉強ホームの tests/shared-copies.test.ts も同じ値を確かめる。片方を変えたら、もう片方とこの値も同じに直す（2026-12-25 コードの点検の13）
@@ -14,6 +15,9 @@ const SHARED = {
   dayStartHour: 4,
   kke1Magic: [0x4b, 0x4b, 0x45, 0x31],
   suhyoSha256: '8d3a729c82506d8b909a9b34374c869269f6fdafca65784d65da7f5191a7fba2',
+  // 一字一句同じファイル（2026-12-29 コードの共通化）。勉強ホームの src/lib/dates.ts・src/today/kyotsuCore.ts
+  datesSha256: 'd69b24a04c0646b003ff00b5b71acfa67f100c8ac1ac34d94b189c911ee52684',
+  kyotsuCoreSha256: '65c6df063d3f65cd4af8ea72d83e115342f88cbe961c3e0b9fc1458fee3dc395',
 };
 const list = (src, name) => {
   const m = new RegExp('const ' + name + ' = (?:new Set\\()?\\[([^\\]]*)\\]').exec(src);
@@ -37,8 +41,13 @@ describe('両サイトで写して持っているもの', () => {
     expect(head).toContain(`dark ? '${SHARED.themeColors.dark}' : '${SHARED.themeColors.light}'`);
   });
 
-  it('学習日の区切り（src/today.js）', () => {
-    expect(read('src/today.js')).toContain(`export const DAY_START_HOUR = ${SHARED.dayStartHour};`);
+  it('学習日の区切り（src/dates.ts。勉強ホームの src/lib/dates.ts と一字一句同じ）', () => {
+    expect(DAY_START_HOUR).toBe(SHARED.dayStartHour);
+    expect(createHash('sha256').update(readFileSync(new URL('../src/dates.ts', import.meta.url))).digest('hex')).toBe(SHARED.datesSha256);
+  });
+
+  it('今日やることの共通テストの決まり（src/kyotsu-core.ts。勉強ホームの src/today/kyotsuCore.ts と一字一句同じ）', () => {
+    expect(createHash('sha256').update(readFileSync(new URL('../src/kyotsu-core.ts', import.meta.url))).digest('hex')).toBe(SHARED.kyotsuCoreSha256);
   });
 
   it('暗号の形 KKE1（src/crypto.js）', () => {

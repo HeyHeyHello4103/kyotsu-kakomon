@@ -122,6 +122,7 @@ import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { inkFits } from "./ink-size.js";
 import { BASE_NONE, joinInk, joinVer, mergeInk, minusInk } from "./ink-keep.js";
+import { addDays } from "./dates.ts";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
 export function startApp(env){
@@ -150,9 +151,11 @@ export function startApp(env){
   function lsSet(k, v){ try { localStorage.setItem(LSP + k, JSON.stringify(v)); return true; } catch (_) { return false; } }
   function lsDel(k){ try { localStorage.removeItem(LSP + k); } catch (_) {} }
   function pad2(n){ return (n < 10 ? "0" : "") + n; }
-  function dstr(d){ return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
-  function today(){ return dstr(new Date()); }
-  function addDays(s, n){ var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return dstr(d); }
+  /* 今日の日付は学習日（日本時間・朝4時区切り。勉強ホームと同じ src/dates.ts の dayKey）。解いた記録の日付（hist の d・通しの at）、
+     解き直しの予定日、勉強ホームに渡すまとめの day もこれ。前は端末の時刻の夜0時区切りで、0〜4時に解くと勉強ホームの今日やることの済みが外れ、
+     日本時間でない端末では日付がずれていた（2026-12-29）。保存済みの日付は書き換えない */
+  function today(){ return studyDay(Date.now()); }
+  /* 日付（YYYY-MM-DD）に n 日足す addDays も、勉強ホームと同じ src/dates.ts のもの（2026-12-29 コードの共通化。前はここに同じ計算を書いていた） */
   function md(s){ if (!s) return ""; var p = s.split("-"); return (+p[1]) + "/" + (+p[2]); }
   /* 得点表の凡例。過去問セット（勉強ホーム）の得点表と同じ並び・言葉（薄い→濃い＝低い→高い。docs/DESIGN.md） */
   var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><i class="g5"></i></span>100%</span><span><i class="pk" aria-hidden="true"></i>50%未満</span><span><i class="mid" aria-hidden="true"></i>途中</span>';
