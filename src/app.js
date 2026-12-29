@@ -11,7 +11,9 @@
   ・通しの回も設問別・大問別で解ける（2026-12-09 から。ユーザーの希望）：1問ずつ解く科目（物理・化学・生物・日本史・公共，倫理）の通しの回には qd:1（isD）、
     大問ずつ解く科目（国語・英語・リスニング・数学・情報・公共，政治・経済）の通しの回には bd:1（isB）。通し演習はそのまま残り、記録も別
     （通しは t・dr、設問別・大問別は q。書き込みのキーも t-… と q-…・b-… で分かれる）。問ごとの最新の結果は、通しと設問別・大問別の新しい方（latestOf）。
-    一覧の設問別・大問別の表も、通しで解いた結果を入れて数える（2026-12-22 から。友人の声「進捗統合してもよくないすか」。通しの表は時間を測った結果だけのまま）。
+    一覧の設問別・大問別の表も、通しで解いた結果を入れて数える（2026-12-22 から。友人の声「進捗統合してもよくないすか」。）。
+    逆に、通しの表でまだ通しで解いていない大問は、設問別・大問別で解き終えていればその点を「大問別 12/29」と付けて出し、合計にも入れる
+    （2026-12-29 から。友人の声「国語2026設問別でやったんやけど通しの方に反映されてない」、尾田さんがカードで案Aを選んだ。drillSc。表に出すだけで通しの結果 t は作らない）。
     通しを採点すると、各問の結果を設問別・大問別の記録（q）にも写す（2026-12-22 から。友人の声「通しって解きなおし演習に入らなくないすか」。copyAtt、決まりは src/redo.js の applyTimed）。
     点を落とした問は設問別と同じく解き直しに入り、合っていた問も設問別で開いて「前回の結果を見る」から根拠の○×を付けられる。通しの得点（t）は変えない。
     公開より前に採点した通しも、開いたときに一度だけ写す（backfillAtt。尾田さんがカードで選んだ）。写した通しには cp を付ける。
@@ -2720,6 +2722,21 @@ export function startApp(env){
   function attemptsOf(eid){ return Object.keys(S.att).map(function(k){ return S.att[k]; }).filter(function(a){ return a.e === eid; }).sort(function(a, b){ return b.ts - a.ts; }); }
   /* 通しの表のマスに出す結果：「点数」の切り替え（S.lb）が初回ならいちばん古い通し、最新ならいちばん新しい通し（as は attemptsOf の新しい順） */
   function pickAtt(as){ return (S.lb !== "n" ? as[as.length - 1] : as[0]) || null; }
+  /* 通しの表で、まだ通しで解いていない大問を設問別・大問別で解き終えていれば、その点数（daiScore）。なければ null */
+  function drillSc(d){ var sc = daiScore(d); return sc.all && !sc.t ? sc : null; }
+  function drillNm(){ return bSubj(S.subj) ? "大問別" : "設問別"; }
+  /* そのマス。押すと、時間を測って解くか設問別・大問別の結果を見るかを選ぶ（drillPick。いきなり計測を始めない） */
+  function drillTd(e, d, ds){
+    return '<td><button type="button" class="cell ' + shade(ds.got, ds.max) + '" data-tds="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + " " + drillNm() + "で" + ds.got + "点") + '"><span class="n">' + ds.got + "<small>/" + d.pts + '</small></span><span class="s">' + esc(drillNm() + " " + md(ds.last)) + "</span></button></td>";
+  }
+  function drillPick(key){
+    var p = key.lastIndexOf("-"), e = S.EX[key.slice(0, p)], n = +key.slice(p + 1), d = e && daiOf(e.id, n); if (!d) return;
+    confirmBox(exLabel(e) + "　" + daiName(e, n), [
+      { t:e.per ? "時間を測って解く" : "この回を通しで解く", f:function(){ startTimed(e.id, false, e.per ? [n] : null); } },
+      { t:drillNm() + "の結果を見る", sub:true, f:function(){ if (isB(e)) openB(e.id, n); else openQ(d.qs[0]); var g = $("gSee"); if (g) g.click(); } },
+      { t:"やめる", sub:true }
+    ]);
+  }
   function renderGrid(){
     syncBasis();
     if (perSubj(S.subj)) return renderGridK();
@@ -2733,7 +2750,7 @@ export function startApp(env){
       var at = attemptsOf(e.id), drFull = S.dr[scopeKey(e.id, e.dai.map(function(d){ return d.n; }))];
       allAtt += at.length;
       var rh = '<th scope="row"><button type="button" class="ybtn" data-full="' + e.id + '"><b>▶ ' + esc(exLabel(e)) + '</b>' + (drFull ? "<span>途中 " + fmtT(drFull.el) + "</span>" : "") + "</button></th>";
-      var tot = 0, tmax = 0, all = true;
+      var tot = 0, tmax = 0, all = true, mix = false;
       for (var n = 1; n <= nd; n++) {
         var d = e.dai.filter(function(x){ return x.n === n; })[0];
         if (!d) { rh += "<td></td>"; continue; }
@@ -2745,13 +2762,17 @@ export function startApp(env){
           tot += g.sc[n]; tmax += g.mx[n];
           rh += '<td><button type="button" class="cell ' + shade(g.sc[n], g.mx[n]) + '" data-att="' + a.id + '" aria-label="' + esc(exLabel(e) + " 第" + n + "問 " + g.sc[n] + "点、結果を見る") + '"><span class="n">' + g.sc[n] + "<small>/" + g.mx[n] + '</small></span><span class="s">' + esc(md(a.at)) + "</span></button></td>";
         } else {
-          all = false;
-          rh += '<td><span class="cell empty" aria-label="' + esc("第" + n + "問 記録なし（" + d.pts + "点満点）") + '"><span class="n">/' + d.pts + '</span></span></td>';
+          var ds = drillSc(d); all = false;
+          if (ds) mix = true;
+          rh += ds ? drillTd(e, d, ds) : '<td><span class="cell empty" aria-label="' + esc("第" + n + "問 記録なし（" + d.pts + "点満点）") + '"><span class="n">/' + d.pts + '</span></span></td>';
         }
+      }
+      if (mix) {   /* 1回分を設問別・大問別で解き終えた：合計は設問別・大問別の表と同じ（選択問題は seln 問だけ数える） */
+        var xt = examTotal(e); all = xt.all && !e.dai.some(function(x){ return daiScore(x).t; }); tot = xt.tot; tmax = xt.full;
       }
       if (all && tmax) { sum += tot; sumMax += tmax; }
       var full100 = fullPts(e);
-      rh += '<td>' + (all ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="s">' + at.length + "回</span></span>" : '<span class="cell empty"><span class="n">/' + full100 + "</span></span>") + "</td>";
+      rh += '<td>' + (all ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="s">' + (mix ? drillNm() + "込み" : at.length + "回") + "</span></span>" : '<span class="cell empty"><span class="n">/' + full100 + "</span></span>") + "</td>";
       R.push({ e:e, h:rh });
     });
     var T = eraTable("tGrid", R, nd + 1);
@@ -2773,7 +2794,7 @@ export function startApp(env){
     var ex = timedExams(); KCOLS = kcolsOf(ex); var h = '<th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>';
     var R = [];
     ex.forEach(function(e){
-      var tot = 0, tmax = 0, tel = 0, all = true, full = 0;
+      var tot = 0, tmax = 0, tel = 0, all = true, full = 0, mix = false;
       var rh = '<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>";
       KCOLS.forEach(function(c){
         var d = e.dai.filter(function(x){ return dcol(x) === c; })[0];
@@ -2786,11 +2807,13 @@ export function startApp(env){
           var g = grade(e, a.picks, [d.n]); tot += g.sc[d.n]; tmax += g.mx[d.n]; tel += a.el;
           rh += '<td><button type="button" class="cell ' + shade(g.sc[d.n], g.mx[d.n]) + '" data-att="' + a.id + '" title="' + esc(md(a.at)) + '" aria-label="' + esc(lab + " " + g.sc[d.n] + "点、" + fmtT(a.el) + "、結果を見る") + '"><span class="n">' + g.sc[d.n] + "<small>/" + g.mx[d.n] + '</small></span><span class="tm">' + fmtT(a.el) + (a.el > (d.min || 20) * 60000 ? "（+" + fmtT(a.el - (d.min || 20) * 60000) + "）" : "") + "</span></button></td>";
         } else {
+          var ds = drillSc(d);
+          if (ds) { mix = true; tot += ds.got; tmax += d.pts; rh += drillTd(e, d, ds); return; }
           all = false;
           rh += '<td><button type="button" class="cell empty" data-tx="' + e.id + "-" + d.n + '" aria-label="' + esc(lab + "、目安" + (d.min || 20) + "分で解く") + '"><span class="n">/' + d.pts + '</span><span class="s faint">目安' + (d.min || 20) + "分</span></button></td>";
         }
       });
-      rh += "<td>" + (all && tmax ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span><span class="tm">' + fmtT(tel) + "</span></span>" : '<span class="cell empty"><span class="n">/' + full + "</span></span>") + "</td>";
+      rh += "<td>" + (all && tmax ? '<span class="cell ' + shade(tot, tmax) + '"><span class="n">' + tot + "<small>/" + tmax + '</small></span>' + (mix ? '<span class="s">' + drillNm() + "込み</span>" : '<span class="tm">' + fmtT(tel) + "</span>") + "</span>" : '<span class="cell empty"><span class="n">/' + full + "</span></span>") + "</td>";
       R.push({ e:e, h:rh });
     });
     var T = eraTable("tGrid", R, KCOLS.length + 1);
@@ -2837,6 +2860,7 @@ export function startApp(env){
     if (b.id === "tFold") { setFold($("tGridW").hidden); return; }
     if (b.dataset.full) startTimed(b.dataset.full);
     else if (b.dataset.tx) { var p = b.dataset.tx.lastIndexOf("-"); startTimed(b.dataset.tx.slice(0, p), false, [+b.dataset.tx.slice(p + 1)]); }
+    else if (b.dataset.tds) drillPick(b.dataset.tds);
     else if (b.dataset.att) openAttempt(b.dataset.att);
   });
 
