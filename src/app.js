@@ -115,6 +115,7 @@ import { buildReport } from "./report.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { inkFits } from "./ink-size.js";
+import { BASE_NONE, joinInk, joinVer, mergeInk, minusInk } from "./ink-keep.js";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
 export function startApp(env){
@@ -132,7 +133,7 @@ export function startApp(env){
     data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"koku", view:"t",
     sess:null, rec:{}, att:{}, dr:{}, db:null, mode:"local", pending:{},
     pmode:"read", pencil:readFlag(PENCIL_KEY), finger:readFlag(FINGER_KEY), tool:"k", zoom:"fit", custom:1, scale:1,
-    ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkSaving:false, inkAgain:false,
+    ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkOk:false, inkB:BASE_NONE, inkV:null,
     drOpen:false, filt:[], tyf:[], TY:{}, list:[]
   };
 
@@ -352,6 +353,7 @@ export function startApp(env){
   function inkLocal(key, body){
     var ok = lsSet("ktx:ink:" + key, body);
     if (!ok) { inkKeys("ktxbk:ink:").forEach(lsDel); ok = lsSet("ktx:ink:" + key, body); }
+    if (ok) delete inkMem["ktx:ink:" + key];
     if (ok && S.mode === "local" && S.conn && !lsSet("ktxbk:ink:" + key, body)) lsDel("ktxbk:ink:" + key);
     return ok;
   }
@@ -389,21 +391,31 @@ export function startApp(env){
     var r = ensureRec(qid); r.upd = Date.now(); saveGen[qid] = (saveGen[qid] || 0) + 1; S.pending[qid] = 1;
     clearTimeout(saveT[qid]); saveT[qid] = setTimeout(function(){ saveT[qid] = null; saveRec(qid); }, 600);
   }
+  /* まだ保存先に書けていない記録を、この端末にも置いておく（電波がないまま閉じると、最初の保存のあとに付けたマーク・答え合わせの結果が
+     どこにも残らなかった。2026-12-29）。次に開いたとき、保存先より新しければ保存先へ移す（connect の moveUp）。保存先に書けたら消す */
+  function keepRecs(ids){
+    ids = ids.filter(function(k){ return !!S.rec[k]; }); if (!ids.length || S.mode !== "db") return;
+    var all = lsGet("ktx:q", {}); ids.forEach(function(k){ all[k] = S.rec[k]; }); lsSet("ktx:q", all);
+  }
+  function unkeepRec(qid){
+    var all = lsGet("ktx:q", null); if (!all || !all[qid] || (S.rec[qid] && (+all[qid].upd || 0) > (+S.rec[qid].upd || 0))) return;
+    delete all[qid]; if (Object.keys(all).length) lsSet("ktx:q", all); else lsDel("ktx:q");
+  }
   function saveRec(qid){
     var r = S.rec[qid]; if (!r) return Promise.resolve();
-    if (saveFly[qid]) { saveFly[qid].again = true; return saveFly[qid].p; }
+    if (saveFly[qid]) { saveFly[qid].again = true; keepRecs([qid]); return saveFly[qid].p; }
     var job = { again:false, g:saveGen[qid] || 0 }, slow = saveSlow("rec", "記録をまだ保存できていません。電波を確かめてください");
     job.p = dbSet("q", qid, r).then(function(w){
       clearTimeout(slow); saveFly[qid] = null;
       if (job.again || (saveGen[qid] || 0) !== job.g) { if (!saveT[qid]) return saveRec(qid); return; }
-      delete S.pending[qid];
+      delete S.pending[qid]; if (w === "db") unkeepRec(qid);
       if (w === "db" || (w === "local" && S.mode === "local")) saveOk("rec");   /* この端末に保存するときのことは、ページの上の saveInfo にいつも出ている */
       else saveWarn("rec", w === "local" ? "通信できなかったので、記録をこの端末に保存しました" : "記録を保存できませんでした");
     });
     saveFly[qid] = job;
     return job.p;
   }
-  function flushAll(){ Object.keys(saveT).forEach(function(k){ if (S.pending[k] && saveT[k]) { clearTimeout(saveT[k]); saveT[k] = null; saveRec(k); } }); }
+  function flushAll(){ Object.keys(saveT).forEach(function(k){ if (S.pending[k] && saveT[k]) { clearTimeout(saveT[k]); saveT[k] = null; saveRec(k); } }); keepRecs(Object.keys(S.pending)); }
 
   /* ---------- 問題冊子の画像（1回分をつなげた1ファイルから切り出す） ---------- */
   var PACK = {}, URLS = {};
@@ -492,7 +504,6 @@ export function startApp(env){
     var s = S.sess, now = Date.now(); if (!s || now - lockHintAt < 2500) return; lockHintAt = now;
     if (s.arch) { setDrawer(true); toast("前の書き込みを表示中です。「今の書き込みに戻る」を押すと書き込めます"); }
     else if (s.att) toast(s.inkNote ? "前の結果は読むだけで、書き込めません" : "読み込み中です。少し待ってから書いてください");
-    else if (s.busy) toast("前回の書き込みをしまっています。少し待ってから書いてください");
   }
   stack.addEventListener("pointerdown", function(e){
     var pg = e.target.closest(".pg"); if (!pg || pinch || zg || !S.sess) return;
@@ -532,7 +543,7 @@ export function startApp(env){
     if (erasing) { erasing = false; if (eraseSnap && inkCount(eraseSnap) !== inkCount(S.ink)) pushUndo(eraseSnap); eraseSnap = null; active = null; return; }
     if (cur && active) {
       pushUndo(); var k = cur.k; (S.ink[k] = S.ink[k] || []).push({ c:cur.c, w:cur.w, p:cur.p }); cur = null; base = null; active = null; drawPage(k);
-      var s = S.sess; if (s && s.fresh) freshStart(); else if (s && s.hold && s.hold.ng) holdInk(s);   /* 白紙で開いた問に書き始めたら解き直しを始める・しまえなかったらもう一度 */
+      var s = S.sess; if (s && s.fresh) freshStart();   /* 白紙で開いた問に書き始めたら解き直しを始める */
       inkDirty();
     }
   }
@@ -555,29 +566,111 @@ export function startApp(env){
   stack.addEventListener("touchmove", stylusGuard, { passive:false });
 
   /* 書き込みの保存は、書き始めてから INK_SAVE_MS ごとに1回にまとめる（2026-12-09 本人の了承。無料枠の書き込みは1日2万回まで）。
-     ページを移るとき・画面を離れるとき・別の書き込みに切り替えるときは flushInk ですぐ保存する */
+     ページを移るとき・画面を離れるとき・別の書き込みに切り替えるときは flushInk ですぐ保存する。
+     書いた分は、まずこの端末に控え（ktx:ink:キー）を書いてから保存先へ送り、書けたら控えを消す。保存先をまだ読めていない（S.inkOk でない）あいだは
+     控えだけに書き、読めたら合わせてから送る（電波がないときに、前の書き込みも今書いた分も消さないため。決まりは src/ink-keep.js。2026-12-29） */
   var INK_SAVE_MS = 10000;
-  var inkT = null;
+  var INK_HERE = "書き込みはこの端末に保存しました。電波が戻ったらアカウントにも保存します", INK_YET = "書き込みをまだ保存できていません。電波を確かめてください";
+  var INK_BIG = "書き込みが多いので、この端末だけに保存しました。少し消すとアカウントにも保存できます";
+  var inkT = null, inkMem = {}, inkFly = {}, inkMine = {};   /* inkFly：送っている途中のキー、inkMine：このページで書いたキー */
   function stopInkT(){ clearTimeout(inkT); inkT = null; }
   function inkDirty(){ S.inkDirty = true; if (inkT) return; inkT = setTimeout(function(){ inkT = null; saveInk(S.inkKey); }, INK_SAVE_MS); }
+  /* 控えの出し入れ。この端末に書けないとき（容量など）は、開いているあいだだけ inkMem に覚えておく */
+  function cpGet(k){ return inkMem[k] || lsGet(k, null); }
+  function cpSet(k, v){ var ok = lsSet(k, v); if (ok) delete inkMem[k]; else inkMem[k] = v; return ok; }
+  function cpDel(k){ delete inkMem[k]; lsDel(k); }
+  function inkCopy(key){ var L = cpGet("ktx:ink:" + key), bk = lsGet("ktxbk:ink:" + key, null); return bk && (!L || (+bk.upd || 0) > (+L.upd || 0)) ? bk : L; }
+  function dropCopy(key){ cpDel("ktx:ink:" + key); lsDel("ktxbk:ink:" + key); }
+  function inkDoc(d){ return d ? { pages:cleanInk(d), upd:+d.upd || 0, v:d.v && typeof d.v === "object" ? d.v : null, b:d.b } : null; }
+  /* 保存する書き込み。v は入っている版（src/ink-keep.js）で、この端末のしるし（ktx:dev）に今の時刻を付ける */
+  var inkDev = lsGet("ktx:dev", null); if (typeof inkDev !== "string") { inkDev = Math.random().toString(36).slice(2, 8); lsSet("ktx:dev", inkDev); }
+  function inkBody(pages, v, b){ var now = Date.now(), d = {}; d[inkDev] = now; return { pages:pages, upd:now, v:joinVer(v, d), b:b }; }
   function saveInk(key){
+    if (key === null && S.sess && S.sess.hold && !S.sess.arch) { if (S.inkDirty) saveHold(S.sess); return Promise.resolve("local"); }   /* 前回の書き込みをしまい終わるまで */
     if (!key || key !== S.inkKey || !S.inkDirty) return Promise.resolve();
-    var body = { pages:S.ink, upd:Date.now() }; S.inkDirty = false;
+    var body = inkBody(S.ink, S.inkV, S.inkB); S.inkDirty = false;
     if (S.mode !== "db" || !S.db) { if (inkLocal(key, body)) saveOk("ink"); else saveWarn("ink", "書き込みを保存できませんでした"); return Promise.resolve("local"); }
+    if (!S.inkOk) body.u = 1;
+    inkMine[key] = 1;
+    var kept = cpSet("ktx:ink:" + key, body);
     /* 保存先の1つのドキュメントに入りきらない（src/ink-size.js）：消えないようにこの端末に残す。
        開き直したときは loadInk が新しいほう（この端末の分）を出し、少し消して入るようになれば保存先へ送る */
     if (!inkFits(body)) {
-      if (S.inkSaving) { S.inkAgain = true; S.inkDirty = true; }   /* 送っている途中の前の分が（通信できずに）この端末に書かれても、終わったら今の分で書き直す */
-      if (lsSet("ktx:ink:" + key, body)) saveWarn("ink", "書き込みが多いので、この端末だけに保存しました。少し消すとアカウントにも保存できます");
+      if (kept) saveWarn("ink", INK_BIG);
       else { S.inkDirty = true; saveWarn("ink", "書き込みが多すぎて保存できません。一部を消してください"); }
       return Promise.resolve("local");
     }
-    if (S.inkSaving) { S.inkAgain = true; S.inkDirty = true; return Promise.resolve(); }
-    S.inkSaving = true;
-    var slow = saveSlow("ink", "書き込みをまだ保存できていません。電波を確かめてください");
-    return S.db.collection("ink").doc(key).set(body).then(function(){ saveOk("ink"); return "db"; }).catch(function(e){ if (refused(e)) { goLocal(); inkLocal(key, body); saveWarn("ink", "書き込みをこの端末に保存しました"); } else { lsSet("ktx:ink:" + key, body); saveWarn("ink", "通信できなかったので、書き込みをこの端末に保存しました"); } return "local"; })
-      .then(function(w){ clearTimeout(slow); S.inkSaving = false; if (S.inkAgain) { S.inkAgain = false; saveInk(key); } return w; });
+    return sendInk(key);
   }
+  /* 控えを保存先へ送る。キーごとに同時に1つだけ（送っているあいだに控えが新しくなったら、終わってからもう一度） */
+  function sendInk(key){
+    if (S.mode !== "db" || !S.db) return Promise.resolve("local");
+    var ck = "ktx:ink:" + key, L = cpGet(ck), f = inkFly[key];
+    if (f) { f.again = true; return f.p; }
+    if (!L || !inkFits(L)) return Promise.resolve(L ? "local" : "db");
+    f = inkFly[key] = { again:false, p:null };
+    var slow = saveSlow("ink", inkMem[ck] ? INK_YET : INK_HERE);
+    f.p = (L.u ? checkInk(key) : Promise.resolve()).then(function(){
+      var c = cpGet(ck); if (!c) return "db";
+      if (c.u || !S.db) { inkLater(); return "local"; }
+      if (c.upd !== L.upd && !inkFits(c)) { saveWarn("ink", INK_BIG); return "local"; }   /* 合わせたら入りきらなくなった */
+      if (S.inkKey === key) S.inkB = c.upd;   /* このあとの控えは、いま送る版をもとにしている */
+      return S.db.collection("ink").doc(key).set({ pages:c.pages, upd:c.upd, v:c.v || {} }).then(function(){ var n = cpGet(ck); if (n && n.upd === c.upd) dropCopy(key); return "db"; });
+    }).catch(function(e){
+      if (refused(e)) { goLocal(); var c = cpGet(ck); if (c) inkLocal(key, c); saveWarn("ink", "書き込みをこの端末に保存しました"); }
+      else { saveWarn("ink", inkMem[ck] ? INK_YET : INK_HERE); inkLater(); }
+      return "local";
+    }).then(function(w){
+      clearTimeout(slow); delete inkFly[key];
+      if (w === "db") { saveOk("ink"); if (f.again) return sendInk(key); }
+      return w;
+    });
+    return f.p;
+  }
+  /* 保存先の今の書き込みを読み、この端末の控え・画面に出している分と合わせる（joinInk）。読めなければ失敗（reject）。
+     保存先にまだない分があれば控えに書いて true（送るのは呼んだほう） */
+  function checkInk(key){
+    if (S.mode !== "db" || !S.db) return Promise.reject(new Error("local"));
+    return S.db.collection("ink").doc(key).get().then(function(snap){
+      var R = inkDoc(snap.exists ? snap.data() : null), b = R ? R.upd : BASE_NONE, c = inkCopy(key);
+      var scr = S.inkKey === key && !S.inkOk;   /* 画面に出していて、まだ合わせていない */
+      if (!scr && !(c && c.u)) return !!c && c.b != null;
+      var L = scr && S.inkDirty ? inkBody(S.ink, S.inkV, S.inkB) : inkDoc(c), J = joinInk(L, R), mine = !!(J && J.mine);
+      if (mine) { inkMine[key] = 1; cpSet("ktx:ink:" + key, inkBody(J.pages, J.v, b)); }
+      else if (c && (c.u || !inkFly[key])) dropCopy(key);   /* 控えの分はもう保存先にある（送っている途中の控えは、送り終わったら消える） */
+      if (scr) {
+        if (mine && R) undoWith(R.pages);
+        S.ink = J ? J.pages : {}; S.inkB = b; S.inkV = J ? J.v : null; S.inkOk = true; S.inkDirty = false; drawAll(false);
+      }
+      return mine;
+    });
+  }
+  /* 画面の書き込みに保存先の線を足したとき：「元に戻す」で足した線まで消えないように、戻す先にも足す */
+  function undoWith(pages){
+    if (!inkCount(pages)) return;
+    S.undo = S.undo.map(function(u){ return mergeInk(pages, u); }); S.redo = S.redo.map(function(u){ return mergeInk(pages, u); });
+    if (eraseSnap) eraseSnap = mergeInk(pages, eraseSnap);
+  }
+  /* まだ保存先に入っていない控えを送り直す：開いて少したってから・電波が戻ったとき・失敗のあと（間をだんだんあける）。
+     b のない控え（前からあるもの・入りきらずこの端末だけに残したもの）は、今までどおり開いたときに合わせる */
+  var laterT = null, laterMs = 20000;
+  function inkLater(){ if (!laterT) laterT = setTimeout(function(){ laterT = null; laterMs = Math.min(laterMs * 2, 300000); inkSync(); }, laterMs); }
+  function inkSync(){
+    var mem = Object.keys(inkMem), of = function(pre){ return inkKeys(pre).concat(mem.filter(function(k){ return k.indexOf(pre) === 0 && lsGet(k, null) == null; })).map(function(k){ return k.slice(pre.length); }); };
+    of("ktx:inkh:").forEach(function(key){ settleHold(key); });
+    if (S.mode !== "db" || !S.db) return;
+    if (S.inkKey && !S.inkOk) checkThen(S.inkKey);
+    of("ktx:ink:").forEach(function(key){
+      var L = cpGet("ktx:ink:" + key); if (!L || L.b == null || inkFly[key]) return;
+      if (!inkMine[key]) {   /* 前に開いたときの分 */
+        if (Date.now() - (+L.upd || 0) < 15000) { inkLater(); return; }   /* 別のタブで書いている最中かもしれない */
+        L.u = 1; inkMine[key] = 1; cpSet("ktx:ink:" + key, L);   /* そのあいだに別の端末で書いているかもしれないので、保存先を読んで合わせてから送る */
+      }
+      sendInk(key);
+    });
+  }
+  function checkThen(key){ checkInk(key).then(function(mine){ if (!mine) return; if (S.inkKey === key) { S.inkDirty = true; saveInk(key); } else sendInk(key); }, inkLater); }
+  window.addEventListener("online", function(){ clearTimeout(laterT); laterT = null; laterMs = 20000; inkSync(); });
   function flushInk(){ stopInkT(); return saveInk(S.inkKey); }
   function cleanInk(d){
     var o = {};
@@ -588,63 +681,52 @@ export function startApp(env){
     });
     return o;
   }
-  function loadInk(key, fresh){
+  function loadInk(key){
     if (S.inkDirty && S.inkKey && S.inkKey !== key) flushInk();   /* 前の書き込みの保存待ちの分を、切り替える前に保存する */
-    stopInkT(); S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false;
-    if (fresh) { clearInkDoc(key); drawAll(false); return; }   /* 通しをもう一度解くとき：前回の書き込みは消して白紙から */
-    var local = lsGet("ktx:ink:" + key, null), bk = lsGet("ktxbk:ink:" + key, null);
-    if (bk && (!local || (+bk.upd || 0) > (+local.upd || 0))) { local = bk; lsSet("ktx:ink:" + key, bk); }   /* 消えていたら控えから戻す */
-    if (local) { S.ink = cleanInk(local); drawAll(false); }
-    if (S.mode === "db" && S.db) {
-      S.db.collection("ink").doc(key).get().then(function(snap){
-        if (key !== S.inkKey || S.inkDirty) return;
-        var remote = snap.exists ? snap.data() : null;
-        if (remote && (!local || (+remote.upd || 0) >= (+local.upd || 0))) { S.ink = cleanInk(remote); drawAll(false); if (local) lsDel("ktx:ink:" + key); }
-        else if (local) { S.inkDirty = true; saveInk(key).then(function(w){ if (w === "db") { lsDel("ktx:ink:" + key); lsDel("ktxbk:ink:" + key); } }); }   /* 保存先に書けたときだけ端末の分を消す */
-      }).catch(function(){});
-    }
+    var h = S.sess && hGet(key);
+    stopInkT(); S.inkKey = h ? null : key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; S.inkOk = false; S.inkB = BASE_NONE; S.inkV = null;
+    if (h) { S.ink = cleanInk(h); drawAll(false); S.sess.hold = { key:key, tag:h.tag, pu:h.pu, nw:h.nw }; settleHold(key); return; }   /* 前回の書き込みをまだしまえていない：今の回に書いた分は解き直しの控えにある */
+    var L = inkCopy(key);
+    if (L) { if (L !== cpGet("ktx:ink:" + key)) cpSet("ktx:ink:" + key, L); S.ink = cleanInk(L); S.inkB = L.b == null ? +L.upd || 0 : +L.b; S.inkV = L.v || null; }   /* 本体が消えていたら ktxbk から戻す */
+    drawAll(false);
+    if (S.mode === "db" && S.db) checkThen(key);
   }
-  function clearInkDoc(key){ lsDel("ktx:ink:" + key); lsDel("ktxbk:ink:" + key); if (S.mode === "db" && S.db) S.db.collection("ink").doc(key).delete().catch(function(){}); }
+  /* 今のキーを白紙にする（b・v：しまった書き込みの版。はじめから何もなければ何もしない）。保存先の分は消さずに白紙を書く：消すと、別の端末に残っている控えが「まだ送っていない書き込み」に見えて、しまった線が戻ってしまう */
+  function clearInkDoc(key, b, v){ dropCopy(key); if (b !== BASE_NONE && S.mode === "db" && S.db) { var e = inkBody({}, v); S.db.collection("ink").doc(key).set({ pages:{}, upd:e.upd, v:e.v }).catch(function(){}); } }
 
   /* ---------- 解き直すときの書き込み（2026-12-05 本人の希望） ----------
      前回の書き込みは消さずに「今のキー~しるし」へ写してから白紙にする（今のキーそのものは変えない）。
      しるし：設問別・大問別は前回の回数（1回目なら 1）、通しは前回の結果の id。結果の欄の「前の書き込み」から読むだけで開ける */
   function archKey(key, tag){ return key + "~" + tag; }
-  /* strict：保存先を読めないとき（電波がないなど）に、「この端末の分だけ」とみなさず失敗にする */
+  /* 今の書き込み（この端末の控えと保存先を合わせたもの）。strict：保存先を読めないとき（電波がないなど）に、「この端末の分だけ」とみなさず失敗にする */
   function readInk(key, strict){
-    var local = lsGet("ktx:ink:" + key, null), bk = lsGet("ktxbk:ink:" + key, null);
-    if (bk && (!local || (+bk.upd || 0) > (+local.upd || 0))) local = bk;
-    if (S.mode !== "db" || !S.db) return Promise.resolve(local);
-    return S.db.collection("ink").doc(key).get().then(function(snap){
-      var remote = snap.exists ? snap.data() : null;
-      return remote && (!local || (+remote.upd || 0) >= (+local.upd || 0)) ? remote : local;
-    }, function(e){ if (strict) throw e; return local; });
+    var L = inkCopy(key);
+    if (S.mode !== "db" || !S.db) return Promise.resolve(L);
+    return S.db.collection("ink").doc(key).get().then(function(snap){ return joinInk(inkDoc(L), inkDoc(snap.exists ? snap.data() : null)); }, function(e){ if (strict) throw e; return L; });
   }
   function writeInk(key, body){
     if (S.mode !== "db" || !S.db) return Promise.resolve(inkLocal(key, body));
     return S.db.collection("ink").doc(key).set(body).then(function(){ return true; }, function(e){ if (refused(e)) { goLocal(); return inkLocal(key, body); } return false; });
   }
-  /* key の書き込みを archKey(key, tag) へ写す。写せた（または書き込みがなかった）ら true。写せなければ false で、そのときは消さない */
-  function stashInk(key, tag, strict){
-    var p = S.inkKey === key && S.inkDirty ? flushInk() : Promise.resolve();
-    return p.then(function(){ return readInk(key, strict); }).then(function(body){
-      var pages = body ? cleanInk(body) : {};
-      if (!inkCount(pages) && S.inkKey === key && inkCount(S.ink)) pages = S.ink;
-      if (!inkCount(pages)) return true;
-      var out = { pages:pages, upd:Date.now() };
-      if (!inkFits(out) && S.mode === "db" && S.db) return lsSet("ktx:ink:" + archKey(key, tag), out);   /* 保存先に入りきらない（この端末だけにある）書き込みは、この端末にしまう。しまえなければ消さない */
-      return writeInk(archKey(key, tag), out);
-    }).catch(function(){ return false; });
+  /* 書き込み pages をしまう先 ak に書く。書けたら true */
+  function keepInk(ak, pages){
+    var out = { pages:pages, upd:Date.now() };
+    if (!inkFits(out) && S.mode === "db" && S.db) return Promise.resolve(lsSet("ktx:ink:" + ak, out));   /* 保存先に入りきらない（この端末だけにある）書き込みは、この端末にしまう。しまえなければ消さない */
+    return writeInk(ak, out);
   }
-  /* 白紙にする（stashInk で写せたあとだけ呼ぶ）。このあと書いたものは key に保存される */
-  function clearInkNow(key){
-    stopInkT(); S.inkKey = key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
-    clearInkDoc(key);
+  /* key（画面に出していない）の書き込みを archKey(key, tag) へ写す。写せた（または書き込みがなかった）ら、その版 { b, v }。
+     保存先を読めない・写せない・前の回の分をまだしまえていないなら false で、そのときは消さない */
+  function stashInk(key, tag){
+    if (hGet(key)) return Promise.resolve(false);
+    return readInk(key, true).then(function(body){
+      var pages = body ? cleanInk(body) : {}, ver = { b:body ? +body.upd || 0 : BASE_NONE, v:body && body.v };
+      return inkCount(pages) ? keepInk(archKey(key, tag), pages).then(function(ok){ return ok && ver; }) : ver;
+    }).catch(function(){ return false; });
   }
   /* 書き込みを出さずに冊子だけ見せる（選ぶ画面・前の書き込みを見るとき）。書き途中の分は先に保存する */
   function noInk(){
     if (S.inkDirty) flushInk();
-    stopInkT(); S.inkKey = null; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
+    stopInkT(); S.inkKey = null; S.inkOk = false; S.inkB = BASE_NONE; S.inkV = null; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; drawAll(false);
     S.archTok = (S.archTok || 0) + 1;
   }
   /* しまった書き込みを読むだけで出す。あれば true */
@@ -660,8 +742,8 @@ export function startApp(env){
   /* ---------- 答え合わせ済みの問・大問を白紙で開く（2026-12-12 ユーザーの希望） ----------
      開いたときは記録を変えずに、マーク・結果・書き込みを隠した白紙を出す（s.fresh。欄は新しい回のように描く）。
      最初にマークするか書き込んだとき（freshStart）に解き直しを始める：回数を進めてマーク・結果・根拠の○×を消し、
-     前回の書き込みは redoNow と同じく archKey(今のキー, 前回の回数) へしまう（holdInk）。しまえるまで（s.hold）は
-     書いたものを今のキーへ保存しない（前回の書き込みを上書きしないため）。保存のキー・記録の形は変えていない */
+     前回の書き込みは redoNow と同じく archKey(今のキー, 前回の回数) へしまう（startHold）。しまえるまで（s.hold）は、
+     書いたものを今のキーではなく解き直しの控え（ktx:inkh:キー）へ保存する（前回の書き込みを上書きしないため）。保存のキー・記録の形は変えていない */
   function sessIds(s){ return s.type === "d" ? [s.qid] : bCur(s); }
   /* 大問別で今の回に解く問（src/redo.js。2026-12-23 尾田さん「大問丸ごと解き直すんじゃなくて間違えた問題だけ解き直すように」）：
      白紙で開いたときは、大問の一部の問が解き直しに入っていればその問だけ（s.whole で大問の全部）。
@@ -682,33 +764,69 @@ export function startApp(env){
   }
   function freshStart(){
     var s = S.sess; if (!s || !s.fresh || (s.type !== "d" && s.type !== "b")) return;
-    var key = inkKeyOf(s), tag = s.type === "d" ? ensureRec(s.qid).a : bTry(daiOf(s.eid, s.d)), ids = sessIds(s);
+    var key = inkKeyOf(s), tag = s.type === "d" ? ensureRec(s.qid).a : bTry(daiOf(s.eid, s.d)), ids = sessIds(s), pu = recUpd(ids);
     s.fresh = false;
     ids.forEach(function(id){ var r = ensureRec(id); noteWr(r); r.a = tag + 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });   /* 大問別は大問の回数＋1にそろえる（解き直しの問だけ解くと、問ごとの回数がずれるため） */
     if (s.tm) { var hr = ensureRec(s.tm.hid); hr.el = s.tm.el; s.tm.kept = s.tm.el; }   /* 時間は開いたときから数える */
-    s.hold = { key:key, tag:tag };
-    holdInk(s);
+    startHold(s, key, tag, pu);
     var fb = $("freshBar"); if (fb) fb.remove();
     if (s.type === "d") renderQHead(); else renderBHead();
     renderBadge(); timerShow();
   }
-  /* 前回の書き込みをしまう。しまえたら今のキーを白紙にし、それまでに書いたものを保存する */
-  function holdInk(s){
-    var hd = s.hold; if (!hd || hd.busy) return;
-    hd.busy = true; hd.ng = false;
-    stashInk(hd.key, hd.tag).then(function(ok){
-      hd.busy = false;
-      if (s.hold !== hd) return;
-      if (!ok) { hd.ng = true; if (S.sess === s) toast("前回の書き込みをまだしまえていません。今の書き込みは、しまえてから保存します"); return; }
-      s.hold = null;
-      if (S.sess === s && S.inkKey === null && !s.arch) {
-        S.inkKey = hd.key; clearInkDoc(hd.key);
-        if (inkCount(S.ink)) { S.inkDirty = true; flushInk(); } else S.inkDirty = false;
-      } else {   /* しまえる前に画面を離れた（または前の書き込みを表示中） */
-        clearInkDoc(hd.key);
-        if (s.inkBuf && inkCount(s.inkBuf)) writeInk(hd.key, { pages:s.inkBuf, upd:Date.now() });
+  function recUpd(ids){ return ids.reduce(function(m, id){ var r = S.rec[id]; return Math.max(m, (r && +r.upd) || 0); }, 0); }
+  /* 前回の書き込み（key）を archKey(key, tag) へしまいはじめる。しまい終わるまでに書いた分は、解き直しの控え（ktx:inkh:key）に置く。
+     控えはこの端末に残るので、電波がないまま閉じても、次に開いたとき（inkSync）に続きからしまう。
+     pu：解き直しを始める前の記録の時刻、nw：通しを新しく解き始めた（src/ink-keep.js）。画面の S.ink は、はじめの1本のほかは白紙にしてから呼ぶ */
+  function hGet(key){ return cpGet("ktx:inkh:" + key); }
+  function startHold(s, key, tag, pu, nw){
+    var h = hGet(key);
+    if (h && String(h.tag) === String(tag)) { S.ink = mergeInk(cleanInk(h), S.ink); drawAll(false); }   /* しまい終わらないうちに同じ回を開き直した */
+    else if (h) {   /* 前の前の回をまだしまえていない：前回に書いた分は控えにあるので、そこからしまう */
+      var pg = cleanInk(h), ak = archKey(key, tag);
+      if (inkCount(pg)) { inkMine[ak] = 1; cpSet("ktx:ink:" + ak, Object.assign(inkBody(pg, null, BASE_NONE), { u:1 })); sendInk(ak); }
+    }
+    stopInkT(); S.inkKey = null; S.inkOk = false;
+    s.hold = { key:key, tag:h ? h.tag : tag, pu:h ? h.pu : pu, nw:h ? h.nw : nw ? 1 : 0 };
+    saveHold(s); settleHold(key);
+  }
+  function saveHold(s){
+    var hd = s.hold; S.inkDirty = false;
+    if (!cpSet("ktx:inkh:" + hd.key, { tag:hd.tag, pu:hd.pu, nw:hd.nw, pages:s.arch ? {} : S.ink, upd:Date.now() })) saveWarn("ink", INK_YET);
+  }
+  var holdFly = {};
+  function settleHold(key){
+    var h = hGet(key), old = {}, b = BASE_NONE, ver = null; if (!h) return Promise.resolve(true);
+    if (holdFly[key]) return holdFly[key];
+    var ak = archKey(key, h.tag), slow = saveSlow("ink", INK_HERE);
+    return holdFly[key] = readInk(key, true).then(function(v){
+      if (v) { old = cleanInk(v); b = +v.upd || 0; ver = v.v; }
+      return readInk(ak, true);   /* 今のキー → しまう先の順に読む（ほかのタブがしまい終わったあとの新しい書き込みを、前の書き込みとしてしまわないように） */
+    }).then(function(v){
+      var ar = v ? cleanInk(v) : {}, rest = old;
+      if (inkCount(ar) && (+v.upd || 0) > h.pu) {   /* もうしまってある（途中で閉じた・別の端末でしまった）：今のキーにある残りは今の回の分 */
+        rest = minusInk(old, ar);
+        if (!h.nw || !inkCount(rest)) { endHold(key, b, ver, rest); return true; }
+        ak = archKey(key, "x" + b);   /* 通しを新しく解き始めたとき：残りは、消した通しのときの書き込み。前の結果の分には混ぜずに残す */
       }
+      if (!inkCount(rest)) { endHold(key, b, ver, {}); return true; }
+      return keepInk(ak, rest).then(function(ok){ if (ok) endHold(key, b, ver, {}); return ok; });
+    }).catch(function(){ return false; }).then(function(ok){
+      clearTimeout(slow); delete holdFly[key];
+      if (ok) saveOk("ink"); else { saveWarn("ink", S.mode !== "db" ? "書き込みを保存できませんでした" : inkMem["ktx:inkh:" + key] ? INK_YET : INK_HERE); inkLater(); }
+      return ok;
     });
+  }
+  /* しまえた：今のキーを、今の回に書いた分（と extra）に置きかえる。b・v はしまった版 */
+  function endHold(key, b, v, extra){
+    var hk = "ktx:inkh:" + key, h = hGet(key), s = S.sess, on = !!(s && s.hold && s.hold.key === key), scr = on && !s.arch;
+    if (on) s.hold = null;
+    var pages = mergeInk(extra, scr ? S.ink : h ? cleanInk(h) : {}), body = inkBody(pages, v, b);
+    if (scr) { undoWith(extra); stopInkT(); S.ink = pages; S.inkKey = key; S.inkB = b; S.inkV = v; S.inkOk = true; S.inkDirty = false; if (inkCount(extra)) drawAll(false); }
+    if (!inkCount(pages)) { cpDel(hk); clearInkDoc(key, b, v); return; }
+    inkMine[key] = 1; lsDel("ktxbk:ink:" + key);
+    if (S.mode !== "db" || !S.db) { if (inkLocal(key, body)) cpDel(hk); else saveWarn("ink", "書き込みを保存できませんでした"); return; }
+    if (cpSet("ktx:ink:" + key, body)) { cpDel(hk); sendInk(key); return; }
+    sendInk(key).then(function(w){ if (w === "db") cpDel(hk); });   /* 控えを書けない（容量など）：送り終わるまで解き直しの控えを残す */
   }
   /* 前の回の回数（今の回より前で、答え合わせをしたもの。新しい順に6つまで） */
   function prevTries(as, cur){
@@ -723,26 +841,20 @@ export function startApp(env){
   function archBar(s){
     return s.arch ? '<div class="archbar"><span>' + s.arch + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="tb" id="archBack">今の書き込みに戻る</button></div>' : "";
   }
-  /* 白紙から解き直す（設問別・大問別）。前回の書き込みをしまえたときだけ、マークと書き込みを消す */
+  /* 白紙から解き直す（設問別・大問別）。前回の書き込みは freshStart と同じくしまう（startHold） */
   function redoNow(){
-    var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b") || s.busy) return;
-    if (s.hold) { toast("前回の書き込みをしまっています。少し待ってから押してください"); return; }
+    var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b")) return;
     var d = daiOf(s.eid, s.d), key = inkKeyOf(s), ids = s.type === "d" ? [s.qid] : d.qs;
-    var tag = s.type === "d" ? ensureRec(s.qid).a : bTry(d);
-    s.busy = true; setStatus("前回の書き込みをしまっています");
-    stashInk(key, tag).then(function(ok){
-      s.busy = false;
-      if (S.sess !== s) return;
-      if (!ok) { setStatus(""); toast("前回の書き込みをしまえませんでした。電波のある場所でもう一度押してください"); return; }
-      ids.forEach(function(id){ var r = ensureRec(id); noteWr(r); r.a = tag + 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });
-      s.fresh = false; s.locked = false; s.arch = null;
-      if (s.type === "b") tmStart();   /* 大問の全部を解くので、時間を持つ問と目安を決め直す */
-      tmReset();
-      clearInkNow(key);
-      if (s.type === "d") { renderQHead(); renderDrawer(true); scrollToQ(s.qid, true); }
-      else { renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); }
-      setStatus("前回（" + tag + "回目）の書き込みはしまいました");
-    });
+    var tag = s.type === "d" ? ensureRec(s.qid).a : bTry(d), pu = recUpd(ids);
+    noInk();   /* 書き途中の分を保存してから白紙に */
+    ids.forEach(function(id){ var r = ensureRec(id); noteWr(r); r.a = tag + 1; r.pick = {}; r.done = false; r.sc = null; r.ox = {}; queueSave(id); });
+    s.fresh = false; s.locked = false; s.arch = null;
+    if (s.type === "b") tmStart();   /* 大問の全部を解くので、時間を持つ問と目安を決め直す */
+    tmReset();
+    startHold(s, key, tag, pu);
+    if (s.type === "d") { renderQHead(); renderDrawer(true); scrollToQ(s.qid, true); }
+    else { renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); }
+    settleHold(key).then(function(ok){ if (ok && S.sess === s && !s.att) setStatus("前回（" + tag + "回目）の書き込みはしまいました"); });
   }
   /* 通し：その範囲のいちばん新しい結果 */
   function latestAtt(eid, dais){
@@ -1954,7 +2066,7 @@ export function startApp(env){
     var dais = e.per ? dz.slice() : e.dai.map(function(d){ return d.n; });
     var key = scopeKey(eid, dais), dr = S.dr[key];
     /* 新しく解き始めるとき（途中の記録がない）、前の結果の書き込みは消さずにしまってから白紙にする */
-    var fresh = !dr || (dr.el === 0 && !Object.keys(dr.picks).length), prev = fresh ? latestAtt(eid, dais) : null;
+    var fresh = !dr || (dr.el === 0 && !Object.keys(dr.picks).length), prev = fresh ? latestAtt(eid, dais) : null, nw = !dr;
     var target = tgtMin(e, dais) * 60000;
     if (!dr) dr = S.dr[key] = { key:key, e:eid, dais:dais, picks:{}, el:0, tgt:target, upd:Date.now() };
     S.sess = { type:"t", eid:eid, dais:dais, key:key, run:true, last:Date.now(), att:null };
@@ -1964,14 +2076,7 @@ export function startApp(env){
     var marks = []; e.dai.forEach(function(d){ if (dais.indexOf(d.n) < 0) return; d.qs.forEach(function(id){ var x = S.Q[id]; marks.push({ pi:x.pi, y:x.y, x:x.x, est:x.est, t:(e.per ? "" : "第" + x.d + "問 ") + qLab(x) }); }); });
     renderXHead(); buildPaper(eid, pis, marks); auUpdate();
     var ik = inkKeyT(e, dais), ss = S.sess;
-    if (prev) {
-      noInk(); ss.locked = true;
-      stashInk(ik, prev.id).then(function(ok){
-        if (S.sess !== ss) return;
-        ss.locked = false;
-        if (ok) clearInkNow(ik); else { loadInk(ik); toast("前回の書き込みをしまえなかったので、そのまま出しています"); }
-      });
-    } else loadInk(ik);
+    if (prev) { noInk(); startHold(ss, ik, prev.id, 0, nw); } else loadInk(ik);
     S.drOpen = true; renderDrawer(true); setDrawer(true);
     timerShow(); setHash("x-" + key);
     window.scrollTo(0, 0);
@@ -1988,7 +2093,8 @@ export function startApp(env){
     /* その結果のときの書き込み：しまってあればそれを読むだけで出す。なければ、いちばん新しい結果で途中の記録もないときだけ今の書き込み */
     var ik = inkKeyT(e, a.dais), ss = S.sess, lat = latestAtt(a.e, a.dais), live = !!lat && lat.id === id && !S.dr[ss.key];
     noInk(); ss.locked = true;
-    readInk(archKey(ik, id)).then(function(body){
+    var hx = hGet(ik);
+    readInk(hx && String(hx.tag) === id ? ik : archKey(ik, id)).then(function(body){   /* まだしまえていなければ、今のキーにある */
       if (S.sess !== ss || S.inkKey !== null) return;
       var pg = body ? cleanInk(body) : {};
       if (inkCount(pg)) { S.ink = pg; drawAll(false); ss.inkNote = "この結果のときの書き込みを出しています（読むだけ）"; }
@@ -2162,7 +2268,6 @@ export function startApp(env){
     var s = S.sess; if (!s) return;
     if (s.type === "t" && !s.att) { tickFn(); saveDraft(); }
     if (s.tm) { tickFn(); tmSave(); }
-    if (s.hold) { s.inkBuf = S.ink; if (s.hold.ng) holdInk(s); }   /* 前回の書き込みをしまえる前に離れたら、書いたものはしまえたあとで保存する */
     if (S.inkDirty) flushInk(); flushAll(); cancelStroke();
     S.sess = null; S.paperTok = (S.paperTok || 0) + 1; stack.innerHTML = ""; S.kvSp = null; kvUi(); awUpdate(); szUpdate(); ntUpdate(); auUpdate();
     timerShow();
@@ -2215,11 +2320,11 @@ export function startApp(env){
         var key = B ? "b-" + e.id + "-" + d.n : "q-" + ids[0], tag = B ? bTry(d) : ensureRec(ids[0]).a;
         var sig = function(){ return ids.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, sig0 = sig();
         /* 書き込みは画面に出ていないので、読めなければ「書き込みなし」とみなさずにやめる（電波がないときに採点すると、しまわずに消していた。2026-12-29 に直した） */
-        stashInk(key, tag, true).then(function(ok){
+        stashInk(key, tag).then(function(ok){
           if (!ok || S.attGone[a.id] || sig() !== sig0) return;   /* しまえなかった・そのあいだに通しの結果を消した・解いた：解き直しに入れただけにしておく */
           if (S.sess && (S.sess.type === "d" || S.sess.type === "b") && inkKeyOf(S.sess) === key) return;   /* そのあいだに開いた */
           ids.forEach(function(id){ put(id, tag + 1); });
-          clearInkDoc(key); S.RQ = null; refreshAll(); renderBadge();
+          clearInkDoc(key, ok.b, ok.v); S.RQ = null; refreshAll(); renderBadge();
         });
       });
     });
@@ -2280,8 +2385,10 @@ export function startApp(env){
       g.tag = Math.max.apply(null, bs.map(function(b){ return b ? b.a : 1; }));
       g.adv = bs.some(function(b){ return !!b && busyRec(b); });   /* 回数を進めて写した（copyAtt が前の書き込みをしまった） */
       if (!g.adv || !live(g)) { g.back = !g.adv; return true; }
-      return inkBack(g.key, g.tag).then(function(v){ g.back = v === "ok"; return v !== "ng"; });
-    })).then(function(oks){
+      return inkBack(g.key, g.tag).then(function(v){ g.back = v !== "keep"; if (typeof v === "function") g.put = v; return v !== "ng"; });
+    })).then(function(oks){   /* 全部読めてから書く（読めないものがあれば、どれも戻さない） */
+      return oks.indexOf(false) >= 0 ? oks : Promise.all(G.map(function(g){ return g.put ? g.put() : true; }));
+    }).then(function(oks){
       if (oks.indexOf(false) >= 0) { delete S.attGone[a.id]; return false; }
       G.forEach(function(g){
         var nw = newer(g), back = g.back && (!g.adv || live(g));   /* 待っているあいだに記録が変わっていないか、もう一度見る */
@@ -2297,18 +2404,20 @@ export function startApp(env){
     });
   }
   /* しまった書き込み archKey(key, tag) を今のキー key へ戻す（写す前の回数に戻すとき）。しまった方は消さずに残す。
-     "ok"：戻せた（もう戻してある・しまったものがない）、"keep"：今のキーに別の書き込みがあるので戻さない、
-     "ng"：読めない・書けない・時間がかかりすぎる（何も決められないので、記録も変えない） */
+     "ok"：もう戻してある・しまったものがない、関数：それを呼ぶと戻す（戻せたら true）、"keep"：今のキーに別の書き込みがあるので戻さない、
+     "ng"：読めない・時間がかかりすぎる（何も決められないので、記録も変えない） */
   function inkBack(key, tag){
-    if (S.inkKey === key) return Promise.resolve("keep");
-    var read = function(k){ return readInk(k, true).then(cleanInk); };
-    var job = Promise.all([read(key), read(archKey(key, tag))]).then(function(v){
-      var cur = v[0], old = v[1];
+    if (S.inkKey === key || hGet(key)) return Promise.resolve("keep");
+    var job = Promise.all([readInk(key, true), readInk(archKey(key, tag), true)]).then(function(v){
+      var cur = cleanInk(v[0]), old = cleanInk(v[1]);
       if (inkCount(cur)) return JSON.stringify(cur) === JSON.stringify(old) ? "ok" : "keep";
       if (!inkCount(old)) return "ok";
-      var out = { pages:old, upd:Date.now() };
-      if (!inkFits(out) && S.mode === "db" && S.db) return lsSet("ktx:ink:" + key, out) ? "ok" : "ng";   /* 保存先に入りきらない書き込みは、しまったときと同じくこの端末に */
-      return writeInk(key, out).then(function(ok){ return ok ? "ok" : "ng"; });
+      var out = inkBody(old, v[0] && v[0].v, v[0] ? +v[0].upd || 0 : BASE_NONE);
+      return function(){
+        if (S.mode === "db" && S.db && cpSet("ktx:ink:" + key, out)) { inkMine[key] = 1; sendInk(key); return true; }   /* この端末に控えられれば、送り終わるのは待たない（電波がなくても、戻ったら送る。入りきらない分は端末に残す） */
+        dropCopy(key);
+        return writeInk(key, { pages:old, upd:out.upd, v:out.v });
+      };
     }).catch(function(){ return "ng"; });
     return Promise.race([job, new Promise(function(res){ setTimeout(function(){ res("ng"); }, 10000); })]);
   }
@@ -2462,7 +2571,7 @@ export function startApp(env){
       s.whole = b.dataset.whole === "1"; tmStart();
       renderDrawer(true); $("drBody").scrollTop = 0; return;
     }
-    if ((b.dataset.arch || b.id === "archBack") && s.hold) { toast("前回の書き込みをしまっています。少し待ってから押してください"); return; }
+    if (b.dataset.arch && s.hold) { toast("前回の書き込みをしまっています。少し待ってから押してください"); return; }
     if (b.dataset.arch && (s.type === "d" || s.type === "b")) {
       var tag = +b.dataset.arch; s.arch = tag; s.locked = true; renderDrawer(true); $("drBody").scrollTop = 0;
       showArch(archKey(inkKeyOf(s), tag)).then(function(found){ if (!found && S.sess === s && s.arch === tag) toast(tag + "回目の書き込みは残っていません"); });
@@ -3409,13 +3518,13 @@ export function startApp(env){
     (async function(){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
-      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); setTimeout(backfillAtt, 500); return; }
+      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); inkSync(); setTimeout(backfillAtt, 500); return; }
       S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync(); recWaitStart();
       var firstQ = true, firstT = true, firstD = true;
       /* SRV：保存先で確かめた一覧（端末の写しだけではないもの）が届いたか。写しは欠けていることがあるので、記録を書き換える処理
          （端末だけの記録を保存先へ移す・前の通しを写す・勉強ホームへのまとめ）は、これが届いてから */
       var SRV = S.srv = { q:false, t:false, dr:false };
-      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { if (!S.recReady) { S.recReady = true; firstRoute(); } bfLater(); homeSumLater(); renderToday(); } };
+      var allFirst = function(){ if (!firstQ && !firstT && !firstD) { if (!S.recReady) { S.recReady = true; firstRoute(); setTimeout(inkSync, 3000); } bfLater(); homeSumLater(); renderToday(); } };
       /* 前の通しを写す（backfillAtt）は、保存先で確かめた記録と通しの結果が届きそろってから */
       function bfLater(){ if (S.bfLater || !S.recReady || !SRV.q || !SRV.t) return; S.bfLater = true; setTimeout(backfillAtt, 8000); }
       /* この端末だけにあった記録（ktx:q・ktx:t・ktx:dr）。画面にはすぐ出し、保存先へ移すのは保存先で確かめた一覧が届いてから
@@ -3436,7 +3545,7 @@ export function startApp(env){
         MOVED[col] = true;
         if (col === "q") ks = ks.filter(function(k){ return !S.pending[k]; });
         Promise.all(ks.map(function(k){ return db.collection(col).doc(k).set(JSON.parse(JSON.stringify(now[k]))); }))
-          .then(function(){ if (S.mode === "db") lsDel("ktx:" + col); })
+          .then(function(){ if (S.mode !== "db") return; lsDel("ktx:" + col); if (col === "q") keepRecs(Object.keys(S.pending)); })
           .catch(function(e){ if (refused(e)) goLocal(); });
       }
       db.collection("q").onSnapshot(function(snap){

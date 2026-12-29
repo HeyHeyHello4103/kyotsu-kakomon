@@ -32,16 +32,21 @@ describe('書き込みの大きさ', () => {
 
 describe('入りきらない書き込みは、この端末に残す（src/app.js）', () => {
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  const save = app.slice(app.indexOf('function saveInk(key){'), app.indexOf('function flushInk(){'));
+  const save = app.slice(app.indexOf('function saveInk(key){'), app.indexOf('function sendInk(key){'));
+  const send = app.slice(app.indexOf('function sendInk(key){'), app.indexOf('function checkInk(key){'));
   it('文字数 240000 で止めない', () => {
     expect(app).not.toContain('240000');
   });
   it('入りきらないときは保存先に送らず、端末に書く', () => {
-    const big = save.slice(save.indexOf('if (!inkFits(body))'), save.indexOf('S.inkSaving = true;'));
-    expect(big).toContain('lsSet("ktx:ink:" + key, body)');
+    const big = save.slice(save.indexOf('if (!inkFits(body))'), save.indexOf('return sendInk(key);'));
+    expect(save.indexOf('cpSet("ktx:ink:" + key, body)')).toBeGreaterThan(0);   // 端末には、大きさにかかわらず先に書く
+    expect(save.indexOf('cpSet("ktx:ink:" + key, body)')).toBeLessThan(save.indexOf('if (!inkFits(body))'));
     expect(big).toContain('return Promise.resolve("local");');
-    expect(big).not.toContain('collection("ink")');
-    // 保存先に送る処理より前で確かめる
-    expect(save.indexOf('if (!inkFits(body))')).toBeLessThan(save.indexOf('S.db.collection("ink").doc(key).set(body)'));
+    expect(save).not.toContain('collection("ink")');
+    // 保存先に送る処理（sendInk）でも、送る前に確かめる（端末に残っていた控え・合わせて大きくなった分）
+    const set = send.indexOf('S.db.collection("ink").doc(key).set(');
+    expect(send.indexOf('!inkFits(L)')).toBeGreaterThan(0);
+    expect(send.indexOf('!inkFits(L)')).toBeLessThan(set);
+    expect(send.indexOf('!inkFits(c)')).toBeLessThan(set);
   });
 });
