@@ -83,6 +83,8 @@
     <button type="button" class="btn small acct-btn" id="acctBtn" aria-haspopup="dialog" aria-controls="acct" title="アカウント・記録の取り込み">アカウント</button>
   </header>
   <p class="save" id="saveInfo" hidden></p>
+  <!-- 記録が保存先から届くまでの知らせ（src/app.js の recWait。届くまでは一覧・復習・記録を出さない） -->
+  <p class="save" id="recLoad" role="status" hidden></p>
 
   <!-- 勉強ホームの「今日やること」の共通テストの項目（演習・復習の画面の上。src/today.js） -->
   <section class="today" id="tdy" hidden aria-label="今日やること（共通テスト）"></section>
@@ -249,6 +251,18 @@
   <div class="win"><p id="mdText"></p><div class="win-acts" id="mdActs"></div></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- データの取り込み：解いた結果を、ほかのAIに渡す画像と文にする（src/ai-pack.js・app.js の aiPkOpen） -->
+<div class="win-bg" id="aiPk" hidden role="dialog" aria-modal="true" aria-labelledby="aiPkT">
+  <div class="win aipk">
+    <h2 id="aiPkT">データの取り込み</h2>
+    <div class="seg" id="aiPkSeg" role="group" aria-label="画像にするページ" hidden></div>
+    <div class="aipk-th" id="aiPkTh"></div>
+    <p class="note" id="aiPkNote" role="status"></p>
+    <textarea id="aiPkText" readonly spellcheck="false" rows="6" aria-label="AIに渡す文"></textarea>
+    <div class="win-acts col"><button type="button" class="btn primary" id="aiPkGo">共有</button><button type="button" class="btn" id="aiPkCopy">文をコピー</button><button type="button" class="btn" id="aiPkClose">閉じる</button></div>
+  </div>
+</div>
 
 <!-- アカウント（src/account.js） -->
 <!-- 勉強ホームの入口と同じく「○○ でログイン中 … ログアウト」を1行に。する動きのない窓なので、下に横いっぱいの「閉じる」（docs/DESIGN.md。2026-12-26） -->

@@ -44,6 +44,9 @@ h1,h2,h3{margin:0;text-wrap:balance}
 h1{font-family:var(--f-ui);font-weight:700;font-size:22px;line-height:1.4;margin-right:auto}
 .sub{margin:0;font-size:14px;color:var(--muted);max-width:62em}
 .save{margin:-6px 0 0;font-size:12px;color:var(--muted)}
+/* 記録が保存先から届くまでは、一覧・復習・記録・今日やること・復習の数を空のまま出さない（app.js の recWait。2026-12-28） */
+#app.recwait #v-t,#app.recwait #v-r,#app.recwait #v-l,#app.recwait #tdy,#app.recwait #rvBadge{display:none!important}
+#recLoad{margin:40px 0;text-align:center;font-size:14px}
 /* 1つを選ぶ切り替え（.seg）・数の札（.badge）・ボタン（.btn）・ボタンの行（.acts）・字のボタン（.lnk）・開け閉め（.fold・.chev）・○×（.ox）・窓（.win）は
    共通の部品（src/parts.css。勉強ホームと同じ）。ここはこの画面だけの置き方 */
 .seg > button{position:relative}
@@ -65,11 +68,10 @@ h1{font-family:var(--f-ui);font-weight:700;font-size:22px;line-height:1.4;margin
 /* 得点表（通し演習）：回を縦、大問を横。点数の色は東大過去問 演習記録と同じ 6 段階の緑と要復習のピンク */
 .tblwrap{overflow-x:auto;background:var(--tool);border:1px solid var(--rule);border-radius:10px}
 /* 列の幅は中身の長さで決めず、大問と合計の列をどれも同じ幅にする（--n：その列の数。app.js の eraTable）。
-   画面が狭くて1列が --gw を下回るときは、表を横に送って見る。--gw は、かかった時間が出ていれば「（+12:34）」が、
-   絞り込み中は問の並びが、それぞれ無理なく入る幅 */
+   画面が狭くて1列が --gw を下回るときは、表を横に送って見る。--gw は、かかった時間が出ていれば「（+12:34）」が無理なく入る幅 */
 table.grid{--gk:0em;--gy:11em;--gw:64px;table-layout:fixed;border-collapse:separate;border-spacing:0;width:100%;min-width:max(600px,calc(var(--gk) + var(--gy) + var(--n,6) * var(--gw)));font-variant-numeric:tabular-nums}
 table.grid.hasg{--gk:2.4em}
-table.grid:has(.tm){--gw:72px} table.grid.flt{--gw:104px}
+table.grid:has(.tm){--gw:72px}
 .grid col.ck{width:var(--gk)} .grid col.cy{width:var(--gy)}
 .grid th,.grid td{border-bottom:1px solid var(--rule);text-align:center;padding:0}
 .grid thead th{font-size:12px;font-weight:500;color:var(--muted);padding:8px 4px;white-space:nowrap}
@@ -102,7 +104,11 @@ table.grid:has(.tm){--gw:72px} table.grid.flt{--gw:104px}
 .cell.empty .n small{font-size:inherit;font-weight:inherit;margin-left:0;opacity:1}
 .cell.empty .s{color:var(--muted);opacity:1}
 .cell .s.faint,.cell.empty .s.faint{opacity:.5;font-size:11px}
-.cell.draft .s{color:var(--warn);opacity:1;font-weight:700}
+/* 途中の大問：得点率の色（緑・ピンク）とは別の黄色1色（2026-12-28 尾田さんの希望） */
+.cell.mid,.legend i.mid{background:var(--ylbg)}
+.cell.mid .n,.cell.mid .s{color:var(--ylfg);opacity:1}
+.cell.mid .rvmk{background:var(--paper)}
+@media (max-width:859px){.cell:has(.rvmk){padding-top:20px}}   /* 列が狭い画面で「復習」の印が点数に重ならないように */
 @media (hover:hover) and (pointer:fine){.ybtn:hover{box-shadow:inset 0 0 0 2px var(--accent)} .grid td:has(>button.cell:hover){outline:2px solid var(--accent);outline-offset:-2px}}
 /* 得点の色（.sc0〜.sc5・.scpk）・凡例（.legend）・得点表の上の段（.tblhead：左に凡例、右に「点数　初回の結果｜最新の結果」）は共通の部品（src/parts.css） */
 
@@ -503,4 +509,12 @@ body.ans-open .top > .acct-btn{order:-1}
 .zm-nav:first-child{margin-right:8px}
 .zm-nav:last-child{margin-left:8px}
 .zm-hint{margin:0;padding:0 16px max(10px,env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:#9a998f}
+/* データの取り込み（解いた結果をAIに渡す窓。app.js の aiPkOpen）。窓の形・ボタンの並びは共通の部品（.win・.win-acts） */
+.win.aipk{width:min(520px,100%);overscroll-behavior:contain}
+.aipk .seg{align-self:flex-start}
+.aipk-th{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.aipk-im{position:relative;flex:none;width:96px;aspect-ratio:1/1.45;border:1px solid var(--rule);border-radius:7px;background:var(--soft);overflow:hidden}
+.aipk-im img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.aipk-im i{position:absolute;left:4px;bottom:4px;font-style:normal;font-size:11px;line-height:1;padding:3px 6px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff}
+.aipk textarea{width:100%;min-height:120px;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist, redoOnly, redoLeft, lastTry } from "../src/redo.js";
+import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist, redoOnly, redoLeft, lastTry, snapTimed, timedAt, timedLive, undoTimed } from "../src/redo.js";
 
 // 解き直しの予定の決まり（src/redo.js）
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
@@ -199,5 +199,112 @@ describe("大問別の解き直しは解き直しの問だけ", () => {
     const S2 = recs(Object.fromEntries(QS.map((id) => [id, { done: true, a: 3 }])));
     expect(lastTry(QS, S2)).toEqual(QS);
     expect(lastTry(QS, recs({ "k-2-1": { done: false, a: 4 }, "k-2-2": { done: true, a: 2 } }))).toEqual(["k-2-2"]);
+  });
+});
+
+// 通しの結果を消すとき、写した分を外す（2026-12-28）
+describe("通しを消したときに写した分を外す", () => {
+  const DAY = "2026-12-28";
+  const blank = () => ({ a: 1, pick: {}, done: false, sc: null, hist: [], f: null, rs: null, rsm: false, wr: false, memo: "", ox: {} });
+  const solved = (got) => {
+    const r = blank();
+    r.pick = { "1-1": got ? "5" : "2" }; r.done = true; r.sc = { got, max: 5 }; r.ox = { 0: "o", 1: got ? "o" : "x" };
+    const h = { a: 1, d: "2026-12-20", got, max: 5, src: "d" }; noteFirst(r, h); r.hist.push(h);
+    r.rs = nextRedo(got, 5, "2026-12-20", addDays, got ? 0 : 1); r.wr = !got; r.memo = got ? "" : "符号";
+    return r;
+  };
+  const S0 = { got: 0, max: 5 };
+  it("通しで初めて解いた問は、記録ごと消してよい", () => {
+    const b = snapTimed(undefined);
+    expect(b).toBe(0);
+    const r = applyTimed(blank(), {}, S0, DAY, addDays);
+    expect(timedLive(r, DAY, S0)).toBe(true);
+    expect(undoTimed(r, b, DAY, S0, addDays)).toBe("del");
+  });
+  it("大問別で回数をそろえて写した問も、写す前に記録がなければ記録ごと消してよい", () => {
+    const r = applyTimed(blank(), {}, S0, DAY, addDays, 3);
+    expect(undoTimed(r, 0, DAY, S0, addDays)).toBe("del");
+  });
+  it("メモがあれば記録は残し、白紙に戻す", () => {
+    const r0 = blank(); r0.memo = "あとで"; const b = snapTimed(r0);
+    const r = applyTimed(r0, {}, S0, DAY, addDays);
+    expect(undoTimed(r, b, DAY, S0, addDays)).toBe(true);
+    expect(r).toMatchObject({ a: 1, done: false, pick: {}, sc: null, hist: [], f: null, rs: null, wr: false, memo: "あとで" });
+  });
+  it("設問別で解いていた問は、マーク・○×・解き直しの予定まで写す前に戻す", () => {
+    const r = solved(5), b = snapTimed(r), before = JSON.parse(JSON.stringify(r));
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    expect(r.a).toBe(2); expect(r.rs).toEqual({ due: "2026-12-31" }); expect(r.ox).toEqual({});
+    expect(undoTimed(r, b, DAY, S0, addDays, { back: true })).toBe(true);
+    expect(r).toEqual(before);
+  });
+  it("書き込みを戻せないときは「解き直す」のあとの白紙（前の結果は hist に残る）", () => {
+    const r = solved(0), b = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    undoTimed(r, b, DAY, S0, addDays, { back: false });
+    expect(r).toMatchObject({ a: 2, done: false, pick: {}, sc: null, ox: {}, rs: { due: "2026-12-23" }, wr: true, memo: "符号" });
+    expect(r.hist.map((h) => h.src)).toEqual(["d"]);
+  });
+  it("控えのない前の通しは白紙にして、予定は残った最後の結果から決め直す", () => {
+    const ok = solved(5); applyTimed(ok, {}, S0, DAY, addDays, 2);
+    undoTimed(ok, undefined, DAY, S0, addDays);
+    expect(ok).toMatchObject({ a: 2, done: false, pick: {}, rs: null, wr: false });
+    expect(ok.f).toEqual({ d: "2026-12-20", got: 5, max: 5 });
+    const ng = solved(0); applyTimed(ng, {}, S0, DAY, addDays, 2);
+    undoTimed(ng, undefined, DAY, S0, addDays);
+    expect(ng).toMatchObject({ a: 2, done: false, rs: { due: "2026-12-23" }, wr: true });
+    const fresh = applyTimed(blank(), {}, S0, DAY, addDays);
+    expect(undoTimed(fresh, undefined, DAY, S0, addDays)).toBe("del");
+  });
+  it("写したあと答え合わせした問は、その結果のまま写した1回だけを外す", () => {
+    const r = solved(5), b = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    r.a = 3; r.pick = { "1-1": "5" }; r.sc = { got: 5, max: 5 }; r.hist.push({ a: 3, d: "2026-12-31", got: 5, max: 5, src: "d" }); r.rs = null;
+    const keep = JSON.parse(JSON.stringify(r));
+    undoTimed(r, b, DAY, S0, addDays);
+    expect(r.hist.map((h) => [h.a, h.src])).toEqual([[1, "d"], [3, "d"]]);
+    expect({ ...r, hist: [] }).toEqual({ ...keep, hist: [] });
+  });
+  it("写したあと「解き直す」を押してマークの途中なら、マークはそのままで予定だけ戻す", () => {
+    const r = solved(5), b = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    r.a = 3; r.pick = { "1-1": "4" }; r.done = false; r.sc = null;
+    undoTimed(r, b, DAY, S0, addDays);
+    expect(r).toMatchObject({ a: 3, pick: { "1-1": "4" }, done: false, rs: null, wr: false });
+    expect(r.hist.length).toBe(1);
+  });
+  it("手で解き直しに入れた・外した印があれば予定は変えない", () => {
+    const r = solved(5), b = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    r.a = 3; r.done = false; r.pick = {}; r.sc = null; r.rsm = true; r.rs = { due: "2026-12-29" };
+    undoTimed(r, b, DAY, S0, addDays);
+    expect(r.rs).toEqual({ due: "2026-12-29" });
+  });
+  it("あとの通しからも写していれば、消す通しの1回だけを外す（同じ日・同じ得点なら古い方）", () => {
+    const r = blank(), b1 = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays);
+    const b2 = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    expect(timedAt(r, DAY, S0)).toBe(1);
+    expect(timedAt(r, DAY, S0, 1)).toBe(0);
+    undoTimed(r, b1, DAY, S0, addDays, { keep: true, skip: 1 });
+    expect(r.hist.map((h) => h.a)).toEqual([2]);
+    expect(r).toMatchObject({ a: 2, done: true, sc: S0, rs: { due: "2026-12-31" } });
+    expect(b2).not.toBe(0);
+  });
+  it("書き込みをしまえず先に解き直しへ入れただけなら、その予定を外す", () => {
+    const r = solved(5), b = snapTimed(r);
+    markTimedMiss(r, S0, DAY, addDays);
+    expect(r.rs).toEqual({ due: "2026-12-31" });
+    expect(undoTimed(r, b, DAY, S0, addDays)).toBe(true);
+    expect(r).toMatchObject({ rs: null, wr: false, done: true, sc: { got: 5, max: 5 } });
+    expect(undoTimed(solved(5), b, DAY, S0, addDays)).toBe(false);
+  });
+  it("設問別で解いた結果とメモは消さない", () => {
+    const r = solved(0), b = snapTimed(r);
+    applyTimed(r, {}, S0, DAY, addDays, 2);
+    undoTimed(r, b, DAY, S0, addDays, { back: true });
+    expect(r.hist).toEqual([{ a: 1, d: "2026-12-20", got: 0, max: 5, src: "d" }]);
+    expect(r.memo).toBe("符号");
   });
 });
