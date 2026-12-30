@@ -54,7 +54,8 @@ describe('ノルマと済み（勉強ホームと同じ決まり）', () => {
     expect(daiText([1, 3])).toBe('第1・3問');
   });
 
-  const sum = { day: '2026-12-12', items: [{ k: 'd:x', n: 8, t: 2, ds: ds.map((d, i) => ({ ...d, t: i === 1 })) }], cat: [{ ex: [{ k: 't:y', n: 3, d: '1:20:1:0,2:20:0:0,3:20:0:0' }] }] };
+  // buildHomeSum が書く形（items・cat の回には名前 l、cat には科目名 n がある）
+  const sum = { day: '2026-12-12', items: [{ k: 'd:x', l: '共テ 化学 2024 本試（設問別）', n: 8, t: 2, ds: ds.map((d, i) => ({ ...d, t: i === 1 })) }], cat: [{ s: 'chem', n: '化学', ex: [{ k: 't:y', l: '共テ 化学 2023 本試（通し）', g: 't', n: 3, d: '1:20:1:0,2:20:0:0,3:20:0:0' }] }] };
   it('時間を入れていれば、ノルマの数だけ今日解いたら済み', () => {
     const st = kyotsuState(sum, { key: 'd:x', n: 8, mins: 20 }, '2026-12-12');
     expect(st).toMatchObject({ plan: [2, 3], need: 2, done: 1, isDone: false });

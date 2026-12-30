@@ -111,23 +111,25 @@ import { itemsOf, okv, keyState, grade, scoreOf, linked, liftRec } from "./score
 import { nextRedo, effRedo, wasRedo, didRedo, clearedRedo, firstResult, noteFirst, RS_DAYS, busyRec, applyTimed, markTimedMiss, drillHist, redoOnly, redoLeft, lastTry, snapTimed, timedLive, undoTimed } from "./redo.js";
 import { SHIRYO } from "./shiryo.js";
 import { openZoom, cropBox } from "./zoom.js";
-import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, suhyoFor } from "./suhyo.js";
+import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, SUHYO_SHORT, suhyoFor } from "./suhyo.js";
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
 import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, penStillDown, readFlag, saveFlag } from "./pen.js";
+import { PEN_COLOR, strokePath } from "./ink-core.ts";
 import { buildReport } from "./report.js";
 import { packText, pickPages, fileStem } from "./ai-pack.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { inkFits } from "./ink-size.js";
 import { BASE_NONE, joinInk, joinVer, mergeInk, minusInk } from "./ink-keep.js";
+import { addDays } from "./dates.ts";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
 export function startApp(env){
   "use strict";
   var $ = function(id){ return document.getElementById(id); };
-  var PEN = { k:"#1D2024", r:"#C8352B", b:"#2A56A6", y:"rgba(255,212,0,0.45)" };
+  var PEN = PEN_COLOR;          /* ペンの色は勉強ホームの過去問セットと同じ（src/ink-core.ts） */
   var WIDTH = { k:5, r:5, b:5, y:40 };
   var PW = 2000;                 /* 書き込みの座標は、ページの幅を 2000 とした値 */
   var DIG = ["1","2","3","4","5","6","7","8","9","0"];
@@ -150,9 +152,11 @@ export function startApp(env){
   function lsSet(k, v){ try { localStorage.setItem(LSP + k, JSON.stringify(v)); return true; } catch (_) { return false; } }
   function lsDel(k){ try { localStorage.removeItem(LSP + k); } catch (_) {} }
   function pad2(n){ return (n < 10 ? "0" : "") + n; }
-  function dstr(d){ return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
-  function today(){ return dstr(new Date()); }
-  function addDays(s, n){ var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return dstr(d); }
+  /* 今日の日付は学習日（日本時間・朝4時区切り。勉強ホームと同じ src/dates.ts の dayKey）。解いた記録の日付（hist の d・通しの at）、
+     解き直しの予定日、勉強ホームに渡すまとめの day もこれ。前は端末の時刻の夜0時区切りで、0〜4時に解くと勉強ホームの今日やることの済みが外れ、
+     日本時間でない端末では日付がずれていた（2026-12-29）。保存済みの日付は書き換えない */
+  function today(){ return studyDay(Date.now()); }
+  /* 日付（YYYY-MM-DD）に n 日足す addDays も、勉強ホームと同じ src/dates.ts のもの（2026-12-29 コードの共通化。前はここに同じ計算を書いていた） */
   function md(s){ if (!s) return ""; var p = s.split("-"); return (+p[1]) + "/" + (+p[2]); }
   /* 得点表の凡例。過去問セット（勉強ホーム）の得点表と同じ並び・言葉（薄い→濃い＝低い→高い。docs/DESIGN.md） */
   var LEGEND = '<span>得点率 50%<span class="grad" aria-hidden="true"><i class="sc0"></i><i class="sc1"></i><i class="sc2"></i><i class="sc3"></i><i class="sc4"></i><i class="sc5"></i></span>100%</span><span><i class="scpk" aria-hidden="true"></i>50%未満</span><span><i class="mid" aria-hidden="true"></i>途中</span>';
@@ -425,10 +429,7 @@ export function startApp(env){
     var p = st.p; if (p.length < 2) return;
     ctx.save(); ctx.lineCap = st.c === "y" ? "butt" : "round"; ctx.lineJoin = "round";
     ctx.strokeStyle = PEN[st.c] || PEN.k; ctx.lineWidth = st.w || WIDTH[st.c] || 5;
-    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
-    if (p.length === 2) ctx.lineTo(p[0] + 0.01, p[1]);
-    for (var i = 2; i < p.length - 2; i += 2) { var mx = (p[i] + p[i+2]) / 2, my = (p[i+1] + p[i+3]) / 2; ctx.quadraticCurveTo(p[i], p[i+1], mx, my); }
-    if (p.length > 2) ctx.lineTo(p[p.length-2], p[p.length-1]);
+    strokePath(ctx, p);   /* 線の道筋は勉強ホームの過去問セットと同じ（src/ink-core.ts） */
     ctx.stroke(); ctx.restore();
   }
   function sizeCanvas(c, pg){
@@ -1266,7 +1267,7 @@ export function startApp(env){
   /* 冊子の画像は切り抜けないので、src/suhyo.js の計算した値で冊子と同じ形の表を作る。どの回にどの表があるかも src/suhyo.js。
      表示のオン・オフは ktx:nt（はじめはオフ。原子量と同じ）、最後に選んだ表は ktx:ntk（{ x, y }：ⅠA・ⅡBC ごと）、大きさは ktx:ntz（s・m・l）。 */
   var NTH = { s:26, m:40, l:62 };   /* 表の高さの上限（画面の高さに対する %） */
-  var NT_SHORT = { sankaku:"三角比", log:"常用対数", norm:"正規分布", heiho:"平方根" };   /* 切り替えのボタンの短い名前 */
+  var NT_SHORT = SUHYO_SHORT;   /* 切り替えのボタンの短い名前（勉強ホームと同じ src/suhyo-core.ts） */
   S.ntOn = !!lsGet("ktx:nt", false);
   S.ntK = (function(o){ return o && typeof o === "object" && !Array.isArray(o) ? o : {}; })(lsGet("ktx:ntk", {}));   /* 数学ⅠA（x）・数学ⅡBC（y）ごとに最後に選んだ表 */
   S.ntZ = (function(z){ return NTH[z] ? z : "m"; })(lsGet("ktx:ntz", "m"));
