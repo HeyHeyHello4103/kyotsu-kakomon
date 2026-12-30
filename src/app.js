@@ -2627,7 +2627,7 @@ export function startApp(env){
         s.delBusy = true; setStatus("消しています");
         undoAtt(et, at0).then(function(ok){
           s.delBusy = false;
-          if (!ok) { if (S.sess === s) setStatus(""); toast("消せませんでした。電波のある場所でもう一度押してください"); return; }
+          if (!ok) { if (S.sess === s) setStatus(""); toast("消せませんでした。電波のよい所でもう一度押してください"); return; }
           flushAll();   /* 戻した記録を先に保存してから、通しの結果を消す */
           delete S.att[id]; dbDel("t", id); renderBadge();
           if (S.sess === s) { leaveSession(); setView("t"); } else refreshAll();
