@@ -1,7 +1,7 @@
-// 数学の大問を〔1〕〔2〕ごとに解く（src/parts.js と、src/ink-keep.js の〔 〕のページの決まり）。2026-12-30
+// 数学の大問を〔1〕〔2〕ごとに解く（src/bubun.js と、src/ink-keep.js の〔 〕のページの決まり）。2026-12-30
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { PARTS, partsOf, partOf, partLabel, archTags } from '../src/parts.js';
+import { PARTS, partsOf, partOf, partLabel, archTags } from '../src/bubun.js';
 import { pickInk, omitInk, joinPP, coverPP, restPP, mergeInk } from '../src/ink-keep.js';
 
 const dai = (eid, n, nq, p0, np) => ({ n, qs: Array.from({ length: nq }, (_, i) => `${eid}-${n}-${i + 1}`), pages: Array.from({ length: np }, (_, i) => p0 + i) });

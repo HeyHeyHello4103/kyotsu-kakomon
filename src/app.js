@@ -8,7 +8,7 @@
   共通テスト過去問演習（物理・化学）
   ・通し演習：2022〜2026年の共通テスト（本試・追試）は、60分で1回分を通して解く。得点表には大問ごとの得点を出す。
   ・設問別：2021年以前（共通テスト第1・第2日程、センター試験 2002〜2020年）を1問ずつ解く。分野と種類（知識・計算・考察。理科・社会だけ）で絞り込める（どちらも「すべて ▾」の窓で複数選べる）。
-  ・数学の大問は〔1〕〔2〕ごとにも解ける（2026-12-30 から。訂正報告「〔1〕集合と命題と〔2〕を分けられていない」、尾田さんがカードで選んだ）：区切りは src/parts.js。
+  ・数学の大問は〔1〕〔2〕ごとにも解ける（2026-12-30 から。訂正報告「〔1〕集合と命題と〔2〕を分けられていない」、尾田さんがカードで選んだ）：区切りは src/bubun.js。
     解く画面の「〔1〕〔2〕ぜんぶ」で切り替え（URL は #b-回-大問.〔 〕の番号）、分野で絞り込んで一部の〔 〕だけが当てはまる大問は、一覧のマスがその〔 〕の分の点になり、押すとその〔 〕を開く。
     記録と書き込みのキーは大問のまま。〔 〕を解き直すと、回数は大問の回数＋1、しまう書き込みはその〔 〕のページだけ（startHold の pp）。
   ・通しの回も設問別・大問別で解ける（2026-12-09 から。ユーザーの希望）：1問ずつ解く科目（物理・化学・生物・日本史・公共，倫理）の通しの回には qd:1（isD）、
@@ -126,7 +126,7 @@ import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { inkFits } from "./ink-size.js";
 import { BASE_NONE, joinInk, joinVer, mergeInk, minusInk, pickInk, omitInk, joinPP, coverPP, restPP } from "./ink-keep.js";
-import { partsOf, partLabel, archTags } from "./parts.js";
+import { partsOf, partLabel, archTags } from "./bubun.js";
 import { addDays } from "./dates.ts";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
@@ -813,6 +813,7 @@ export function startApp(env){
         var ar = v ? cleanInk(v) : {}, rest = mine;
         if (inkCount(ar) && (+v.upd || 0) > j.pu) {   /* もうしまってある（途中で閉じた・別の端末でしまった）：今のキーにある残りは今の回の分 */
           rest = minusInk(mine, ar);
+          if (j.pp) { var free = omitInk(rest, Object.keys(ar)); rest = minusInk(rest, free); add = mergeInk(free, add); }   /* 〔 〕の番で、しまってある分にこの〔 〕のページが1つもない（別の端末が別の〔 〕を同じしるしでしまった）：そのページの分は同じところへしまう */
           if (!(i === 0 && h.nw) || !inkCount(rest)) { extra = mergeInk(extra, rest); return inkCount(minusInk(add, ar)) ? putAway(ak, mergeInk(ar, add), v) : true; }   /* しまってある分は消さずに足す */
           ak = archKey(key, "x" + b); v = null;   /* 通しを新しく解き始めたとき：残りは、消した通しのときの書き込み。前の結果の分には混ぜずに残す */
         }
@@ -855,13 +856,13 @@ export function startApp(env){
   function archBar(s){
     return s.arch ? '<div class="archbar"><span>' + (s.archN || s.arch) + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="tb" id="archBack">今の書き込みに戻る</button></div>' : "";
   }
-  /* 〔 〕ごとに解いているときの回数：その〔 〕の問の回数（前の回と今の回）が何種類あるか。大問の回数は〔 〕ごとに解くと飛ぶ（src/parts.js の archTags） */
+  /* 〔 〕ごとに解いているときの回数：その〔 〕の問の回数（前の回と今の回）が何種類あるか。大問の回数は〔 〕ごとに解くと飛ぶ（src/bubun.js の archTags） */
   function tryNo(d){
     if (!d.part) return bTry(d);
     var as = {}; d.qs.forEach(function(id){ var r = S.rec[id]; as[r ? r.a : 1] = 1; if (r) r.hist.forEach(function(x){ as[x.a] = 1; }); });
     return Math.max(1, Object.keys(as).length);
   }
-  /* 〔 〕ごとに解いているときの「前の書き込み」：しるし（src/parts.js の archTags）のうち、その〔 〕のページをしまったもの。
+  /* 〔 〕ごとに解いているときの「前の書き込み」：しるし（src/bubun.js の archTags）のうち、その〔 〕のページをしまったもの。
      そのとき解き直した問にこの〔 〕の問がある・2つ以上の〔 〕にまたがる（大問の全部を解き直した）・〔 〕ごとに解けるようになる前に答え合わせした、のどれか。
      1回目から数え直し、新しい順に6つまで */
   var PART_DAY = "2026-12-30";
@@ -1494,7 +1495,7 @@ export function startApp(env){
 
   /* ---------- 設問別（2021年以前） ---------- */
   function daiOf(eid, n){ var e = S.EX[eid]; return e ? e.dai.filter(function(x){ return x.n === n; })[0] : null; }
-  /* 数学の大問の〔1〕〔2〕…（src/parts.js。2026-12-30 尾田さんがカードで選んだ）。〔 〕がなければ null */
+  /* 数学の大問の〔1〕〔2〕…（src/bubun.js。2026-12-30 尾田さんがカードで選んだ）。〔 〕がなければ null */
   function partsD(eid, d){ return d ? partsOf(eid, d) : null; }
   /* 大問別で今解いている範囲：s.part（1から）があれば、その〔 〕だけを1つの大問のように扱う（問 qs・ページ pages・配点 pts）。
      記録と書き込みのキーは大問のまま（b-回-大問）。full は大問そのもの。〔 〕がなければ大問そのもの */
