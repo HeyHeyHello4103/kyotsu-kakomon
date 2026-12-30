@@ -14,6 +14,8 @@
     b のない控えは、この決まりより前のもの・入りきらずこの端末だけに残したもの（今までどおり upd の新しいほうを使う）。
   解き直しの控え（ktx:inkh:キー）{ tag, pu, pages, upd } … 前の書き込みを「キー~tag」へしまい終わるまで、新しく書いた分をここに置く。
     pu：解き直しを始める前の記録の時刻（しまった先に、これより新しいものがあれば、もうしまってある）。
+    pp：しまうページ（〔1〕〔2〕ごとに解いたとき。ないときは全部のページ。2026-12-30）。
+    more：しまい終わる前に、別の〔 〕も解き直しを始めたときの分 [{ tag, pu, pp, add }]。順にしまう。add は、そのときまでに書いた分のうち、そこへしまう線。
 */
 export const BASE_NONE = -1;
 
@@ -70,4 +72,45 @@ export function joinInk(L, R) {
   if (R.v && L.v ? hasVer(R.v, L.v) : ru === lu) return useR();
   if (R.v && L.v ? hasVer(L.v, R.v) : ru <= +L.b) return useL();
   return { pages: mergeInk(R.pages, L.pages), upd: Math.max(lu, ru), v, mine: true };
+}
+
+/*
+  〔1〕〔2〕ごとに解く（2026-12-30。src/parts.js）。大問の書き込みは〔 〕に分けても同じキー（b-回-大問）に入れたまま、
+  〔 〕を解き直すときは、その〔 〕のページの書き込みだけをしまう。pp はページの一覧（null は大問の全部のページ）。
+*/
+const inPP = (pp) => {
+  const s = new Set((pp || []).map(String));
+  return (k) => s.has(String(k));
+};
+/** 書き込みのうち、ページ pp の分（pp が null なら全部） */
+export function pickInk(pages, pp) {
+  if (pp == null) return mergeInk(pages, {});
+  const has = inPP(pp), o = {};
+  for (const k of Object.keys(pages || {})) if (has(k)) o[k] = pages[k].slice();
+  return o;
+}
+/** 書き込みのうち、ページ pp 以外の分（pp が null なら空） */
+export function omitInk(pages, pp) {
+  if (pp == null) return {};
+  const has = inPP(pp), o = {};
+  for (const k of Object.keys(pages || {})) if (!has(k)) o[k] = pages[k].slice();
+  return o;
+}
+/** ページの一覧 pps（null は全部）を合わせたもの */
+export function joinPP(pps) {
+  if (pps.some((p) => p == null)) return null;
+  return Array.from(new Set(pps.flat().map(Number))).sort((a, b) => a - b);
+}
+/** ページ pp が、ページの一覧 pps（null は全部）のどれかにすべて入っているか */
+export function coverPP(pps, pp) {
+  const all = joinPP(pps);
+  if (all == null) return true;
+  if (pp == null) return false;
+  const has = inPP(all);
+  return pp.every(has);
+}
+/** ページ pp（null なら all）から、ページの一覧 pps に入っているページを除いたもの */
+export function restPP(pps, pp, all) {
+  const has = inPP(joinPP(pps) || []);
+  return (pp == null ? all : pp).map(Number).filter((p) => !has(p));
 }

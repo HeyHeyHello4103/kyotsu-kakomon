@@ -111,7 +111,7 @@ describe('src/app.js での使い方', () => {
     expect(body('saveHold')).toContain('cpSet("ktx:inkh:" + hd.key');
   });
   it('しまう先に別の書き込みがあれば、上書きする前に別の名前で残す（記録を消したあとの解き直し）', () => {
-    expect(body('settleHold')).toContain('putAway(ak, rest, v)');
+    expect(body('settleHold')).toContain('putAway(ak, put, v)');   /* put：しまう分（〔 〕ごとに解いたときに前の前の回に書いた分 add も合わせる。2026-12-30） */
     expect(body('stashInk')).toContain('putAway(archKey(key, tag), pages, old)');
     const f = body('putAway');
     expect(f.indexOf('keepInk(archKey(ak, "x" + (+old.upd || 0)), had)')).toBeGreaterThan(0);

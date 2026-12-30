@@ -8,6 +8,9 @@
   共通テスト過去問演習（物理・化学）
   ・通し演習：2022〜2026年の共通テスト（本試・追試）は、60分で1回分を通して解く。得点表には大問ごとの得点を出す。
   ・設問別：2021年以前（共通テスト第1・第2日程、センター試験 2002〜2020年）を1問ずつ解く。分野と種類（知識・計算・考察。理科・社会だけ）で絞り込める（どちらも「すべて ▾」の窓で複数選べる）。
+  ・数学の大問は〔1〕〔2〕ごとにも解ける（2026-12-30 から。訂正報告「〔1〕集合と命題と〔2〕を分けられていない」、尾田さんがカードで選んだ）：区切りは src/parts.js。
+    解く画面の「〔1〕〔2〕ぜんぶ」で切り替え（URL は #b-回-大問.〔 〕の番号）、分野で絞り込んで一部の〔 〕だけが当てはまる大問は、一覧のマスがその〔 〕の分の点になり、押すとその〔 〕を開く。
+    記録と書き込みのキーは大問のまま。〔 〕を解き直すと、回数は大問の回数＋1、しまう書き込みはその〔 〕のページだけ（startHold の pp）。
   ・通しの回も設問別・大問別で解ける（2026-12-09 から。ユーザーの希望）：1問ずつ解く科目（物理・化学・生物・日本史・公共，倫理）の通しの回には qd:1（isD）、
     大問ずつ解く科目（国語・英語・リスニング・数学・情報・公共，政治・経済）の通しの回には bd:1（isB）。通し演習はそのまま残り、記録も別
     （通しは t・dr、設問別・大問別は q。書き込みのキーも t-… と q-…・b-… で分かれる）。問ごとの最新の結果は、通しと設問別・大問別の新しい方（latestOf）。
@@ -122,7 +125,8 @@ import { packText, pickPages, fileStem } from "./ai-pack.js";
 import { buildHomeSum } from "./home-sum.js";
 import { kvSplit, kvShow, inkRight } from "./kv.js";
 import { inkFits } from "./ink-size.js";
-import { BASE_NONE, joinInk, joinVer, mergeInk, minusInk } from "./ink-keep.js";
+import { BASE_NONE, joinInk, joinVer, mergeInk, minusInk, pickInk, omitInk, joinPP, coverPP, restPP } from "./ink-keep.js";
+import { partsOf, partLabel, archTags } from "./parts.js";
 import { addDays } from "./dates.ts";
 import { studyDay, readTodayKy, todayRows, fmtMins, pickSum, kyotsuBrowse, kyotsuEntry, kyYearGroups, kyCatGroups, yearState, pickText, minsDigits, minsOk, todayAdd, todaySetMins, todayRemove, readOffer, kyOfferRows, kyOfferQuota, todayDecide, kyOwnRows, todayDecideKy, readKyOffer, kyOwnState } from "./today.js";
 
@@ -658,7 +662,7 @@ export function startApp(env){
     if (S.inkDirty && S.inkKey && S.inkKey !== key) flushInk();   /* 前の書き込みの保存待ちの分を、切り替える前に保存する */
     var h = S.sess && hGet(key);
     stopInkT(); S.inkKey = h ? null : key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; S.inkOk = false; S.inkB = BASE_NONE; S.inkV = null;
-    if (h) { S.ink = cleanInk(h); drawAll(false); S.sess.hold = { key:key, tag:h.tag, pu:h.pu, nw:h.nw }; settleHold(key); return; }   /* 前回の書き込みをまだしまえていない：今の回に書いた分は解き直しの控えにある */
+    if (h) { S.ink = cleanInk(h); drawAll(false); S.sess.hold = holdOf(key, h); settleHold(key); return; }   /* 前回の書き込みをまだしまえていない：今の回に書いた分は解き直しの控えにある */
     var L = inkCopy(key);
     if (L) { if (L !== cpGet("ktx:ink:" + key)) cpSet("ktx:ink:" + key, L); S.ink = cleanInk(L); S.inkB = L.b == null ? +L.upd || 0 : +L.b; S.inkV = L.v || null; }   /* 本体が消えていたら ktxbk から戻す */
     drawAll(false);
@@ -730,7 +734,7 @@ export function startApp(env){
      白紙で開いたときは、大問の一部の問が解き直しに入っていればその問だけ（s.whole で大問の全部）。
      解き直しの途中（答え合わせ済みの問とまだの問がある）は、まだの問だけ。ほかは大問の全部 */
   function bCur(s){
-    var qs = daiOf(s.eid, s.d).qs;
+    var qs = sD(s).qs;   /* 〔 〕ごとに解いているときは、その〔 〕の問だけ */
     if (s.fresh) return (!s.whole && bOnly(qs)) || qs;
     return redoLeft(qs, getRec, function(id){ return qScore(S.Q[id], {}).max > 0; }) || qs;
   }
@@ -739,7 +743,7 @@ export function startApp(env){
     if (!s.fresh) return "";
     var h = null;   /* 前回＝今の回に解く問のうち、いちばん新しい結果（大問別で解き直しの問だけ解いた回のあとも、その日を出す） */
     sessIds(s).forEach(function(id){ var r = S.rec[id], y = r && r.hist.length ? r.hist[r.hist.length - 1] : null; if (y && (!h || (y.d || "") > (h.d || ""))) h = y; });
-    var wb = s.type === "b" && bOnly(daiOf(s.eid, s.d).qs) ? '<button type="button" class="tb" data-whole="' + (s.whole ? 0 : 1) + '">' + (s.whole ? "解き直しの問だけ" : "大問ぜんぶ解く") + "</button>" : "";   /* 大問の一部だけ解き直しのとき：解き直しの問だけ ⇔ 大問ぜんぶ */
+    var wb = s.type === "b" && bOnly(sD(s).qs) ? '<button type="button" class="tb" data-whole="' + (s.whole ? 0 : 1) + '">' + (s.whole ? "解き直しの問だけ" : (s.part ? partLabel(s.part) : "大問") + "ぜんぶ解く") + "</button>" : "";   /* 大問の一部だけ解き直しのとき：解き直しの問だけ ⇔ 大問ぜんぶ */
     return '<div class="archbar" id="freshBar"><span>前回' + (h && h.d ? "（" + md(h.d) + (h.src === "t" ? " 通し" : "") + "）" : "") + "の答えと書き込みは隠しています</span>" +
       '<span class="abtns"><button type="button" class="tb" id="gSee">前回の結果を見る</button>' + wb + "</span></div>";
   }
@@ -747,9 +751,9 @@ export function startApp(env){
     var s = S.sess; if (!s || !s.fresh || (s.type !== "d" && s.type !== "b")) return;
     var key = inkKeyOf(s), tag = s.type === "d" ? ensureRec(s.qid).a : bTry(daiOf(s.eid, s.d)), ids = sessIds(s), pu = recUpd(ids);
     s.fresh = false;
-    newTry(ids, tag);   /* 大問別は大問の回数＋1にそろえる（解き直しの問だけ解くと、問ごとの回数がずれるため） */
+    newTry(ids, tag);   /* 大問別は大問の回数＋1にそろえる（解き直しの問だけ解くと、問ごとの回数がずれるため。〔 〕ごとに解くときも大問の回数） */
     if (s.tm) { var hr = ensureRec(s.tm.hid); hr.el = s.tm.el; s.tm.kept = s.tm.el; }   /* 時間は開いたときから数える */
-    startHold(s, key, tag, pu);
+    startHold(s, key, tag, pu, 0, holdPP(s));
     var fb = $("freshBar"); if (fb) fb.remove();
     if (s.type === "d") renderQHead(); else renderBHead();
     renderBadge(); timerShow();
@@ -759,39 +763,68 @@ export function startApp(env){
      控えはこの端末に残るので、電波がないまま閉じても、次に開いたとき（inkSync）に続きからしまう。
      pu：解き直しを始める前の記録の時刻、nw：通しを新しく解き始めた（src/ink-keep.js）。画面の S.ink は、はじめの1本のほかは白紙にしてから呼ぶ */
   function hGet(key){ return cpGet("ktx:inkh:" + key); }
-  function startHold(s, key, tag, pu, nw){
-    var h = hGet(key);
-    if (h && String(h.tag) === String(tag)) { S.ink = mergeInk(cleanInk(h), S.ink); drawAll(false); }   /* しまい終わらないうちに同じ回を開き直した */
+  /* しまう番の一覧：はじめの番（tag・pu・pp）と、そのあとに足した番（more。〔 〕ごとに解いたとき。src/ink-keep.js の説明）。pp が null なら全部のページ */
+  function holdJobs(h){ return [{ tag:h.tag, pu:h.pu, pp:Array.isArray(h.pp) ? h.pp : null }].concat(Array.isArray(h.more) ? h.more.filter(function(j){ return j && j.tag != null; }) : []); }
+  function holdOf(key, h){ return { key:key, tag:h.tag, pu:h.pu, nw:h.nw, pp:Array.isArray(h.pp) ? h.pp : null, more:Array.isArray(h.more) ? h.more.slice() : [] }; }
+  /* pp：しまうページ（〔 〕ごとに解いているときは、その〔 〕のページ。null は全部） */
+  function startHold(s, key, tag, pu, nw, pp){
+    var h = hGet(key), more = h && Array.isArray(h.more) ? h.more.slice() : [];
+    pp = pp || null;
+    if (h && holdJobs(h).some(function(j){ return String(j.tag) === String(tag); })) { S.ink = mergeInk(cleanInk(h), S.ink); drawAll(false); }   /* しまい終わらないうちに同じ回を開き直した */
     else if (h) {   /* 前の前の回をまだしまえていない：前回に書いた分は控えにあるので、そこからしまう */
-      var pg = cleanInk(h), ak = archKey(key, tag);
-      if (inkCount(pg)) { inkMine[ak] = 1; cpSet("ktx:ink:" + ak, Object.assign(inkBody(pg, null, BASE_NONE), { u:1 })); sendInk(ak); }
+      var pg = cleanInk(h), ak = archKey(key, tag), mv = pickInk(pg, pp), pps = holdJobs(h).map(function(j){ return j.pp; });
+      if (coverPP(pps, pp)) addInk(ak, mv);   /* 今のキーのそのページの分は、前の番でしまう。控えのそのページの分だけを、ここでしまう */
+      else more.push({ tag:tag, pu:pu, pp:restPP(pps, pp, s.type === "b" ? daiOf(s.eid, s.d).pages : []), add:mv });   /* まだしまう番のないページがある（〔 〕ごとに解いた）：あとで、そのページの分といっしょにしまう */
+      S.ink = mergeInk(omitInk(pg, pp), S.ink);   /* ほかの〔 〕のページに書いた分は、そのまま今の回の分として控えに残す */
     }
     stopInkT(); S.inkKey = null; S.inkOk = false;
-    s.hold = { key:key, tag:h ? h.tag : tag, pu:h ? h.pu : pu, nw:h ? h.nw : nw ? 1 : 0 };
+    s.hold = h ? holdOf(key, h) : { key:key, tag:tag, pu:pu, nw:nw ? 1 : 0, pp:pp, more:[] };
+    s.hold.more = more;
     saveHold(s); settleHold(key);
   }
   function saveHold(s){
-    var hd = s.hold; S.inkDirty = false;
-    if (!cpSet("ktx:inkh:" + hd.key, { tag:hd.tag, pu:hd.pu, nw:hd.nw, pages:s.arch ? {} : S.ink, upd:Date.now() })) saveWarn("ink", INK_YET);
+    var hd = s.hold, o = { tag:hd.tag, pu:hd.pu, nw:hd.nw, pages:s.arch ? {} : S.ink, upd:Date.now() }; S.inkDirty = false;
+    if (hd.pp) o.pp = hd.pp;
+    if (hd.more && hd.more.length) o.more = hd.more;
+    if (!cpSet("ktx:inkh:" + hd.key, o)) saveWarn("ink", INK_YET);
+  }
+  /* 書き込み pages を ak に足す（ak にある線は消さない）。保存先へは控えから送り、保存先の分と合わせてから書く（版 v を付けないので、joinInk はいつも両方の線を残す）。
+     控えを書けたら true */
+  function addInk(ak, pages){
+    if (!inkCount(pages)) return true;
+    var c = inkCopy(ak), all = mergeInk(c ? cleanInk(c) : {}, pages);
+    if (S.mode !== "db" || !S.db) return inkLocal(ak, { pages:all, upd:Date.now() });
+    inkMine[ak] = 1;
+    var ok = cpSet("ktx:ink:" + ak, { pages:all, upd:Date.now(), v:null, b:BASE_NONE, u:1 });
+    sendInk(ak);
+    return ok;
   }
   var holdFly = {};
   function settleHold(key){
-    var h = hGet(key), old = {}, b = BASE_NONE, ver = null; if (!h) return Promise.resolve(true);
+    var h = hGet(key), old = {}, b = BASE_NONE, ver = null, extra = {}; if (!h) return Promise.resolve(true);
     if (holdFly[key]) return holdFly[key];
-    var ak = archKey(key, h.tag), slow = saveSlow("ink", INK_HERE);
-    return holdFly[key] = readInk(key, true).then(function(v){
+    var jobs = holdJobs(h), slow = saveSlow("ink", INK_HERE);
+    var read = readInk(key, true);   /* 今のキー → しまう先の順に読む（ほかのタブがしまい終わったあとの新しい書き込みを、前の書き込みとしてしまわないように） */
+    /* しまう番を1つずつ：今のキーの、その番のページの分（mine）を archKey(key, tag) へ。〔 〕ごとに解いていなければ番は1つで、全部のページ */
+    var step = function(i){
+      if (i >= jobs.length) return true;
+      var j = jobs[i], ak = archKey(key, j.tag), mine = pickInk(old, j.pp), add = j.add ? cleanInk({ pages:j.add }) : {};   /* add：前の前の回に控えへ書いた分（同じところへしまう） */
+      return readInk(ak, true).then(function(v){
+        var ar = v ? cleanInk(v) : {}, rest = mine;
+        if (inkCount(ar) && (+v.upd || 0) > j.pu) {   /* もうしまってある（途中で閉じた・別の端末でしまった）：今のキーにある残りは今の回の分 */
+          rest = minusInk(mine, ar);
+          if (!(i === 0 && h.nw) || !inkCount(rest)) { extra = mergeInk(extra, rest); return inkCount(minusInk(add, ar)) ? putAway(ak, mergeInk(ar, add), v) : true; }   /* しまってある分は消さずに足す */
+          ak = archKey(key, "x" + b); v = null;   /* 通しを新しく解き始めたとき：残りは、消した通しのときの書き込み。前の結果の分には混ぜずに残す */
+        }
+        var put = mergeInk(rest, add);
+        return inkCount(put) ? putAway(ak, put, v) : true;
+      }).then(function(ok){ return ok ? step(i + 1) : false; });
+    };
+    return holdFly[key] = read.then(function(v){
       if (v) { old = cleanInk(v); b = +v.upd || 0; ver = v.v; }
-      return readInk(ak, true);   /* 今のキー → しまう先の順に読む（ほかのタブがしまい終わったあとの新しい書き込みを、前の書き込みとしてしまわないように） */
-    }).then(function(v){
-      var ar = v ? cleanInk(v) : {}, rest = old;
-      if (inkCount(ar) && (+v.upd || 0) > h.pu) {   /* もうしまってある（途中で閉じた・別の端末でしまった）：今のキーにある残りは今の回の分 */
-        rest = minusInk(old, ar);
-        if (!h.nw || !inkCount(rest)) { endHold(key, b, ver, rest); return true; }
-        ak = archKey(key, "x" + b); v = null;   /* 通しを新しく解き始めたとき：残りは、消した通しのときの書き込み。前の結果の分には混ぜずに残す */
-      }
-      if (!inkCount(rest)) { endHold(key, b, ver, {}); return true; }
-      return putAway(ak, rest, v).then(function(ok){ if (ok) endHold(key, b, ver, {}); return ok; });
-    }).catch(function(){ return false; }).then(function(ok){
+      extra = omitInk(old, joinPP(jobs.map(function(j){ return j.pp; })));   /* しまわないページ（ほかの〔 〕）の分は今のキーに残す */
+      return step(0);
+    }).then(function(ok){ if (ok) endHold(key, b, ver, extra); return ok; }).catch(function(){ return false; }).then(function(ok){
       clearTimeout(slow); delete holdFly[key];
       if (ok) saveOk("ink"); else { saveWarn("ink", S.mode !== "db" ? "書き込みを保存できませんでした" : inkMem["ktx:inkh:" + key] ? INK_YET : INK_HERE); inkLater(); }
       return ok;
@@ -815,24 +848,44 @@ export function startApp(env){
     return o.sort(function(x, y){ return y - x; }).slice(0, 6);
   }
   /* 結果の欄：前の回の書き込みを開くボタン */
-  function archBtns(tags){
+  function archBtns(tags){   /* tags はしるし（そのまま「N回目」）か { tag, n }（〔 〕ごとに解いているとき。n 回目） */
     if (!tags.length) return "";
-    return '<p class="mline archl">前の書き込み：' + tags.map(function(t){ return '<button type="button" class="tb" data-arch="' + t + '">' + t + "回目</button>"; }).join("") + "</p>";
+    return '<p class="mline archl">前の書き込み：' + tags.map(function(t){ var o = typeof t === "object" ? t : { tag:t, n:t }; return '<button type="button" class="tb" data-arch="' + o.tag + '" data-n="' + o.n + '">' + o.n + "回目</button>"; }).join("") + "</p>";
   }
   function archBar(s){
-    return s.arch ? '<div class="archbar"><span>' + s.arch + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="tb" id="archBack">今の書き込みに戻る</button></div>' : "";
+    return s.arch ? '<div class="archbar"><span>' + (s.archN || s.arch) + '回目の書き込みを表示中（読むだけ）</span><button type="button" class="tb" id="archBack">今の書き込みに戻る</button></div>' : "";
+  }
+  /* 〔 〕ごとに解いているときの回数：その〔 〕の問の回数（前の回と今の回）が何種類あるか。大問の回数は〔 〕ごとに解くと飛ぶ（src/parts.js の archTags） */
+  function tryNo(d){
+    if (!d.part) return bTry(d);
+    var as = {}; d.qs.forEach(function(id){ var r = S.rec[id]; as[r ? r.a : 1] = 1; if (r) r.hist.forEach(function(x){ as[x.a] = 1; }); });
+    return Math.max(1, Object.keys(as).length);
+  }
+  /* 〔 〕ごとに解いているときの「前の書き込み」：しるし（src/parts.js の archTags）のうち、その〔 〕のページをしまったもの。
+     そのとき解き直した問にこの〔 〕の問がある・2つ以上の〔 〕にまたがる（大問の全部を解き直した）・〔 〕ごとに解けるようになる前に答え合わせした、のどれか。
+     1回目から数え直し、新しい順に6つまで */
+  var PART_DAY = "2026-12-30";
+  function partArch(d){
+    var full = d.full, cur = bTry(full), mine = {}; d.qs.forEach(function(id){ mine[id] = 1; });
+    var tags = archTags(full.qs, getRec).filter(function(x){
+      if (x.tag >= cur) return false;
+      var ks = {}; x.ids.forEach(function(id){ ks[partIx(S.Q[id])] = 1; });
+      var old = x.ids.some(function(id){ var r = S.rec[id], h = r && r.hist.filter(function(y){ return y.a === x.tag + 1; })[0]; return !!h && !!h.d && h.d < PART_DAY; });
+      return x.ids.some(function(id){ return mine[id]; }) || Object.keys(ks).length > 1 || old;
+    }).map(function(x, i){ return { tag:x.tag, n:i + 1 }; });
+    return tags.reverse().slice(0, 6);
   }
   /* 白紙から解き直す（設問別・大問別）。前回の書き込みは freshStart と同じくしまう（startHold） */
   function redoNow(){
     var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b")) return;
-    var d = daiOf(s.eid, s.d), key = inkKeyOf(s), ids = s.type === "d" ? [s.qid] : d.qs;
+    var d = daiOf(s.eid, s.d), key = inkKeyOf(s), ids = s.type === "d" ? [s.qid] : sD(s).qs;   /* 〔 〕ごとに解いているときは、その〔 〕の問だけ */
     var tag = s.type === "d" ? ensureRec(s.qid).a : bTry(d), pu = recUpd(ids);
     noInk();   /* 書き途中の分を保存してから白紙に */
     newTry(ids, tag);
     s.fresh = false; s.locked = false; s.arch = null;
     if (s.type === "b") tmStart();   /* 大問の全部を解くので、時間を持つ問と目安を決め直す */
     tmReset();
-    startHold(s, key, tag, pu);
+    startHold(s, key, tag, pu, 0, holdPP(s));
     if (s.type === "d") { renderQHead(); renderDrawer(true); scrollToQ(s.qid, true); }
     else { renderBHead(); renderDrawer(true); $("drBody").scrollTop = 0; window.scrollTo(0, 0); }
     settleHold(key).then(function(ok){ if (ok && S.sess === s && !s.att) setStatus("前回（" + tag + "回目）の書き込みはしまいました"); });
@@ -1441,6 +1494,21 @@ export function startApp(env){
 
   /* ---------- 設問別（2021年以前） ---------- */
   function daiOf(eid, n){ var e = S.EX[eid]; return e ? e.dai.filter(function(x){ return x.n === n; })[0] : null; }
+  /* 数学の大問の〔1〕〔2〕…（src/parts.js。2026-12-30 尾田さんがカードで選んだ）。〔 〕がなければ null */
+  function partsD(eid, d){ return d ? partsOf(eid, d) : null; }
+  /* 大問別で今解いている範囲：s.part（1から）があれば、その〔 〕だけを1つの大問のように扱う（問 qs・ページ pages・配点 pts）。
+     記録と書き込みのキーは大問のまま（b-回-大問）。full は大問そのもの。〔 〕がなければ大問そのもの */
+  function sD(s){
+    var d = daiOf(s.eid, s.d); if (!d || !s.part) return d;
+    var p = (partsD(s.eid, d) || [])[s.part - 1]; if (!p) return d;
+    return { n:d.n, nm:d.nm, src:d.src, sel:d.sel, qs:p.qs, pages:p.pages, pts:p.qs.reduce(function(t, id){ return t + qScore(S.Q[id], {}).max; }, 0), part:p.k, full:d };
+  }
+  function partIx(q){ var ps = partsD(q.e, daiOf(q.e, q.d)), p = ps && ps.filter(function(x){ return x.qs.indexOf(q.id) >= 0; })[0]; return p ? p.k : 0; }
+  function holdPP(s){ var d = s.type === "b" ? sD(s) : null; return d && d.part ? d.pages.slice() : null; }   /* 解き直しでしまうページ（〔 〕ごとに解いているときは、その〔 〕のページだけ） */
+  function dName(e, d){ return daiName(e, d.n) + (d.part ? partLabel(d.part) : ""); }
+  /* 大問別の画面のキー（URL の #b-… と一覧のボタン）：回-大問、〔 〕のときは 回-大問.〔 〕の番号 */
+  function bKey(eid, n, k){ return eid + "-" + n + (k ? "." + k : ""); }
+  function parseBKey(key){ var m = /^(.+)-(\d+)(?:\.(\d+))?$/.exec(key || ""); return m ? { eid:m[1], n:+m[2], k:m[3] ? +m[3] : 0 } : null; }
   function isB(e){ return !!e && (e.mode === "b" || !!e.bd); }   /* 大問別で解ける回：b（国語・英語・数学の2021年以前）と、通しの回で bd:1 のもの（国語・英語・数学・リスニング・情報の通しの回） */
   function isD(e){ return !!e && (e.mode === "d" || (!!e.qd && !isB(e))); }   /* 1問ずつ解ける回：d（物理・化学などの設問別）と、通しの回で qd:1 のもの（物理・化学・生物・日本史・公共，倫理の通しの回） */
   function isDrill(e){ return !!e && (isD(e) || isB(e)); }   /* d：物理・化学の設問別、b：国語などの大問別 */
@@ -1511,7 +1579,7 @@ export function startApp(env){
   }
   function runPos(){
     var s = S.sess, L = S.run && S.run.list; if (!s || !L || (s.type !== "d" && s.type !== "b")) return -1;
-    function hit(it){ if (s.type === "d") return it.q === s.qid; var q = it.q ? S.Q[it.q] : null; return (q ? q.e + "-" + q.d : it.bd) === s.eid + "-" + s.d; }
+    function hit(it){ if (s.type === "d") return it.q === s.qid; var q = it.q ? S.Q[it.q] : null, k = q ? null : parseBKey(it.bd); return q ? q.e === s.eid && q.d === s.d : !!k && k.eid === s.eid && k.n === s.d; }   /* 行のキーは 回-大問（〔 〕を開く行は 回-大問.〔 〕の番号） */
     if (L[S.run.i] && hit(L[S.run.i])) return S.run.i;   /* 同じ大問に復習の問が2つあるときも、今の位置で数える */
     for (var i = 0; i < L.length; i++) if (hit(L[i])) return i;
     return -1;
@@ -1528,7 +1596,12 @@ export function startApp(env){
   });
   function openQ(qid){
     var q = S.Q[qid]; if (!q || recWait()) return;   /* 記録が届くまでは開かない（connect の上の recWait） */
-    if (isB(S.EX[q.e])) { if (S.sess && S.sess.type === "b" && S.sess.eid === q.e && S.sess.d === q.d) bFocus(qid, true); else openB(q.e, q.d, qid); return; }   /* 国語・数学などは大問ごと開く */
+    if (isB(S.EX[q.e])) {   /* 国語・数学などは大問ごと開く（〔 〕ごとに解いているときは、その問の〔 〕） */
+      var s0 = S.sess;
+      if (s0 && s0.type === "b" && s0.eid === q.e && s0.d === q.d && (!s0.part || sD(s0).qs.indexOf(qid) >= 0)) bFocus(qid, true);
+      else openB(q.e, q.d, qid, s0 && s0.type === "b" && s0.part ? partIx(q) : 0);
+      return;
+    }
     if (!isD(S.EX[q.e])) return;   /* 通しだけの回の問は1問ずつでは開かない（qd:1 の通しの回は開ける） */
     var e = S.EX[q.e], d = daiOf(q.e, q.d);
     leaveSession();
@@ -1569,7 +1642,7 @@ export function startApp(env){
   function oxRedo(id){
     var r = S.rec[id]; if (!r || !r.done || !r.sc || r.rsm) return;
     r.rs = nextRedo(r.sc.got, r.sc.max, today(), addDays, oxCount(r).x, r.rs); noteWr(r);
-    var s = S.sess, ids = s && s.type === "b" ? daiOf(s.eid, s.d).qs : s ? [s.qid] : [], rs = ids.map(function(x){ return rsOf(S.rec[x]); }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
+    var s = S.sess, ids = s && s.type === "b" ? sD(s).qs : s ? [s.qid] : [], rs = ids.map(function(x){ return rsOf(S.rec[x]); }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
     var f = $("rsf"); if (f) { f.hidden = !rs; f.textContent = rs ? "解き直し " + md(rs.due) + "〜" : ""; }
     var tb = $("toggleRs") || $("bRs"); if (tb) tb.textContent = rs ? "解き直しから外す" : "解き直しに入れる";
   }
@@ -1775,6 +1848,14 @@ export function startApp(env){
     if (S.subj !== "koku") { var ns = {}; ex.forEach(function(e){ e.dai.forEach(function(d){ ns[d.n] = 1; }); }); return Object.keys(ns).map(Number).sort(function(a, b){ return a - b; }).map(function(n){ return "第" + n + "問"; }); }
     return KCOLS_ALL.filter(function(c){ return ex.some(function(e){ return e.dai.some(function(d){ return d.nm === c; }); }); }); }
   function hitD(d){ return d.qs.some(hitQ); }
+  /* 一覧のマス（大問別）：〔 〕のある大問で、絞り込みに当てはまる〔 〕が一部だけなら、その〔 〕の分の点・満点・途中かを出し、押すとその〔 〕を開く
+     （2026-12-30。分野で絞り込んでも、関係ない〔2〕を解いたかどうかで色や「途中」が変わらないように）。当てはまる〔 〕が2つ以上なら最初の〔 〕を開く */
+  function cellD(e, d){
+    var ps = partsD(e.id, d), hit = ps ? ps.filter(function(p){ return p.qs.some(hitQ); }) : [];
+    if (!hit.length || hit.length === ps.length) return { d:d, key:bKey(e.id, d.n), lab:"" };
+    var qs = [].concat.apply([], hit.map(function(p){ return p.qs; }));
+    return { d:{ n:d.n, qs:qs, pts:qs.reduce(function(t, id){ return t + qScore(S.Q[id], {}).max; }, 0), full:d }, key:bKey(e.id, d.n, hit[0].k), lab:hit.map(function(p){ return partLabel(p.k); }).join("") };
+  }
   function renderDGridK(){
     S.RQ = null;
     var ex = drillExams(); KCOLS = kcolsOf(ex); var h = '<th scope="col">回</th>' + KCOLS.map(function(c){ return '<th scope="col">' + c + "</th>"; }).join("") + '<th scope="col">合計</th></tr></thead><tbody>', R = [];
@@ -1786,8 +1867,9 @@ export function startApp(env){
         var ids = d.qs.filter(hitQ);
         if (!ids.length) { cells += '<td><span class="cell off"></span></td>'; return; }
         any = true;
+        var cd = cellD(e, d); d = cd.d;   /* 絞り込みに当てはまる〔 〕が一部だけなら、その〔 〕の分 */
         var rvn = d.qs.filter(function(id){ return rqOf(id); }).length, sc = daiScore(d), rvc = revOn(), mid = daiMid(d, sc);
-        cells += '<td><button type="button" class="cell ' + daiCls(sc, mid, rvc) + '" data-bd="' + e.id + "-" + d.n + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + (mid ? "、途中" : "") + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + daiSub(d, sc, mid, rvc) + "</button></td>";
+        cells += '<td><button type="button" class="cell ' + daiCls(sc, mid, rvc) + '" data-bd="' + cd.key + '" aria-label="' + esc(exLabel(e) + " " + daiName(e, d.n) + cd.lab + (mid ? "、途中" : "") + (rvn ? "、類題で復習" : "") + (rvc ? " 残り" + ids.length + "問" : "")) + '">' + (rvn ? '<span class="rvmk">復習</span>' : "") + '<span class="n">' + (rvc ? revNum(ids.length) : (sc.n ? sc.got : "") + "<small>/" + d.pts + "</small>") + "</span>" + daiSub(d, sc, mid, rvc) + "</button></td>";
       });
       if (!any) return;
       R.push({ e:e, h:'<th scope="row"><span class="ylab"><b>' + esc(exLabel(e)) + "</b></span></th>" + cells + totalCell(e) });
@@ -1797,24 +1879,35 @@ export function startApp(env){
     $("dEmpty").hidden = R.length > 0;
   }
   /* 前・次の大問は一覧の並び（絞り込み中は当てはまる大問だけ） */
-  function bNav(){ var L = []; drillExams().forEach(function(e){ e.dai.forEach(function(d){ if (hitD(d) || (S.sess && S.sess.eid === e.id && S.sess.d === d.n)) L.push(e.id + "-" + d.n); }); }); return L; }
-  function bNeighbor(dir){ var rn = runAt(dir); if (rn !== undefined) return rn ? "run" : null; var L = bNav(), i = L.indexOf(S.sess.eid + "-" + S.sess.d), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
+  /* 〔 〕ごとに解いているときは、〔 〕ごとに進む（〔 〕のない大問は大問ごと） */
+  function bNav(){
+    var L = [], s = S.sess, byPart = !!(s && s.part);
+    drillExams().forEach(function(e){ e.dai.forEach(function(d){
+      var cur = !!s && s.eid === e.id && s.d === d.n, ps = byPart ? partsD(e.id, d) : null;
+      if (ps) ps.forEach(function(p){ if (p.qs.some(hitQ) || (cur && s.part === p.k)) L.push(bKey(e.id, d.n, p.k)); });
+      else if (hitD(d) || cur) L.push(bKey(e.id, d.n));
+    }); });
+    return L;
+  }
+  function bNeighbor(dir){ var rn = runAt(dir); if (rn !== undefined) return rn ? "run" : null; var L = bNav(), i = L.indexOf(bKey(S.sess.eid, S.sess.d, S.sess.part)), j = i + dir; return i >= 0 && j >= 0 && j < L.length ? L[j] : null; }
   function bStep(dir){ var k = bNeighbor(dir); if (k === "run") runGo(dir); else if (k) openBKey(k); }
-  function openBKey(key, qid){ var p = key.lastIndexOf("-"); openB(key.slice(0, p), +key.slice(p + 1), qid); }
-  function openB(eid, n, qid){
+  function openBKey(key, qid){ var k = parseBKey(key); if (k) openB(k.eid, k.n, qid, k.k); }
+  function openB(eid, n, qid, part){
     var e = S.EX[eid], d = daiOf(eid, n); if (!e || !d || !isB(e) || recWait()) return;
     leaveSession();
     if (e.s !== S.subj) setSubj(e.s, true);
-    S.sess = { type:"b", eid:eid, d:n, qid:qid || null };
+    var ps = part ? partsD(eid, d) : null;
+    S.sess = { type:"b", eid:eid, d:n, qid:qid || null, part:ps && ps[part - 1] ? part : 0 };   /* part：〔 〕ごとに解く（1から。0 は大問の全部） */
+    d = sD(S.sess);
     if (bDone(d)) S.sess.fresh = true;   /* 答え合わせ済み：前回を隠して白紙で出す（freshBar） */
     tmStart();
     kkLoad(eid);
     setView("y", true);
     renderBHead();
     var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, x:x.x, est:x.est, t:qLab(x) }; });
-    buildPaper(eid, d.pages, marks); if (S.sess.fresh) noInk(); else loadInk("b-" + eid + "-" + n); auUpdate();
+    buildPaper(eid, d.pages, marks); if (S.sess.fresh) noInk(); else loadInk("b-" + eid + "-" + n); auUpdate();   /* 〔 〕ごとに解くときは、その〔 〕のページだけ並べる（書き込みのキーは大問のまま） */
     renderDrawer(true); $("drBody").scrollTop = 0;
-    setHash("b-" + eid + "-" + n);
+    setHash("b-" + bKey(eid, n, S.sess.part));
     requestAnimationFrame(function(){ if (qid) bFocus(qid, false); else if (!S.hz) window.scrollTo(0, 0); });
   }
   /* 設問に合わせる：冊子をその設問の位置へ、マークの欄をその設問の区切りへ */
@@ -1837,10 +1930,18 @@ export function startApp(env){
       }).join("") + "</div>";
     }).join("") + QLEG + "</div>";
   }
+  /* 〔1〕〔2〕ごとに解く切り替え（数学の〔 〕のある大問だけ。2026-12-30） */
+  function partSeg(s, ps){
+    return '<div class="pseg"><span class="seg" role="group" aria-label="〔 〕ごとに解く">' + ps.map(function(p){
+      var tg = {}; p.qs.forEach(function(id){ S.Q[id].t.forEach(function(t){ tg[fname(t)] = 1; }); });
+      return '<button type="button" data-part="' + p.k + '" aria-pressed="' + (s.part === p.k) + '" title="' + esc(Object.keys(tg).join("・")) + '">' + partLabel(p.k) + "</button>";
+    }).join("") + '<button type="button" data-part="0" aria-pressed="' + !s.part + '">ぜんぶ</button></span></div>';
+  }
   function renderBHead(){
-    var s = S.sess, e = S.EX[s.eid], d = daiOf(s.eid, s.d);
+    var s = S.sess, e = S.EX[s.eid], d = sD(s), ps = partsD(s.eid, d.full || d);
     var h = '<div class="eyebrow">' + esc(exFull(e)) + "</div>";
-    h += "<h2>" + esc(daiName(e, d.n)) + '<span class="mline">　' + d.pts + "点" + (d.src ? "　" + esc(d.src) : "") + "</span></h2>";
+    h += "<h2>" + esc(dName(e, d)) + '<span class="mline">　' + d.pts + "点" + (d.src ? "　" + esc(d.src) : "") + "</span></h2>";
+    if (ps) h += partSeg(s, ps);
     var tg = {}; d.qs.forEach(function(id){ S.Q[id].t.forEach(function(t){ tg[t] = 1; }); });
     h += '<div class="tags">' + Object.keys(tg).map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + "</div>";
     S.RQ = null;
@@ -1849,7 +1950,7 @@ export function startApp(env){
     h += chipsHtmlB(e, d);
     $("qhead").innerHTML = h;
     var pv = bNeighbor(-1), nx = bNeighbor(1);
-    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "← 前の問" : "← 前の大問") + '</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問 →" : "次の大問 →") + "</button>" + runLabel();
+    $("navg").innerHTML = '<button type="button" class="tb" id="dBack">← 一覧</button><button type="button" class="tb" id="bPrev"' + (pv ? "" : " disabled") + '>' + (runPos() >= 0 ? "← 前の問" : s.part ? "← 前へ" : "← 前の大問") + '</button><button type="button" class="tb" id="bNext"' + (nx ? "" : " disabled") + ">" + (runPos() >= 0 ? "次の問 →" : s.part ? "次へ →" : "次の大問 →") + "</button>" + runLabel();
   }
   function bHistLine(d){
     var by = {}, nq = d.qs.filter(function(id){ return qScore(S.Q[id], {}).max > 0; }).length;
@@ -1858,12 +1959,12 @@ export function startApp(env){
     return ks.map(function(k){ return md(by[k].d) + (by[k].t ? " 通し " : " ") + by[k].got + "/" + by[k].max + (by[k].n < nq ? "（" + by[k].n + "問）" : ""); }).join("　");   /* 解き直しの問だけ解いた回は問の数も */
   }
   function renderDrawerB(){
-    var s = S.sess, e = S.EX[s.eid], d = daiOf(s.eid, s.d), done = bDone(d) && !s.fresh, a = bTry(d) + (s.fresh ? 1 : 0);   /* 白紙で開いたときは新しい回のように描く */
-    $("dr-title").textContent = daiName(e, d.n);
+    var s = S.sess, e = S.EX[s.eid], d = sD(s), done = bDone(d) && !s.fresh, a = tryNo(d) + (s.fresh ? 1 : 0);   /* 白紙で開いたときは新しい回のように描く */
+    $("dr-title").textContent = dName(e, d);
     $("drSub").textContent = exLabel(e) + (a > 1 ? "　" + a + "回目" : "");
     fab.textContent = "◀"; fab.title = (done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
     /* 出す問：答え合わせ済みは最後の回に解いた問（ほかの問はたたむ）、まだなら今の回に解く問（解き直しの問だけのときはその問だけ） */
-    var cur = done ? bTm(s) : bCur(s), part = cur.length < d.qs.length, P = daiPicks(s.eid, s.d);
+    var cur = done ? bTm(s) : bCur(s), part = cur.length < d.qs.length, P = daiPicks(s.eid, s.d);   /* d は〔 〕ごとに解いているときはその〔 〕（sD） */
     var h = archBar(s) + freshBar(s);
     if (done) {
       var t = { got:0, max:0 }, rs = d.qs.map(function(id){ return rsOf(S.rec[id]); }).filter(Boolean).sort(function(x, y){ return x.due < y.due ? -1 : 1; })[0];
@@ -1892,11 +1993,12 @@ export function startApp(env){
     if (!done) h += '<div class="acts"><button type="button" class="btn" id="bCheck">答え合わせ</button></div>';
     else {
       var nx = bNeighbor(1), anyRs = d.qs.some(function(id){ return !!rsOf(S.rec[id]); });
-      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>' + aiPkBtn();
+      h += '<div class="acts">' + (nx ? '<button type="button" class="btn" id="bNext2">' + (runPos() >= 0 ? "次の復習の問へ" : s.part ? "次へ" : "次の大問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn" id="goList">一覧へ</button>') + '<button type="button" class="btn sub2" id="bRs">' + (anyRs ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn sub2" id="bRedo">解き直す</button></div>' + aiPkBtn();
     }
     var hl = done ? bHistLine(d) : ""; if (hl) h += '<p class="mline">これまで：' + esc(hl) + "</p>";   /* 解き直しの途中は前回の得点（部分点）を出さない */
-    var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
-    h += archBtns(prevTries(bt, bTry(d)));   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
+    if (d.part) h += archBtns(partArch(d));   /* 〔 〕ごとに解いているときは、その〔 〕のページをしまった回だけ（1回目から数え直す） */
+    else { var bt = []; d.qs.forEach(function(id){ var r = S.rec[id]; if (r) r.hist.forEach(function(x){ bt.push(x.a); }); });
+    h += archBtns(prevTries(bt, bTry(d))); }   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
     if (d.qs.some(function(id){ return hasRec(S.rec[id]); })) h += '<div class="acts"><button type="button" class="tb" id="bDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
     $("drBody").innerHTML = h;
@@ -1910,6 +2012,13 @@ export function startApp(env){
     toast("答え合わせ　" + tot + "／" + mx + "点");
   }
   document.addEventListener("click", function(ev){ var b = ev.target.closest("[data-q]"); if (b) openQ(b.dataset.q); });
+  /* 〔1〕〔2〕・ぜんぶ の切り替え：同じ大問を、その範囲で開き直す（記録・書き込みのキーは同じ） */
+  $("qhead").addEventListener("click", function(ev){
+    var b = ev.target.closest("[data-part]"), s = S.sess; if (!b || !s || s.type !== "b") return;
+    var k = +b.dataset.part; if (k === (s.part || 0)) return;
+    var q = s.qid && S.Q[s.qid];
+    openB(s.eid, s.d, k && q && partIx(q) === k ? s.qid : null, k);
+  });
 
   /* 絞り込み（分野・種類・ほか）。分野と種類は「すべて ▾」のボタンから窓で選ぶ（暗記カードの区分・定着度と同じ形で、複数選べる）。
      大問の中に当てはまる問があれば表に残す。種類は data/ty.json（問ごとに k 知識・c 計算・t 考察。理科・社会だけ）。
@@ -2098,21 +2207,22 @@ export function startApp(env){
   function tmHolder(){ var s = S.sess; return !s ? null : s.type === "d" ? s.qid : s.type === "b" ? bTm(s)[0] : null; }
   /* 大問別で時間を数える問：答え合わせ済みなら最後の回に解いた問、ほかは今の回に解く問（解き直しの問だけ解くときはその問。bCur）。
      時間は最初の問の記録に入れ、目安は大問の目安を配点で割る */
-  function bTm(s){ var d = daiOf(s.eid, s.d); if (!s.fresh && bDone(d)) { var L = lastTry(d.qs, getRec); return L.length ? L : d.qs; } return bCur(s); }
+  function bTm(s){ var d = sD(s); if (!s.fresh && bDone(d)) { var L = lastTry(d.qs, getRec); return L.length ? L : d.qs; } return bCur(s); }
   function tgtIds(e, d, ids){
+    d = d.full || d;   /* 〔 〕ごとに解くときも、大問の目安を配点で割る */
     var t = tgtD(e, d); if (ids.length >= d.qs.length) return t;
     var m = 0, p = 0; d.qs.forEach(function(id){ var x = qScore(S.Q[id], {}).max; p += x; if (ids.indexOf(id) >= 0) m += x; });
     return p ? Math.floor(t * m / p / 1000) * 1000 : t;
   }
   function tmDone(){
     var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b") || s.fresh) return false;   /* 白紙で開いたときは新しい回として時間を数える */
-    var ids = s.type === "d" ? [s.qid] : daiOf(s.eid, s.d).qs;
+    var ids = s.type === "d" ? [s.qid] : sD(s).qs;
     return ids.every(function(id){ var r = S.rec[id]; return !!(r && r.done); });
   }
   function tmStart(){
     var s = S.sess; if (!s || (s.type !== "d" && s.type !== "b")) return;
     var hid = tmHolder(), r = S.rec[hid], done = tmDone(), h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
-    var tgt = s.type === "d" ? tgtQ(S.Q[s.qid]) : tgtIds(S.EX[s.eid], daiOf(s.eid, s.d), bTm(s));
+    var tgt = s.type === "d" ? tgtQ(S.Q[s.qid]) : tgtIds(S.EX[s.eid], sD(s), bTm(s));
     s.tm = { hid:hid, tgt:tgt, el:done ? ((h && h.el) || 0) : s.fresh ? 0 : ((r && r.el) || 0), run:!done, last:Date.now(), saved:Date.now(), kept:0 };
     s.tm.kept = s.tm.el;
     timerShow();
@@ -2551,8 +2661,8 @@ export function startApp(env){
     }
     if (b.dataset.arch && s.hold) { toast("前回の書き込みをしまっています。少し待ってから押してください"); return; }
     if (b.dataset.arch && (s.type === "d" || s.type === "b")) {
-      var tag = +b.dataset.arch; s.arch = tag; s.locked = true; renderDrawer(true); $("drBody").scrollTop = 0;
-      showArch(archKey(inkKeyOf(s), tag)).then(function(found){ if (!found && S.sess === s && s.arch === tag) toast(tag + "回目の書き込みは残っていません"); });
+      var tag = +b.dataset.arch, an = +b.dataset.n || tag; s.arch = tag; s.archN = an; s.locked = true; renderDrawer(true); $("drBody").scrollTop = 0;
+      showArch(archKey(inkKeyOf(s), tag)).then(function(found){ if (!found && S.sess === s && s.arch === tag) toast(an + "回目の書き込みは残っていません"); });
       return;
     }
     if (b.id === "archBack") { s.arch = null; s.locked = false; noInk(); if (!s.fresh) loadInk(inkKeyOf(s)); renderDrawer(true); return; }   /* 白紙で開いたままなら白紙に戻る */
@@ -2644,7 +2754,7 @@ export function startApp(env){
     }
     if (b.id === "bNext2") { bStep(1); return; }
     if (b.id === "bRs") {
-      var dr2 = daiOf(s.eid, s.d), on = dr2.qs.some(function(id){ return !!rsOf(S.rec[id]); });
+      var dr2 = sD(s), on = dr2.qs.some(function(id){ return !!rsOf(S.rec[id]); });
       var tg = dr2.qs.filter(function(id){ var r = S.rec[id]; return r && r.sc && (r.sc.got < r.sc.max || hasX(r)); });
       if (!tg.length) tg = dr2.qs.slice();
       dr2.qs.forEach(function(id){ var r = ensureRec(id); if (on) { r.rsm = true; r.rs = null; queueSave(id); } else if (tg.indexOf(id) >= 0) { r.rsm = true; r.rs = { due:today() }; r.wr = true; queueSave(id); } });
@@ -2655,8 +2765,8 @@ export function startApp(env){
       redoNow(); return;
     }
     if (b.id === "bDel") {
-      var e6 = S.EX[s.eid], all6 = recIds(e6.id);
-      askDel([[all6.filter(function(id){ return S.Q[id].d === s.d; }), daiName(e6, s.d)], [all6, exLabel(e6) + "の全部"]]);
+      var e6 = S.EX[s.eid], all6 = recIds(e6.id), d6 = sD(s);
+      askDel((d6.part ? [[all6.filter(function(id){ return d6.qs.indexOf(id) >= 0; }), dName(e6, d6)]] : []).concat([[all6.filter(function(id){ return S.Q[id].d === s.d; }), daiName(e6, s.d)], [all6, exLabel(e6) + "の全部"]]));
       return;
     }
     if (b.id === "goList") { leaveSession(); setView("t"); return; }
@@ -2865,8 +2975,10 @@ export function startApp(env){
   /* 国語は大問ごとにまとめて出す（押すと大問を開く） */
   function rrowB(key, ids, right, extra){
     var p = key.lastIndexOf("-"), e = S.EX[key.slice(0, p)], n = +key.slice(p + 1);
+    var ks = {}; ids.forEach(function(id){ ks[partIx(S.Q[id])] = 1; }); ks = Object.keys(ks).map(Number);
+    var pk = ks.length === 1 && ks[0] ? ks[0] : 0;   /* 数学で、問がどれも同じ〔 〕にあれば、その〔 〕を開く（2026-12-30） */
     var memo = ids.map(function(id){ var r = S.rec[id]; return r && r.memo.trim() ? qLab(S.Q[id]) + "：" + r.memo.trim().slice(0, 40) : ""; }).filter(Boolean).join("　");
-    return '<li class="rrow"><button type="button" class="rref" data-bd="' + key + '">' + esc(exLabel(e) + " " + daiName(e, n)) + '</button><span class="rt">' + esc(ids.map(function(id){ return qLab(S.Q[id]); }).join("・")) + (extra ? '<span class="rvfrom">' + esc(extra) + "</span>" : "") + (memo ? '<br><span class="mline">メモ：' + esc(memo) + "</span>" : "") + '</span><span class="rd">' + esc(right || "") + "</span></li>";
+    return '<li class="rrow"><button type="button" class="rref" data-bd="' + bKey(e.id, n, pk) + '">' + esc(exLabel(e) + " " + daiName(e, n) + (pk ? partLabel(pk) : "")) + '</button><span class="rt">' + esc(ids.map(function(id){ return qLab(S.Q[id]); }).join("・")) + (extra ? '<span class="rvfrom">' + esc(extra) + "</span>" : "") + (memo ? '<br><span class="mline">メモ：' + esc(memo) + "</span>" : "") + '</span><span class="rd">' + esc(right || "") + "</span></li>";
   }
   /* 解き直して正解した問（今の科目）。新しく正解した順（同じ日は問の順） */
   function okLast(id){ var h = S.rec[id].hist; return h[h.length - 1].d || ""; }
@@ -3338,9 +3450,9 @@ export function startApp(env){
       m.qs = [aiPkQ(q, r.pick, r.sc, r)];
       pick = pickPages("d", all, { qpi:q.pi, inked:ink });
     } else if (s.type === "b") {
-      var d = daiOf(s.eid, s.d); if (!bDone(d) || s.fresh) return null;
+      var d = sD(s); if (!bDone(d) || s.fresh) return null;
       var cur = bTm(s), r0 = S.rec[cur[0]], l0 = r0 && r0.hist[r0.hist.length - 1];
-      m.head = exFull(e) + "　" + daiName(e, d.n); m.tries = bTry(d); m.el = l0 && l0.el; m.tgt = tgtIds(e, d, cur); if (l0 && l0.d) m.date = l0.d;
+      m.head = exFull(e) + "　" + dName(e, d); m.tries = tryNo(d); m.el = l0 && l0.el; m.tgt = tgtIds(e, d, cur); if (l0 && l0.d) m.date = l0.d;
       m.qs = cur.map(function(id){ var x = S.rec[id]; return aiPkQ(S.Q[id], x.pick, x.sc || { got:0, max:0 }, x); });
       m.got = m.qs.reduce(function(t, x){ return t + x.got; }, 0); m.max = m.qs.reduce(function(t, x){ return t + x.max; }, 0);
       m.prev = bHistLine(d); if (m.prev.indexOf("　") < 0) m.prev = "";   /* 1回だけなら出さない */
@@ -3518,8 +3630,8 @@ export function startApp(env){
       var h = (location.hash || "").slice(1), ok = false, id = h.slice(2);
       if (h.indexOf("q-") === 0 && S.Q[id] && isD(S.EX[S.Q[id].e])) { ok = true; if (!(S.sess && S.sess.qid === id)) openQ(id); }
       else if (h.indexOf("b-") === 0) {
-        var bp = id.lastIndexOf("-"), be = id.slice(0, bp), bn = +id.slice(bp + 1);
-        if (S.EX[be] && isB(S.EX[be]) && daiOf(be, bn)) { ok = true; if (!(S.sess && S.sess.type === "b" && S.sess.eid === be && S.sess.d === bn)) openB(be, bn); }
+        var bk = parseBKey(id), be = bk ? bk.eid : "", bn = bk ? bk.n : 0, bpt = bk && bk.k && (partsD(be, daiOf(be, bn)) || [])[bk.k - 1] ? bk.k : 0;   /* 〔 〕ごとに解く画面は #b-回-大問.〔 〕の番号 */
+        if (S.EX[be] && isB(S.EX[be]) && daiOf(be, bn)) { ok = true; if (!(S.sess && S.sess.type === "b" && S.sess.eid === be && S.sess.d === bn && (S.sess.part || 0) === bpt)) openB(be, bn, null, bpt); }
       }
       else if (h.indexOf("a-") === 0 && S.att[id]) { ok = true; if (!(S.sess && S.sess.att === id)) openAttempt(id); }
       else if (h.indexOf("x-") === 0) {
@@ -3685,9 +3797,9 @@ export function startApp(env){
         if (fc && qIn0) Object.keys(S.rec).forEach(function(k){ if (!m[k]) m[k] = S.rec[k]; });
         /* 開いている問の記録が保存先から変わって届いたら（開き直した直後・別の端末で解いたとき）、マークの欄を描き直す */
         var cq = S.sess && S.sess.type === "d" ? S.sess.qid : null, sig0 = cq ? recSig(S.rec[cq]) : "";
-        var bd = S.sess && S.sess.type === "b" ? daiOf(S.sess.eid, S.sess.d) : null, bsig = function(){ return bd.qs.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, bsig0 = bd ? bsig() : "";
+        var bs0 = S.sess && S.sess.type === "b" ? S.sess : null, bd = bs0 ? daiOf(bs0.eid, bs0.d) : null, bsig = function(){ return bd.qs.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, bsig0 = bd ? bsig() : "";
         liftRecs(m); S.rec = m; if (!qIn0) recWaitEnd(); refreshAll();
-        if (bd && S.sess && S.sess.type === "b" && daiOf(S.sess.eid, S.sess.d) === bd && bsig() !== bsig0 && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.memo)) { var by = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = by; }
+        if (bd && S.sess === bs0 && bsig() !== bsig0 && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.memo)) { var by = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = by; }
         if (cq && S.sess && S.sess.qid === cq && recSig(S.rec[cq]) !== sig0) { var sy = $("drBody").scrollTop; renderQHead(); renderDrawerD(true); $("drBody").scrollTop = sy; }
         allFirst();
       }, function(){ if (!S.qIn) return recFail(); S.mode = "local"; setSaveInfo(); firstRoute(); });
