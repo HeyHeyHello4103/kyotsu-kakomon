@@ -30,7 +30,7 @@ export function setupAccount({ user, member, keyDoc, spectate = null }) {
   let onOpen = () => {};
   const open = () => {
     dlg.hidden = false;
-    $('acctClose').focus();
+    $('acctClose').focus({ preventScroll: true });
     onOpen();
   };
   const close = () => {
@@ -126,8 +126,8 @@ export function setupAccount({ user, member, keyDoc, spectate = null }) {
             .map(
               (x) =>
                 `<li><div class="invc"><code>${esc(x.code)}</code><span class="invmeta">${esc(x.note || 'メモなし')}・<span class="nw">登録 ${x.used}人</span></span></div>` +
-                `<span class="invacts"><button type="button" class="tb" data-copy="${esc(x.code)}">送る文をコピー</button>` +
-                `<button type="button" class="tb warn" data-stop="${esc(x.code)}">止める</button></span></li>`,
+                `<span class="invacts"><button type="button" class="btn small" data-copy="${esc(x.code)}">送る文をコピー</button>` +
+                `<button type="button" class="btn small danger" data-stop="${esc(x.code)}">止める</button></span></li>`,
             )
             .join('')
         : '<li class="note">使える招待コードはありません</li>';

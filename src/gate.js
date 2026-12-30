@@ -65,7 +65,7 @@ export function showLogin() {
   let mode = 'in';
   body().innerHTML = `
     <p class="note">登録した人だけが使えます。</p>
-    <button type="button" class="btn gfull" id="gGoogle">${GOOGLE_ICON}<span>Googleでログイン</span></button>
+    <button type="button" class="btn block" id="gGoogle">${GOOGLE_ICON}<span>Googleでログイン</span></button>
     <div class="gor">またはメールアドレスで</div>
     <div class="seg gseg" role="group" aria-label="ログインか新規登録か">
       <button type="button" data-m="in" aria-pressed="true">ログイン</button>
@@ -74,7 +74,7 @@ export function showLogin() {
     <form id="gForm" class="gform" novalidate>
       <label>メールアドレス<input type="email" id="gEmail" autocomplete="email" required></label>
       <label><span id="gPwL">パスワード</span><input type="password" id="gPw" autocomplete="current-password" required></label>
-      <button type="submit" class="btn gfull" id="gSubmit">ログイン</button>
+      <button type="submit" class="btn primary block" id="gSubmit">ログイン</button>
     </form>
     <button type="button" class="lnk gcenter" id="gReset">パスワードを忘れた場合</button>
     <p class="gmsg" id="gMsg" role="alert" hidden></p>`;
@@ -143,8 +143,8 @@ export function showVerify(user, recheck) {
     <h2>メールアドレスの確認</h2>
     <p><b>${esc(user.email)}</b> に確認メールを送りました。メール内のリンクを開いてから、下のボタンを押してください。</p>
     <p class="note">届かない場合は迷惑メールフォルダも確認してください。</p>
-    <button type="button" class="btn gfull" id="gCheck">確認しました</button>
-    <div class="acts"><button type="button" class="tb" id="gResend">確認メールを再送</button><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>
+    <button type="button" class="btn primary block" id="gCheck">確認しました</button>
+    <div class="acts"><button type="button" class="btn small" id="gResend">確認メールを再送</button><span class="sp"></span><button type="button" class="btn small" id="gOut">ログアウト</button></div>
     <p class="gmsg" id="gMsg" role="alert" hidden></p>`;
   const $ = (id) => document.getElementById(id);
   $('gCheck').addEventListener('click', () =>
@@ -172,11 +172,11 @@ export function showNotMember(user, recheck, join, name0) {
     <form id="gInvF" class="gform">
       <label>招待コード<input type="text" id="gInv" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：k7m4-x9pa-3rtw" required></label>
       <label>名前（管理者の一覧に出ます）<input type="text" id="gName" maxlength="40" autocomplete="name" value="${esc(name0)}"></label>
-      <button type="submit" class="btn gfull" id="gInvB">招待コードで登録する</button>
+      <button type="submit" class="btn primary block" id="gInvB">招待コードで登録する</button>
     </form>
     <p class="gmsg" id="gMsg" role="alert" hidden></p>
     <p class="note">招待コードがない場合は、管理者にこのメールアドレスを伝えて登録してもらい、「登録されたので再確認」を押してください。</p>
-    <div class="acts"><button type="button" class="tb" id="gRe">登録されたので再確認</button><span class="sp"></span><button type="button" class="tb" id="gOut">別のアカウントでログイン</button></div>`;
+    <div class="acts"><button type="button" class="btn small" id="gRe">登録されたので再確認</button><span class="sp"></span><button type="button" class="btn small" id="gOut">別のアカウントでログイン</button></div>`;
   document.getElementById('gRe').addEventListener('click', () => recheck());
   document.getElementById('gOut').addEventListener('click', () => signOutAll());
   document.getElementById('gInvF').addEventListener('submit', (e) => {
@@ -196,7 +196,7 @@ export function showError(text, retry) {
   body().innerHTML = `
     <h2>開けませんでした</h2>
     <p class="gmsg ng">${esc(text)}</p>
-    <div class="acts"><button type="button" class="btn" id="gRe">もう一度</button><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>`;
+    <div class="acts"><button type="button" class="btn primary" id="gRe">もう一度</button><span class="sp"></span><button type="button" class="btn small" id="gOut">ログアウト</button></div>`;
   document.getElementById('gRe').addEventListener('click', () => retry());
   document.getElementById('gOut').addEventListener('click', () => signOutAll());
 }
@@ -207,7 +207,7 @@ export function showNeedKey(isAdmin, save) {
     body().innerHTML = `
       <h2>準備中です</h2>
       <p>問題データの準備がまだ終わっていません。管理者が準備を終えたら使えるようになります。</p>
-      <div class="acts"><button type="button" class="btn" id="gRe">もう一度確かめる</button><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>`;
+      <div class="acts"><button type="button" class="btn primary" id="gRe">もう一度確かめる</button><span class="sp"></span><button type="button" class="btn small" id="gOut">ログアウト</button></div>`;
     document.getElementById('gRe').addEventListener('click', () => location.reload());
     document.getElementById('gOut').addEventListener('click', () => signOutAll());
     return;
@@ -217,10 +217,10 @@ export function showNeedKey(isAdmin, save) {
     <p class="note">問題冊子の画像と問題データは暗号化して置いてあります。開くための鍵（44文字）を入れてください。登録した鍵は、利用者として登録した人だけが読めます。最初の1回だけ必要です。</p>
     <form id="gKeyF" class="gform">
       <label>鍵<input type="text" id="gKey" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" required></label>
-      <button type="submit" class="btn gfull" id="gKeyB">確かめて登録する</button>
+      <button type="submit" class="btn primary block" id="gKeyB">確かめて登録する</button>
     </form>
     <p class="gmsg" id="gMsg" role="alert" hidden></p>
-    <div class="acts"><span class="sp"></span><button type="button" class="tb" id="gOut">ログアウト</button></div>`;
+    <div class="acts"><span class="sp"></span><button type="button" class="btn small" id="gOut">ログアウト</button></div>`;
   document.getElementById('gOut').addEventListener('click', () => signOutAll());
   document.getElementById('gKeyF').addEventListener('submit', (e) => {
     e.preventDefault();

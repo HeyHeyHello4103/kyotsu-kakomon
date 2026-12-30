@@ -1,6 +1,8 @@
 // 起動：ログイン → 利用登録の確認 → 問題データの鍵 → 本体（app.js）
 // 見るだけモード（管理者が利用者の画面を見る。src/spectate.js）のときは、ほかより先に端末の保存を差し替える
 import { SPECTATE, showSpectateBar, stopSpectate } from './spectate.js';
+// 共通の部品（両サイト同じ。src/parts.css）は、この画面の CSS より先に読む（画面の CSS が同じ強さで上書きできるように）
+import './parts.css';
 import './app.css';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, waitForPendingWrites } from 'firebase/firestore';
