@@ -7,6 +7,7 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { firebaseConfig } from './firebaseConfig.js';
+import { firestoreNet } from './firestore-net.js';
 
 const useEmulator = import.meta.env.VITE_USE_EMULATOR === '1';
 
@@ -17,8 +18,10 @@ const app = initializeApp(config, 'kakomon');
 
 export const auth = getAuth(app);
 // 端末にも保存しておき、電波が切れても続けられるようにする（つながったら送られる）
+// Safari のときだけ通信の方式を変える（src/firestore-net.js）
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  ...firestoreNet(),
 });
 if (useEmulator) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });

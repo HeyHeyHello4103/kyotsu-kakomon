@@ -13,6 +13,8 @@ package-lock.json
 # ログイン・Firebase の設定、利用登録・招待コード
 src/firebaseConfig.js
 src/firebase.js
+# Firestore の通信の方式（Safari のときだけ long polling。2026-12-31）
+src/firestore-net.js
 src/main.js
 src/gate.js
 src/invite.js
