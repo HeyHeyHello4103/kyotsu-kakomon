@@ -933,9 +933,21 @@ export function startApp(env){
   function onPaper(t){ return S.sess && t && t.closest && t.closest("#scroll"); }
   function tdist(t){ return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
   function tmid(t){ return [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2]; }
+  /* 画面ごとの拡大（冊子の拡大ではなく、ブラウザが画面全体を拡大した状態）。ふだんは止めているが、iPad・iPhone は2回タップや入力欄で
+     拡大することがあり、そのあと指2本を冊子の拡大に使うと戻せなくなる（2026-12-30 iPad で拡大が戻らなかった件）。
+     拡大されているあいだは html.vz を付けて、指2本・2回タップをブラウザに任せる（app.css の html.vz）。等倍に戻れば元どおり */
+  function pageZoomed(){ var v = window.visualViewport; return !!v && v.scale > 1.01; }
+  var vzOn = false, nativeG = false;
+  function vzCheck(){
+    var z = pageZoomed(); if (z === vzOn) return;
+    vzOn = z; document.documentElement.classList.toggle("vz", z);
+    if (z && !zg && !zgs) toast("画面が拡大されています。指2本でつまむと戻ります");
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener("resize", vzCheck); vzCheck(); }
   document.addEventListener("touchstart", function(ev){
     if (zg && ev.touches.length < 2) { if (zg.raf) cancelAnimationFrame(zg.raf); zg = null; pinch = null; zDone(); }   /* 指を離したのを取りこぼした拡大は、次に1本で触れたら終わりにする（ずっと画面を止めない） */
     if (ev.touches.length !== 2 || penDown || !onPaper(ev.target)) return;   /* ペンと手のひらは、2本指の拡大にしない */
+    if (pageZoomed()) { cancelStroke(); return; }   /* 画面ごと拡大されているときは、冊子ではなく画面を指2本で戻せるように止めない */
     cancelStroke(); var m = tmid(ev.touches);
     zg = zAnchor(m[0], m[1]); zg.d0 = tdist(ev.touches); pinch = zg; ev.preventDefault();
   }, { passive:false });
@@ -947,9 +959,9 @@ export function startApp(env){
   function zEnd(ev){ if (!zg || (ev.touches && ev.touches.length >= 2)) return; if (zg.raf) cancelAnimationFrame(zg.raf); zTo(zg, zg.s); zg = null; pinch = null; zDone(); }
   document.addEventListener("touchend", zEnd);
   document.addEventListener("touchcancel", zEnd);
-  document.addEventListener("gesturestart", function(ev){ ev.preventDefault(); if (zg || penDown || !onPaper(ev.target)) return; zgs = zAnchor(ev.clientX || innerWidth / 2, ev.clientY || innerHeight / 2); }, { passive:false });
-  document.addEventListener("gesturechange", function(ev){ ev.preventDefault(); if (zg || !zgs) return; zTo(zgs, zgs.s0 * ev.scale); }, { passive:false });
-  document.addEventListener("gestureend", function(ev){ ev.preventDefault(); if (zgs) { zgs = null; zDone(); } }, { passive:false });
+  document.addEventListener("gesturestart", function(ev){ nativeG = !zg && pageZoomed(); if (nativeG) return; ev.preventDefault(); if (zg || penDown || !onPaper(ev.target)) return; zgs = zAnchor(ev.clientX || innerWidth / 2, ev.clientY || innerHeight / 2); }, { passive:false });
+  document.addEventListener("gesturechange", function(ev){ if (nativeG) return; ev.preventDefault(); if (zg || !zgs) return; zTo(zgs, zgs.s0 * ev.scale); }, { passive:false });
+  document.addEventListener("gestureend", function(ev){ if (nativeG) { nativeG = false; vzCheck(); return; } ev.preventDefault(); if (zgs) { zgs = null; zDone(); } }, { passive:false });
   /* 国語：冊子の上ではホイールでいつも左右に動く（上下には動かさない）。少しずつ追いかけてなめらかに動かす */
   var hzT = null, hzRaf = 0;
   function hzStep(){
