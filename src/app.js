@@ -115,6 +115,7 @@ import { NORM, TRIG, LOG, SQRT, SUHYO_NAME, SUHYO_SHORT, suhyoFor } from "./suhy
 import { openTeisei, setupTeisei } from "./teisei.js";
 import { mcBtnHtml } from "./mcard.js";
 import { spectating } from "./spectate.js";
+import { splitRec, splitPlan, histText } from "./split.js";
 import { PENCIL_KEY, FINGER_KEY, fingerScrolls, canDraw, penStillDown, readFlag, saveFlag } from "./pen.js";
 import { PEN_COLOR, strokePath } from "./ink-core.ts";
 import { buildReport } from "./report.js";
@@ -138,7 +139,7 @@ export function startApp(env){
   var KANA = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
 
   var S = {
-    data:null, EX:{}, Q:{}, QORD:[], F:{}, FBIG:{}, subj:"koku", view:"t",
+    data:null, EX:{}, Q:{}, QORD:[], SPL:{}, dv:{}, F:{}, FBIG:{}, subj:"koku", view:"t",
     sess:null, rec:{}, att:{}, dr:{}, db:null, mode:"local", pending:{},
     pmode:"read", pencil:readFlag(PENCIL_KEY), finger:readFlag(FINGER_KEY), tool:"k", zoom:"fit", custom:1, scale:1,
     ink:{}, inkKey:null, undo:[], redo:[], inkDirty:false, inkOk:false, inkB:BASE_NONE, inkV:null,
@@ -190,6 +191,9 @@ export function startApp(env){
   function symName(c){ return c === "-" ? "マイナス" : c === "±" ? "プラスマイナス" : c; }
   function qLab(q){ return q.lab || ("問" + q.q + (q.s ? "(" + q.s + ")" : "")); }   /* 国語の問1(ア) など。物理・化学は s が空 */
   function qShort(q){ return q.sl || (q.q + (q.s || "")); }
+  /* 1問ずつ解く画面（設問別）の見出し。冊子の a・b／(1)(2) を分けた小問（src/split.js）は「問2(a)」「2a」、ほかは今までどおり「問1」「1」 */
+  function dLab(q){ return q.pa ? qLab(q) : "問" + q.q; }
+  function dShort(q){ return q.pa ? qShort(q) : String(q.q); }
   function daiName(e, n){ var d = e.dai.filter(function(x){ return x.n === n; })[0]; return "第" + n + "問" + (d && d.nm ? " " + d.nm : ""); }
   function qRef(q){ var e = S.EX[q.e]; return exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + "　第" + q.d + "問 " + qLab(q); }
   function fname(id){ var f = S.F[id]; return f ? f.name : id; }
@@ -217,6 +221,73 @@ export function startApp(env){
     });
   }
 
+  /* ---------- 冊子の a・b／(1)(2) を分けた小問の記録（2027-01-01。決まりは src/split.js） ----------
+     元の問の記録（S.rec に残る。data に無い問なので画面には出ない）から小問の記録を作る。開いたとき・保存先から記録が届いたときに
+     記録の一覧 m に作り（splitRecs。まだ保存しない。作った問は S.dv）、保存先で確かめた記録と通しの結果が届いてから保存して、
+     元の問の記録に sx を付ける（splitSave・spFix）。見るだけモードでは保存しない。元の問の記録は消さない */
+  function splitParts(pa){ return S.SPL[pa].map(function(id){ var q = S.Q[id]; return { id:id, k:q.k, gi:q.gi || [], max:qScore(q, {}).max }; }); }
+  function splitOf(pa, m, R){
+    var ids = S.SPL[pa], q0 = S.Q[ids[0]], e = S.EX[q0.e], keys = [], P = {};
+    ids.forEach(function(id){ keys = keys.concat(S.Q[id].k); });
+    daiOf(q0.e, q0.d).qs.forEach(function(x){ if (ids.indexOf(x) < 0 && m[x] && m[x].done) Object.assign(P, m[x].pick); });
+    if (R.done) Object.assign(P, R.pick);
+    return splitRec(R, splitParts(pa), {
+      score:function(p){ return scoreOf(e, p, P); },
+      scoreWith:function(p, Q){ return scoreOf(e, p, Q); },
+      att:function(h){   /* 通しから写した回：その日の通しで、元の問の点が同じもの */
+        var a = attemptsOf(e.id).filter(function(x){ var t = scoreOf(e, { k:keys }, x.picks); return x.at === h.d && attHas(e, x, q0.d) && t.got === h.got && t.max === h.max; })[0];
+        return a ? a.picks : null;
+      },
+      today:today(), addDays:addDays
+    });
+  }
+  function splitRecs(m){
+    if (!S.data) return;
+    var dv = {}; Object.keys(S.dv).forEach(function(id){ if (m[id] && m[id] === S.rec[id]) dv[id] = 1; });   /* まだ保存していない作った記録で、手元の方が新しいので残したもの */
+    S.dv = dv;
+    Object.keys(S.SPL).forEach(function(pa){
+      var ids = splitPlan(m, pa, S.SPL[pa]); if (!ids.length) return;
+      var recs = splitOf(pa, m, m[pa]);
+      ids.forEach(function(id){ if (S.pending[id]) return; m[id] = recs[id]; S.dv[id] = 1; });
+    });
+  }
+  var spBusy = {}, spT = null;
+  function spLater(){ if (!spT) spT = setTimeout(function(){ spT = null; splitSave(); }, 3000); }
+  function splitSave(){
+    if (spectating() || !S.data) return;
+    if (S.mode === "db" ? !(S.srv && S.srv.q && S.srv.t) : S.mode !== "local") return;
+    var pas = {}; Object.keys(S.dv).forEach(function(id){ var q = S.Q[id]; if (q && q.pa) pas[q.pa] = 1; });
+    Object.keys(pas).forEach(spFix);
+  }
+  /* 元の問 pa の小問の記録を保存し、全部書けたら元の問の記録に sx を付ける（分け終えた。このあと無い小問は、消した問なので作らない） */
+  function spFix(pa){
+    var R = S.rec[pa]; if (!R || spBusy[pa] || spectating() || (R.sx && (R.upd || 0) <= R.sx)) return;
+    var fresh = splitOf(pa, S.rec, R), ids = S.SPL[pa].filter(function(id){ return S.dv[id] && S.rec[id]; });
+    ids.forEach(function(id){ var r = S.rec[id]; if (!S.pending[id] && r.sp && r.upd === r.sp) S.rec[id] = fresh[id]; });   /* 通しの結果が届いたあとの形で作り直してから */
+    spBusy[pa] = 1;
+    Promise.all(ids.map(function(id){ return dbSet("q", id, S.rec[id]); })).then(function(ws){
+      delete spBusy[pa];
+      var ok = ws.every(function(w){ return w === (S.mode === "db" ? "db" : "local"); }), R2 = S.rec[pa];
+      if (!ok || !R2) return;
+      ids.forEach(function(id){ delete S.dv[id]; });
+      R2.sx = R2.upd || 0; dbSet("q", pa, R2);
+    });
+  }
+  /* 小問の記録を消したとき：元の問をまだ分け終えていなければ、ほかの小問を保存して分け終える（消した小問がまた作られないように） */
+  function spGone(ids){
+    var pas = {}; ids.forEach(function(id){ var q = S.Q[id]; if (q && q.pa) { delete S.dv[id]; pas[q.pa] = 1; } });
+    Object.keys(pas).forEach(spFix);
+  }
+  /* 通しの結果の控え（bk）にある元の問の控えを、小問の控えにする（通しの結果を消すときに戻す分） */
+  function splitBk(out, src, pa, v){
+    var own = function(id){ return Object.prototype.hasOwnProperty.call(src, id); };
+    if (v === 0) { S.SPL[pa].forEach(function(id){ if (!own(id)) out[id] = 0; }); return; }
+    if (!v || typeof v !== "object") return;
+    var r = cleanRec({ a:v.a, pick:v.pick, done:v.done, sc:v.sc, ox:v.ox, rs:v.rs, rsm:v.rsm, wr:v.wr, f:v.f }), e = S.EX[S.Q[S.SPL[pa][0]].e];
+    var recs = splitRec(r, splitParts(pa), { score:function(p){ return scoreOf(e, p, r.pick); }, scoreWith:function(p, Q){ return scoreOf(e, p, Q); }, att:function(){ return null; }, today:today(), addDays:addDays });
+    S.SPL[pa].forEach(function(id){ if (!own(id)) out[id] = snapTimed(recs[id]); });
+  }
+
   /* ---------- 記録 ---------- */
   /* 大問別の記録（キーは「回-大問」）。lp は最後に採点したときのマーク（分野ごとの正答率に使う）。
      f は初回の答え合わせの結果 { d, got, max }（記録の画面の「初回で正解」。src/redo.js の noteFirst。2026-12-14） */
@@ -229,10 +300,14 @@ export function startApp(env){
     if (d.lp && typeof d.lp === "object") { r.lp = {}; Object.keys(d.lp).forEach(function(k){ var v = String(d.lp[k]); if (DIGV.indexOf(v) >= 0) r.lp[k] = v; }); }
     r.done = !!d.done;
     r.sc = (d.sc && typeof d.sc === "object") ? { got:+d.sc.got || 0, max:+d.sc.max || 0 } : null;
-    if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ var o = { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; if (+h.el > 0) o.el = Math.round(+h.el); return o; });
+    if (Array.isArray(d.hist)) r.hist = d.hist.filter(function(h){ return h && typeof h === "object"; }).slice(-12).map(function(h){ var o = { a:+h.a || 1, d:String(h.d || ""), got:+h.got || 0, max:+h.max || 0, src:h.src === "t" ? "t" : "d" }; if (+h.el > 0) o.el = Math.round(+h.el);
+      if (Array.isArray(h.u) && h.u.length === 2) o.u = [+h.u[0] || 0, +h.u[1] || 0];   /* 小問に分ける前の、まとめた問の点（src/split.js） */
+      return o; });
     if (d.f && typeof d.f === "object" && +d.f.max > 0) r.f = { d:String(d.f.d || ""), got:+d.f.got || 0, max:+d.f.max };
     r.rs = (d.rs && typeof d.rs.due === "string") ? { due:d.rs.due } : null;
     r.rsm = !!d.rsm; r.wr = !!d.wr; r.memo = typeof d.memo === "string" ? d.memo : ""; r.upd = +d.upd || 0; r.el = +d.el > 0 ? Math.round(+d.el) : 0;
+    if (+d.sp > 0) r.sp = +d.sp;   /* 小問の記録：元の問の記録（その upd）から作った（src/split.js） */
+    if (+d.sx > 0) r.sx = +d.sx;   /* 元の問の記録：小問に分け終えた（そのときの upd） */
     if (d.ox && typeof d.ox === "object") Object.keys(d.ox).forEach(function(k){ var v = d.ox[k]; if (v === "t") v = "x";   /* 以前の根拠ごとの△は×（怪しい根拠）として扱う */
       if ((v === "o" || v === "x") && /^\d+$/.test(k)) r.ox[k] = v; });
     return r;
@@ -245,7 +320,7 @@ export function startApp(env){
     if (d.bk && typeof d.bk === "object") {   /* 写す前の記録の控え（消すときに戻す。2026-12-28 から） */
       a.bk = {};
       Object.keys(d.bk).forEach(function(k){
-        var v = d.bk[k]; if (!S.Q[k]) return;
+        var v = d.bk[k]; if (!S.Q[k]) { if (S.SPL[k]) splitBk(a.bk, d.bk, k, v); return; }
         if (v === 0) { a.bk[k] = 0; return; }
         if (!v || typeof v !== "object") return;
         var r = cleanRec({ a:v.a, pick:v.pick, done:v.done, sc:v.sc, ox:v.ox, rs:v.rs, rsm:v.rsm, wr:v.wr, f:v.f });
@@ -272,6 +347,7 @@ export function startApp(env){
   }
   function delRecs(ids, n){
     ids.forEach(function(id){ clearTimeout(saveT[id]); saveT[id] = null; delete S.pending[id]; delete S.rec[id]; dbDel("q", id); });
+    spGone(ids);
     S.RQ = null; refreshAll(); renderBadge();
     if (S.sess && S.sess.fresh) { S.sess.fresh = false; S.sess.arch = null; S.sess.locked = false; loadInk(inkKeyOf(S.sess)); tmStart(); }   /* 白紙で開いたまま記録を消したら、ふつうに開いたときと同じにする */
     if (S.sess && S.sess.tm && ids.indexOf(S.sess.tm.hid) >= 0) tmStart();   /* 消した問はタイマーも 0 から */
@@ -333,6 +409,19 @@ export function startApp(env){
       if (n) lsSet("ktx:" + col, cur);
     });
   }
+  /* 分けた小問（src/split.js）の書き込み：小問のキー（q-小問id、しまった分は q-小問id~回数）がまだ一度も保存されていなければ、
+     元の問のキー（q-元の問id …）の書き込みを出す（分ける前に書いたもの。元の問のキーは消さない）。小問で書くと、その分から小問のキーに保存される */
+  function inkAlt(key){
+    var m = /^q-([^~]+)(?:~(.*))?$/.exec(key), q = m && S.Q[m[1]]; if (!q || !q.pa) return null;
+    var R = S.rec[q.pa], r = S.rec[q.id];
+    if (m[2] == null) return r && R && r.a === R.a ? "q-" + q.pa : null;   /* 今の書き込み：分けたあと解き直していない（回数が元の問と同じ）ときだけ */
+    return R && String(R.a) === m[2] ? "q-" + q.pa : "q-" + q.pa + "~" + m[2];   /* しまった書き込み：分けたときの回の分は、元の問の今のキーにある */
+  }
+  function inkAltCopy(key){ var a = inkAlt(key); return a ? inkCopy(a) : null; }
+  function inkGet(key){
+    var a = inkAlt(key);
+    return S.db.collection("ink").doc(key).get().then(function(snap){ return snap.exists || !a ? snap : S.db.collection("ink").doc(a).get(); });
+  }
   /* 書き込み（手書き）の控え。容量が足りなくなったら控えのほうを捨てて本体を守る */
   function inkKeys(pre){ var ks = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(LSP + pre) === 0) ks.push(k.slice(LSP.length)); } } catch (_) {} return ks; }
   function inkLocal(key, body){
@@ -373,7 +462,7 @@ export function startApp(env){
      「保存待ち」の印（S.pending）は、最後の変更まで書き終えたときだけ外す（古い書き込みの完了で外さない） */
   var saveGen = {}, saveFly = {};
   function queueSave(qid){
-    var r = ensureRec(qid); r.upd = Date.now(); saveGen[qid] = (saveGen[qid] || 0) + 1; S.pending[qid] = 1;
+    var r = ensureRec(qid); r.upd = Date.now(); saveGen[qid] = (saveGen[qid] || 0) + 1; S.pending[qid] = 1; delete S.dv[qid];
     clearTimeout(saveT[qid]); saveT[qid] = setTimeout(function(){ saveT[qid] = null; saveRec(qid); }, 600);
   }
   /* まだ保存先に書けていない記録を、この端末にも置いておく（電波がないまま閉じると、最初の保存のあとに付けたマーク・答え合わせの結果が
@@ -613,7 +702,7 @@ export function startApp(env){
      保存先にまだない分があれば控えに書いて true（送るのは呼んだほう） */
   function checkInk(key){
     if (S.mode !== "db" || !S.db) return Promise.reject(new Error("local"));
-    return S.db.collection("ink").doc(key).get().then(function(snap){
+    return inkGet(key).then(function(snap){
       var R = inkDoc(snap.exists ? snap.data() : null), b = R ? R.upd : BASE_NONE, c = inkCopy(key);
       var scr = S.inkKey === key && !S.inkOk;   /* 画面に出していて、まだ合わせていない */
       if (!scr && !(c && c.u)) return !!c && c.b != null;
@@ -668,7 +757,7 @@ export function startApp(env){
     var h = S.sess && hGet(key);
     stopInkT(); S.inkKey = h ? null : key; S.ink = {}; S.undo = []; S.redo = []; updHist(); S.inkDirty = false; S.inkOk = false; S.inkB = BASE_NONE; S.inkV = null;
     if (h) { S.ink = cleanInk(h); drawAll(false); S.sess.hold = { key:key, tag:h.tag, pu:h.pu, nw:h.nw }; settleHold(key); return; }   /* 前回の書き込みをまだしまえていない：今の回に書いた分は解き直しの控えにある */
-    var L = inkCopy(key);
+    var L = inkCopy(key) || (S.mode !== "db" ? inkAltCopy(key) : null);   /* この端末に保存しているときは、小問の書き込みがなければ元の問の分（保存先があるときは checkThen が読む） */
     if (L) { if (L !== cpGet("ktx:ink:" + key)) cpSet("ktx:ink:" + key, L); S.ink = cleanInk(L); S.inkB = L.b == null ? +L.upd || 0 : +L.b; S.inkV = L.v || null; }   /* 本体が消えていたら ktxbk から戻す */
     drawAll(false);
     if (S.mode === "db" && S.db) checkThen(key);
@@ -683,8 +772,8 @@ export function startApp(env){
   /* 今の書き込み（この端末の控えと保存先を合わせたもの）。strict：保存先を読めないとき（電波がないなど）に、「この端末の分だけ」とみなさず失敗にする */
   function readInk(key, strict){
     var L = inkCopy(key);
-    if (S.mode !== "db" || !S.db) return Promise.resolve(L);
-    return S.db.collection("ink").doc(key).get().then(function(snap){ return joinInk(inkDoc(L), inkDoc(snap.exists ? snap.data() : null)); }, function(e){ if (strict) throw e; return L; });
+    if (S.mode !== "db" || !S.db) return Promise.resolve(L || inkAltCopy(key));
+    return inkGet(key).then(function(snap){ return joinInk(inkDoc(L), inkDoc(snap.exists ? snap.data() : null)); }, function(e){ if (strict) throw e; return L; });
   }
   function writeInk(key, body){
     if (S.mode !== "db" || !S.db) return Promise.resolve(inkLocal(key, body));
@@ -1491,17 +1580,21 @@ export function startApp(env){
     var out = {}; if (!S.REV || !S.data) return out;
     var W = wrongQs(), B = {};
     S.RW = W;
+    /* 小問に分けた問（src/split.js）は類題の並びが元の問と同じなので、同じ元の問の小問をいくつ間違えても、点と数は1問分（重いほう）。
+       類題が小問に分けた問なら、その小問ぜんぶに印を付ける（点は1問分） */
+    var sum = function(m){ return Object.keys(m).reduce(function(s0, x){ return s0 + m[x]; }, 0); };
     Object.keys(W).forEach(function(qid){
-      var w = W[qid].w;
+      var w = W[qid].w, g = S.Q[qid].pa || qid;
       (S.REV[qid] || []).forEach(function(t, i){
-        var q = S.Q[t]; if (!q) return;
-        var k = q.e + "-" + q.d, o = B[k] || (B[k] = { p:0, from:{}, qs:{} });
-        o.p += (REVP[i] || 0) * w; o.from[qid] = w; (o.qs[t] || (o.qs[t] = [])).push(qid);
+        var ts = S.SPL[t] || [t], q = S.Q[ts[0]]; if (!q) return;
+        var k = q.e + "-" + q.d, o = B[k] || (B[k] = { pv:{}, gw:{}, from:{}, qs:{} }), pk = g + ">" + t;
+        o.pv[pk] = Math.max(o.pv[pk] || 0, (REVP[i] || 0) * w); o.gw[g] = Math.max(o.gw[g] || 0, w);
+        o.from[qid] = w; ts.forEach(function(x){ (o.qs[x] || (o.qs[x] = [])).push(qid); });
       });
     });
     Object.keys(B).forEach(function(k){
-      var o = B[k], n = Object.keys(o.from).reduce(function(s0, x){ return s0 + o.from[x]; }, 0);
-      if (n < REV_N || o.p < REV_PTS) return;
+      var o = B[k], n = sum(o.gw);
+      if (n < REV_N || sum(o.pv) < REV_PTS) return;
       Object.keys(o.qs).forEach(function(t){
         var fr = o.qs[t], last = fr.reduce(function(m, x){ return W[x].d > m ? W[x].d : m; }, "");
         var r = S.rec[t], h = r && r.hist.length ? r.hist[r.hist.length - 1] : null;
@@ -1560,7 +1653,7 @@ export function startApp(env){
     kkLoad(e.id);
     setView("y", true);
     renderQHead();
-    var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, est:x.est, t:"問" + x.q + (x.est ? "（目安）" : "") }; });
+    var marks = d.qs.map(function(id){ var x = S.Q[id]; return { pi:x.pi, y:x.y, est:x.est, t:dLab(x) + (x.est ? "（目安）" : "") }; });
     buildPaper(e.id, d.pages, marks); if (S.sess.fresh) noInk(); else loadInk("q-" + qid);
     renderDrawer(true); $("drBody").scrollTop = 0;
     setHash("q-" + qid);
@@ -1614,7 +1707,7 @@ export function startApp(env){
     return '<div class="qpanel qchips" id="qchips">' + e.dai.map(function(d){
       return '<div class="drow' + (d.n === q.d ? " cur" : "") + '"><span class="dl">第' + d.n + "問</span>" + d.qs.map(function(id){
         var x = S.Q[id], st = qState(id), rv = rqOf(id);
-        return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (id === q.id ? ' aria-current="true"' : "") + ' title="第' + d.n + "問 問" + x.q + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="第' + d.n + "問 問" + x.q + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + x.q + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
+        return '<button type="button" class="qc s-' + st + '" data-q="' + id + '"' + (id === q.id ? ' aria-current="true"' : "") + ' title="第' + d.n + "問 " + esc(dLab(x)) + "（" + QST[st] + (rv ? "・類題で復習" : "") + '）" aria-label="第' + d.n + "問 " + esc(dLab(x)) + "、" + QST[st] + (rv ? "、類題で復習" : "") + '">' + esc(dShort(x)) + (rv ? '<i class="rvdot" aria-hidden="true"></i>' : "") + "</button>";
       }).join("") + "</div>";
     }).join("") + QLEG + "</div>";
   }
@@ -1639,7 +1732,7 @@ export function startApp(env){
   function renderQHead(){
     var q = S.Q[S.sess.qid], e = S.EX[q.e], d = daiOf(q.e, q.d), sm = qScore(q, {});
     var h = '<div class="eyebrow">' + esc(exFull(e)) + "</div>";
-    h += "<h2>第" + d.n + "問 問" + q.q + (d.sel ? "（選択）" : "") + '<span class="mline">　' + sm.max + "点</span></h2>";
+    h += "<h2>第" + d.n + "問 " + esc(dLab(q)) + (d.sel ? "（選択）" : "") + '<span class="mline">　' + sm.max + "点</span></h2>";
     var dx = dhOf(q.id), rq = S.rec[q.id];
     h += '<div class="tags">' + q.t.map(function(t){ return '<span class="tag">' + esc(fname(t)) + "</span>"; }).join("") + (dx && dx.k ? '<span class="tag dhk">旧課程の形式</span>' : "") + "</div>";
     S.RQ = null; var rv = rqOf(q.id); if (rv) h += '<div class="rvline">復習：' + esc(fromText(rv.from)) + " の類題</div>";
@@ -1664,7 +1757,7 @@ export function startApp(env){
   function daiScore(d){
     var got = 0, mx = 0, n = 0, nt = 0, last = "", first = S.lb !== "n";
     d.qs.forEach(function(id){ var h = first ? firstOf(id) : latestOf(id); if (!h) return; got += h.got; mx += h.max; n++; if (h.t) nt++; if (h.d > last) last = h.d; });
-    return { got:got, max:mx, n:n, all:n === d.qs.length, last:last, t:n > 0 && nt === n };
+    return { got:Math.round(got * 10) / 10, max:mx, n:n, all:n === d.qs.length, last:last, t:n > 0 && nt === n };   /* 小問に分ける前の部分点の回は、配点で割った値（src/split.js）。大問の合計は整数に戻る */
   }
   /* 途中の大問：手を付けた問（答え合わせした・マークした）があり、点のある問の結果がまだそろっていない。一覧では得点率の色ではなく黄色1色にする
      （2026-12-28 尾田さん「やってて途中の大問は色つくように」「割合の色じゃなくて普通に黄色とかで」） */
@@ -2392,7 +2485,7 @@ export function startApp(env){
         g.ids.forEach(function(id){
           var s0 = sc(id), skip = nw.filter(function(x){ var t = qScore(S.Q[id], x.picks); return x.at === a.at && t.got === s0.got && t.max === s0.max; }).length;
           var v = undoTimed(S.rec[id], bk(id), a.at, s0, addDays, { back:back, keep:nw.length > 0, skip:skip });
-          if (v === "del") { clearTimeout(saveT[id]); saveT[id] = null; delete S.pending[id]; delete S.rec[id]; dbDel("q", id); }
+          if (v === "del") { clearTimeout(saveT[id]); saveT[id] = null; delete S.pending[id]; delete S.rec[id]; dbDel("q", id); spGone([id]); }
           else if (v) queueSave(id);
         });
       });
@@ -2532,7 +2625,7 @@ export function startApp(env){
   function renderDrawerD(){
     var q = S.Q[S.sess.qid], e = S.EX[q.e], r0 = getRec(q.id) || newRec(), r = r0;
     if (S.sess.fresh) { r = newRec(); r.a = r0.a + 1; }   /* 白紙で開いたときは新しい回のように描く（記録は変えない） */
-    $("dr-title").textContent = "問" + q.q;
+    $("dr-title").textContent = dLab(q);
     $("drSub").textContent = exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + "　第" + q.d + "問" + (r.a > 1 ? "　" + r.a + "回目" : "");
     fab.textContent = "◀"; fab.title = (r.done ? "結果" : "マーク") + "の欄をひらく"; fab.setAttribute("aria-label", fab.title);
     var h = archBar(S.sess) + freshBar(S.sess) + '<section class="blk">';
@@ -2548,7 +2641,7 @@ export function startApp(env){
       h += '<section class="blk"><h3><label for="memo">メモ</label></h3><textarea id="memo" class="lined" spellcheck="false"></textarea></section>';
       h += '<div class="acts">' + (neighbor(1) ? '<button type="button" class="btn primary" id="goNext">' + (runPos() >= 0 ? "次の復習の問へ" : "次の問へ") + "</button>" : runPos() >= 0 ? '<button type="button" class="btn primary" id="goRev">復習の画面へ（最後の問です）</button>' : '<button type="button" class="btn primary" id="goList">一覧へ</button>') + '<button type="button" class="btn" id="toggleRs">' + (rsOf(r) ? "解き直しから外す" : "解き直しに入れる") + '</button><button type="button" class="btn" id="redoQ">解き直す</button></div>' + aiPkBtn();
     }
-    if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + x.got + "/" + x.max; }).join("　")) + "</p>";
+    if (r.done && r.hist.length) h += '<p class="mline">これまで：' + esc(r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + histText(x, "問" + q.q + "全体"); }).join("　")) + "</p>";   /* 小問に分ける前の回は、まとめた問の点（src/split.js） */
     h += archBtns(prevTries(r0.hist.map(function(x){ return x.a; }), r0.a));   /* 白紙で開いたときの前回の書き込みは、まだしまっていないので「前回の結果を見る」から */
     if (recIds(q.e).some(function(id){ return hasRec(S.rec[id]); })) h += '<div class="acts"><button type="button" class="btn small" id="dDel">記録を消す</button></div>';
     h += '<p class="status" id="status" aria-live="polite"></p>';
@@ -2882,7 +2975,7 @@ export function startApp(env){
   }
   function rrowQ(id, right){
     var q = S.Q[id], e = S.EX[q.e], r = S.rec[id], h = latestOf(id);   /* 右は最新の結果（通しの方が新しければ通し） */
-    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? (h.t ? "通し " : "") + h.got + "/" + h.max : "")) + "</span></li>";
+    return '<li class="rrow"><button type="button" class="rref" data-q="' + id + '">' + esc(exLabel(e) + (e.course.length > 2 ? " " + e.course : "") + " 第" + q.d + "問 " + qLab(q)) + '</button><span class="rt">' + esc(q.t.map(fname).join("・")) + (r && r.memo.trim() ? '<br><span class="mline">メモ：' + esc(r.memo.trim().slice(0, 80)) + "</span>" : "") + '</span><span class="rd">' + esc(right || (h ? (h.t ? "通し " : "") + histText(h, "全体") : "")) + "</span></li>";
   }
   /* 国語は大問ごとにまとめて出す（押すと大問を開く） */
   function rrowB(key, ids, right, extra){
@@ -3368,7 +3461,7 @@ export function startApp(env){
       var q = S.Q[s.qid], r = getRec(q.id); if (!r || !r.done || s.fresh) return null;
       var lh = r.hist[r.hist.length - 1];
       m.head = exFull(e) + "　" + daiName(e, q.d) + " " + qLab(q); m.tries = r.a; m.got = r.sc.got; m.max = r.sc.max; m.el = lh && lh.el; m.tgt = tgtQ(q); if (lh && lh.d) m.date = lh.d;
-      m.prev = r.hist.length > 1 ? r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + x.got + "/" + x.max; }).join("　") : "";
+      m.prev = r.hist.length > 1 ? r.hist.slice(-6).map(function(x){ return md(x.d) + (x.src === "t" ? " 通し " : " ") + histText(x, "問" + q.q + "全体"); }).join("　") : "";
       m.qs = [aiPkQ(q, r.pick, r.sc, r)];
       pick = pickPages("d", all, { qpi:q.pi, inked:ink });
     } else if (s.type === "b") {
@@ -3550,6 +3643,7 @@ export function startApp(env){
     routing = true;
     try {
       var h = (location.hash || "").slice(1), ok = false, id = h.slice(2);
+      if (h.indexOf("q-") === 0 && !S.Q[id] && S.SPL[id]) id = S.SPL[id][0];   /* 小問に分けた問の前の URL は、最初の小問を開く（src/split.js） */
       if (h.indexOf("q-") === 0 && S.Q[id] && isD(S.EX[S.Q[id].e])) { ok = true; if (!(S.sess && S.sess.qid === id)) openQ(id); }
       else if (h.indexOf("b-") === 0) {
         var bp = id.lastIndexOf("-"), be = id.slice(0, bp), bn = +id.slice(bp + 1);
@@ -3600,7 +3694,7 @@ export function startApp(env){
       else if (col === "t") { var a = cleanAtt(all[k]); if (a) S.att[k] = a; }
       else { var d = cleanDr(all[k]); if (d) S.dr[k] = d; }
     });
-  }); liftRecs(S.rec); }
+  }); splitRecs(S.rec); liftRecs(S.rec); }
   var lastW = -1;
   if (window.ResizeObserver) new ResizeObserver(function(){ var w = sc.clientWidth; if (w !== lastW && !pinch && !zg) { lastW = w; layout(); } }).observe(sc);
   window.addEventListener("pagehide", function(){ tickFn(); tmSave(); saveDraft(); flushAll(); if (S.inkDirty) flushInk(); });
@@ -3611,7 +3705,7 @@ export function startApp(env){
     data.exams = data.exams.map(function(e, i){ return [e, i]; }).sort(function(a, b){ return (+b[0].y || 0) - (+a[0].y || 0) || a[1] - b[1]; }).map(function(p){ return p[0]; });
     S.data = data;
     data.exams.forEach(function(e){ S.EX[e.id] = e; });
-    data.qs.forEach(function(q){ S.Q[q.id] = q; S.QORD.push(q.id); });
+    data.qs.forEach(function(q){ S.Q[q.id] = q; S.QORD.push(q.id); if (q.pa) (S.SPL[q.pa] = S.SPL[q.pa] || []).push(q.id); });   /* 分けた小問（src/split.js） */
     Object.keys(data.subjects).forEach(function(s){ data.subjects[s].fields.forEach(function(g){ g.items.forEach(function(x){ S.F[x.id] = x; S.FBIG[x.id] = g.big; }); }); });
     bkRestore();
     loadLocal();
@@ -3672,7 +3766,7 @@ export function startApp(env){
     (async function(){
       var db = env.db || null;
       /* 保存先が使えないときは、記録をこのブラウザに保存する */
-      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); inkSync(); setTimeout(backfillAtt, 500); return; }
+      if (!db) { S.mode = "local"; S.conn = true; setSaveInfo(); bkSave(true); bkInkAll(); firstRoute(); inkSync(); setTimeout(backfillAtt, 500); setTimeout(splitSave, 600); return; }
       S.db = db; S.mode = "db"; S.conn = true; setSaveInfo(); tdySync(); recWaitStart();
       var firstQ = true, firstT = true, firstD = true;
       /* SRV：保存先で確かめた一覧（端末の写しだけではないもの）が届いたか。写しは欠けていることがあるので、記録を書き換える処理
@@ -3693,7 +3787,7 @@ export function startApp(env){
       function moveUp(col, m, fc){
         if (MOVED[col]) return;
         var now = col === "q" ? S.rec : col === "t" ? S.att : S.dr;   /* 移すまでにこの端末で消したものは移さない・出さない */
-        var ks = Object.keys(LOC[col]).filter(function(k){ return now[k] && NEED[col](k, m); });
+        var ks = Object.keys(LOC[col]).filter(function(k){ return now[k] && NEED[col](k, m) && !(col === "q" && S.dv[k]); });   /* 元の問から作っただけの小問の記録は移さない（splitSave が保存する） */
         ks.forEach(function(k){ m[k] = now[k]; });
         if (fc) return;
         MOVED[col] = true;
@@ -3720,7 +3814,7 @@ export function startApp(env){
         /* 開いている問の記録が保存先から変わって届いたら（開き直した直後・別の端末で解いたとき）、マークの欄を描き直す */
         var cq = S.sess && S.sess.type === "d" ? S.sess.qid : null, sig0 = cq ? recSig(S.rec[cq]) : "";
         var bd = S.sess && S.sess.type === "b" ? daiOf(S.sess.eid, S.sess.d) : null, bsig = function(){ return bd.qs.map(function(id){ return recSig(S.rec[id]); }).join("|"); }, bsig0 = bd ? bsig() : "";
-        liftRecs(m); S.rec = m; if (!qIn0) recWaitEnd(); refreshAll();
+        splitRecs(m); liftRecs(m); S.rec = m; if (!qIn0) recWaitEnd(); refreshAll(); spLater();
         if (bd && S.sess && S.sess.type === "b" && daiOf(S.sess.eid, S.sess.d) === bd && bsig() !== bsig0 && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.memo)) { var by = $("drBody").scrollTop; renderBHead(); renderDrawerB(); $("drBody").scrollTop = by; }
         if (cq && S.sess && S.sess.qid === cq && recSig(S.rec[cq]) !== sig0) { var sy = $("drBody").scrollTop; renderQHead(); renderDrawerD(true); $("drBody").scrollTop = sy; }
         allFirst();
@@ -3733,7 +3827,7 @@ export function startApp(env){
         moveUp("t", m, fc);
         keepLocal("t", m, S.att);
         S.att = m; if (S.view === "t") { renderGrid(); renderDGrid(); } else if (S.view === "r") renderReview();
-        homeSumLater();
+        homeSumLater(); spLater();
         if (routed && !S.sess && /^#a-/.test(location.hash) && S.att[location.hash.slice(3)]) route();   /* 結果の画面で開き直したとき */
         allFirst();
       }, function(){ firstT = false; if (!S.qIn) return recFail(); allFirst(); });
